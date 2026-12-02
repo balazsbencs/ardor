@@ -150,7 +150,8 @@ func Import(root string, archive io.ReaderAt, size int64) (Result, error) {
 			}
 			continue
 		}
-		if !validDataPath(name) {
+		legacyFlatModel := path.Dir(name) == "models" && strings.EqualFold(path.Ext(name), ".nam")
+		if !validDataPath(name) && !legacyFlatModel {
 			return Result{}, fmt.Errorf("unsupported backup file %q", name)
 		}
 		target := filepath.Join(stage, filepath.FromSlash(name))

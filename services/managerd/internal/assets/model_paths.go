@@ -33,7 +33,7 @@ func UploadFilename(filename string, kind Kind) (string, error) {
 	return SanitizeFilename(filename, kind)
 }
 
-func (s Store) saveNestedModel(id string, reader io.Reader, overwrite bool) (Info, error) {
+func (s Store) SaveModelPath(id string, reader io.Reader, overwrite bool) (Info, error) {
 	if !validModelID(id) {
 		return Info{}, errors.New("invalid model path")
 	}

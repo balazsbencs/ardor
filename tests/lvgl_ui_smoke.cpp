@@ -987,6 +987,7 @@ int main()
 
   lv_display_t* display = lv_display_create(1280, 720);
   {
+    lv_display_set_resolution(display, 800, 480);
     auto state = ardor::makeDemoUiState();
     ardor::UiAsset capture{"Stage favorite", "models/Stage/lead.nam", "amps"};
     capture.favoriteRank = 1;
@@ -999,13 +1000,27 @@ int main()
     auto* change = findVisibleLabel(lv_screen_active(), "CHANGE MODEL");
     if (require(change != nullptr, "NAM block should open the model picker")) return 1;
     lv_obj_send_event(change, LV_EVENT_CLICKED, nullptr);
+    auto* title = findVisibleLabel(lv_screen_active(), "CHOOSE NAM MODEL");
+    if (require(title && lv_obj_get_parent(lv_obj_get_parent(lv_obj_get_parent(title))) == ui.canvas(),
+                "The NAM scrim must be inside the scaled canvas")) return 1;
     auto* favorite = findVisibleLabel(lv_screen_active(), "STAGE FAVORITE · STAGE");
     if (require(favorite != nullptr, "NAM picker should open with the ordered favorites")) return 1;
     lv_obj_send_event(lv_obj_get_parent(favorite), LV_EVENT_CLICKED, nullptr);
     if (require(ardor::selectedUiBlock(state)->assetPath == capture.path
                 && ardor::pendingStructuralPreview(state),
                 "Selecting a favorite should preview a replacement")) return 1;
+    if (require(findVisibleLabel(lv_screen_active(), "LOADING MODEL"),
+                "Picker must remain mounted during audition")) return 1;
+    ardor::failStructuralPreview(state, "test model failed");
+    lv_timer_ready(lv_timer_get_next(nullptr));
+    lv_timer_handler();
+    if (require(findVisibleLabel(lv_screen_active(), "Could not load model")
+                && findVisibleLabel(lv_screen_active(), "STAGE FAVORITE · STAGE"),
+                "Failed audition must leave the picker open on the same rows")) return 1;
+    lv_obj_send_event(lv_obj_get_parent(favorite), LV_EVENT_CLICKED, nullptr);
     completePreview(state);
+    lv_timer_ready(lv_timer_get_next(nullptr));
+    lv_timer_handler();
     state.paramDrawerOpen = false;
     ui.refresh(lv_screen_active(), state);
     auto* undo = findVisibleLabel(lv_screen_active(), "UNDO");
@@ -1015,6 +1030,15 @@ int main()
     if (require(ardor::selectedUiBlock(state)->assetPath == "models/clean.nam"
                 && ardor::pendingStructuralPreview(state),
                 "Undo should restore the previous NAM capture through preview")) return 1;
+    completePreview(state);
+    ui.refresh(lv_screen_active(), state);
+    change = findVisibleLabel(lv_screen_active(), "CHANGE MODEL");
+    if (require(change, "The parameter picker can reopen after undo")) return 1;
+    lv_obj_send_event(change, LV_EVENT_CLICKED, nullptr);
+    lv_display_set_resolution(display, 1280, 720);
+    ui.build(lv_screen_active(), state);
+    if (require(!findVisibleLabel(lv_screen_active(), "CHOOSE NAM MODEL"),
+                "Rebuilding the desktop canvas must remove the old picker")) return 1;
   }
   {
     // Opening a stock amp first must not lend its two-control panel to a

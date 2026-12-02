@@ -317,7 +317,7 @@ func (server *Server) installTone3000Selection(writer http.ResponseWriter, reque
 		"architecture": model.ArchitectureVersion, "license": tone.License,
 		"creator": tone.User.Username, "toneUrl": tone.URL,
 	}
-	result, failure := server.installDeviceAsset(request.Context(), deviceID, "models", filename, download.ContentLength, download.Body, false, source)
+	result, failure := server.installDeviceAsset(request.Context(), deviceID, "models", filename, download.ContentLength, download.Body, false, false, source)
 	if failure != nil {
 		server.tone3000.retry(flow.id)
 		server.writeRelayResult(writer, nil, failure, http.StatusCreated)

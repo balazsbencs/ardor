@@ -67,13 +67,13 @@ export function useAssetLibrary(initialKind: AssetKind = "models") {
     setNotice(message);
   };
 
-  const enqueue = (incoming: File[], replace = false, destination = folder) => {
+  const enqueue = (incoming: File[], replace = false, destination = folder, exactID?: string) => {
     if (incoming.length === 0) return;
     setError(undefined);
     setNotice(undefined);
     const names = (list: Asset[]) => list.map(({ filename }) => filename);
     dispatchQueue({
-      type: "enqueue", files: incoming, openKind: kind, folder: destination, replace,
+      type: "enqueue", files: incoming, openKind: kind, folder: destination, exactID, exactModelPaths: session.client?.supportsNAMFolders, replace,
       existing: { models: session.models.map(({ id }) => id), irs: names(session.irs), "reverb-irs": names(session.reverbIrs) },
     });
     setOpenId(undefined);
@@ -82,7 +82,12 @@ export function useAssetLibrary(initialKind: AssetKind = "models") {
   };
 
   const replaceFile = (asset: Asset, file: File) => {
-    enqueue([new File([file], asset.filename)], true, kind === "models" ? modelFolder(asset) : "");
+    const exact = kind === "models" && session.client?.supportsNAMFolders;
+    if (kind === "models" && !exact && !/^[\p{L}\p{N}_.-]+\.nam$/u.test(asset.id)) {
+      setError("Update the pedal before replacing this model in place.");
+      return;
+    }
+    enqueue([new File([file], asset.filename)], true, "", exact ? asset.id : undefined);
   };
 
   const editModel = async (id: string, update: ModelLibraryEdit) => {

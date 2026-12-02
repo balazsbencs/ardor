@@ -30,7 +30,7 @@ export function MissingRows({ missing, onUpload, onPickAnother }: {
 function QueueRow({ item, onResolve, onDismiss }: {
   item: QueueItem; onResolve(id: number, choice: "replace" | "skip"): void; onDismiss(id: number): void;
 }) {
-  const name = item.file.name;
+  const name = item.relativePath ?? item.file.name;
   if (item.state === "rejected") {
     const unsupported = !SUPPORTED.test(name);
     return (

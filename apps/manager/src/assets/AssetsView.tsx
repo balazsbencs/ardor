@@ -46,7 +46,11 @@ export function AssetsView({ initialKind, tone3000DeviceId, pendingFiles, onFile
   useEffect(() => {
     if (!pendingFiles || pendingFiles.length === 0 || taken.current === pendingFiles) return;
     taken.current = pendingFiles;
-    if (connected) library.enqueue(pendingFiles);
+    if (connected) {
+      const folderCapable = session.client?.supportsNAMFolders;
+      library.enqueue(pendingFiles.filter(file => folderCapable || !file.webkitRelativePath));
+      if (!folderCapable && pendingFiles.some(file => file.webkitRelativePath)) setDropNotice("Update the pedal to import folders.");
+    }
     else setDropNotice("Connect to the pedal to upload files.");
     onFilesTaken();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once per handed-over batch
@@ -117,6 +121,7 @@ export function AssetsView({ initialKind, tone3000DeviceId, pendingFiles, onFile
           </select>
         </label>
       )}
+      {dropNotice && <p role="status">{dropNotice}</p>}
       <FileList library={library} extraError={tone3000.error} onPick={() => pick()} onRename={renameFile} onOpenPreset={onOpenPreset} />
       {openFile && (
         <FileDrawer asset={openFile} kind={library.kind} usage={library.usage} renaming={renamingId === openFile.id}
