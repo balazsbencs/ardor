@@ -224,6 +224,7 @@ void LvglUi::rebuildEditView(UiState& state)
   });
   editPresetLabel_ = nullptr;
   saveButtonLabel_ = nullptr;
+  editUndoButton_ = nullptr;
   editModifiedLabel_ = nullptr;
   editModuleCountLabel_ = nullptr;
   editTelemetryLabel_ = nullptr;

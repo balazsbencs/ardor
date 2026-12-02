@@ -1005,6 +1005,16 @@ int main()
     if (require(ardor::selectedUiBlock(state)->assetPath == capture.path
                 && ardor::pendingStructuralPreview(state),
                 "Selecting a favorite should preview a replacement")) return 1;
+    completePreview(state);
+    state.paramDrawerOpen = false;
+    ui.refresh(lv_screen_active(), state);
+    auto* undo = findVisibleLabel(lv_screen_active(), "UNDO");
+    if (require(undo && !lv_obj_has_state(lv_obj_get_parent(undo), LV_STATE_DISABLED),
+                "Undo should become available on the retained edit rail")) return 1;
+    lv_obj_send_event(lv_obj_get_parent(undo), LV_EVENT_CLICKED, nullptr);
+    if (require(ardor::selectedUiBlock(state)->assetPath == "models/clean.nam"
+                && ardor::pendingStructuralPreview(state),
+                "Undo should restore the previous NAM capture through preview")) return 1;
   }
   {
     // Opening a stock amp first must not lend its two-control panel to a

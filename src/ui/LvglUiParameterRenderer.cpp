@@ -1625,7 +1625,7 @@ void renderParameterPanel(lv_obj_t* root, UiState& state, UiEventContext* contex
       lv_obj_add_flag(title, LV_OBJ_FLAG_CLICKABLE);
       lv_obj_add_event_cb(title, [](lv_event_t* e) { openNamPicker(e, false); }, LV_EVENT_CLICKED, context);
       auto* hint = lb::textLabel(panelObject, lb::type::footer, "CHANGE MODEL", muted,
-                                 lv_obj_get_x(title), kDrawerNameTop + 51);
+                                 kParameterTitleX + tagWidth + kTypeTagGap, kDrawerNameTop + 51);
       lv_obj_add_flag(hint, LV_OBJ_FLAG_CLICKABLE);
       lv_obj_add_event_cb(hint, [](lv_event_t* e) { openNamPicker(e, false); }, LV_EVENT_CLICKED, context);
     } else if (block.type == "dualAmp") {
