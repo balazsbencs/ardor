@@ -999,7 +999,7 @@ int main()
     auto* change = findVisibleLabel(lv_screen_active(), "CHANGE MODEL");
     if (require(change != nullptr, "NAM block should open the model picker")) return 1;
     lv_obj_send_event(change, LV_EVENT_CLICKED, nullptr);
-    auto* favorite = findVisibleLabel(lv_screen_active(), "Stage favorite · Stage");
+    auto* favorite = findVisibleLabel(lv_screen_active(), "STAGE FAVORITE · STAGE");
     if (require(favorite != nullptr, "NAM picker should open with the ordered favorites")) return 1;
     lv_obj_send_event(lv_obj_get_parent(favorite), LV_EVENT_CLICKED, nullptr);
     if (require(ardor::selectedUiBlock(state)->assetPath == capture.path
