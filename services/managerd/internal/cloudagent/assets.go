@@ -28,15 +28,16 @@ import (
 const staleAssetTransferAge = 24 * time.Hour
 
 type assetTransfer struct {
-	kind      assets.Kind
-	filename  string
-	overwrite bool
-	size      int64
-	written   int64
-	path      string
-	file      *os.File
-	hash      hash.Hash
-	source    json.RawMessage
+	explicitPath bool
+	kind         assets.Kind
+	filename     string
+	overwrite    bool
+	size         int64
+	written      int64
+	path         string
+	file         *os.File
+	hash         hash.Hash
+	source       json.RawMessage
 }
 
 type assetTransferRegistry struct {
@@ -180,12 +181,13 @@ func (agent *Agent) executeAssetOperation(request cloudprotocol.Envelope) (any, 
 
 func (registry *assetTransferRegistry) begin(raw json.RawMessage) (any, *operationError) {
 	var payload struct {
-		TransferID string          `json:"transferId"`
-		Kind       string          `json:"kind"`
-		Filename   string          `json:"filename"`
-		Overwrite  bool            `json:"overwrite"`
-		Size       int64           `json:"size"`
-		Source     json.RawMessage `json:"source,omitempty"`
+		TransferID   string          `json:"transferId"`
+		Kind         string          `json:"kind"`
+		Filename     string          `json:"filename"`
+		ExplicitPath bool            `json:"explicitPath"`
+		Overwrite    bool            `json:"overwrite"`
+		Size         int64           `json:"size"`
+		Source       json.RawMessage `json:"source,omitempty"`
 	}
 	if err := decodePayload(raw, &payload); err != nil {
 		return nil, assetFailure("invalid_asset_request", err)
@@ -197,9 +199,12 @@ func (registry *assetTransferRegistry) begin(raw json.RawMessage) (any, *operati
 	if err != nil {
 		return nil, assetFailure("invalid_asset_kind", err)
 	}
-	filename, err := assets.UploadFilename(payload.Filename, kind)
-	if err != nil {
-		return nil, assetFailure("invalid_asset", err)
+	filename := payload.Filename
+	if !payload.ExplicitPath || kind != assets.KindModel {
+		filename, err = assets.UploadFilename(filename, kind)
+		if err != nil {
+			return nil, assetFailure("invalid_asset", err)
+		}
 	}
 	if payload.Size <= 0 || payload.Size > assetLimit(kind) {
 		return nil, assetFailure("asset_too_large", fmt.Errorf("asset size must be between 1 and %d bytes", assetLimit(kind)))
@@ -226,7 +231,7 @@ func (registry *assetTransferRegistry) begin(raw json.RawMessage) (any, *operati
 		return nil, assetFailure("asset_stage_failed", err)
 	}
 	registry.transfers[payload.TransferID] = &assetTransfer{
-		kind: kind, filename: filename, overwrite: payload.Overwrite, size: payload.Size,
+		kind: kind, filename: filename, explicitPath: payload.ExplicitPath && kind == assets.KindModel, overwrite: payload.Overwrite, size: payload.Size,
 		path: path, file: file, hash: sha256.New(), source: bytes.Clone(payload.Source),
 	}
 	return map[string]any{"transferId": payload.TransferID, "nextOffset": 0}, nil
@@ -299,7 +304,13 @@ func (registry *assetTransferRegistry) commit(raw json.RawMessage) (any, *operat
 		registry.discardLocked(payload.TransferID)
 		return nil, assetFailure("asset_stage_failed", err)
 	}
-	info, err := assets.NewStore(registry.dataRoot).Save(transfer.kind, transfer.filename, staged, transfer.overwrite)
+	store := assets.NewStore(registry.dataRoot)
+	var info assets.Info
+	if transfer.explicitPath {
+		info, err = store.SaveModelPath(transfer.filename, staged, transfer.overwrite)
+	} else {
+		info, err = store.Save(transfer.kind, transfer.filename, staged, transfer.overwrite)
+	}
 	_ = staged.Close()
 	if err != nil {
 		registry.discardLocked(payload.TransferID)

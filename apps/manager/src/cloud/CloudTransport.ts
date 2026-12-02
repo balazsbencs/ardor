@@ -53,8 +53,13 @@ export class CloudTransport implements ManagerTransport {
 
   uploadAsset(kind: AssetKind, file: File, overwrite: boolean, relativePath?: string): Promise<Asset> {
     const body = new FormData();
-    body.set("file", file);
-    if (kind === "models" && relativePath) body.set("relativePath", relativePath);
+    if (kind === "models" && relativePath) {
+      // A server that ignores the path must reject the upload instead of choosing another model.
+      body.set("file", file, "relative-path-upload");
+      body.set("relativePath", relativePath);
+    } else {
+      body.set("file", file);
+    }
     body.set("overwrite", overwrite ? "true" : "false");
     return this.request<Asset>(this.assetPath(kind), { method: "POST", body });
   }

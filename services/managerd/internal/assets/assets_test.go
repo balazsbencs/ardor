@@ -197,3 +197,27 @@ func TestNestedModelUploadAndLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestReplaceExactFlatModelPath(t *testing.T) {
+	root := t.TempDir()
+	models := filepath.Join(root, "models")
+	if err := os.Mkdir(models, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{"Drive One.NAM": "selected", "Drive_One.nam": "other"} {
+		if err := os.WriteFile(filepath.Join(models, name), []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store := NewStore(root)
+	info, err := store.SaveModelPath("Drive One.NAM", strings.NewReader("replacement"), true)
+	if err != nil || info.ID != "Drive One.NAM" {
+		t.Fatalf("replacement = %+v, %v", info, err)
+	}
+	for name, want := range map[string]string{"Drive One.NAM": "replacement", "Drive_One.nam": "other"} {
+		got, err := os.ReadFile(filepath.Join(models, name))
+		if err != nil || string(got) != want {
+			t.Fatalf("%s = %q, %v", name, got, err)
+		}
+	}
+}

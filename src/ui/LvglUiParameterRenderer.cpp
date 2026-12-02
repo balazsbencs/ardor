@@ -1341,7 +1341,6 @@ void renderBypassControl(lv_obj_t* parent, UiState& state, UiEventContext* conte
 }
 
 struct NamPicker {
-  LvglUi* ui;
   UiState* state;
   lv_obj_t* panel;
   std::string blockId;
@@ -1350,6 +1349,9 @@ struct NamPicker {
   bool favorites;
   bool inserting;
   std::size_t page = 0;
+  lv_timer_t* previewTimer = nullptr;
+  lv_obj_t* feedback = nullptr;
+  std::string requestedPath;
   std::vector<std::pair<std::string, bool>> rows;
 };
 
@@ -1358,6 +1360,38 @@ bool pickerAccepts(const UiBlock* block, const UiAsset& asset)
   if (!asset.path.starts_with("models/")) return false;
   const bool pedal = asset.blockType == "namPedal";
   return !block || (block->type == "namPedal" ? pedal : !pedal);
+}
+
+void waitForNamPreview(NamPicker& picker, const std::string& path)
+{
+  if (!picker.state->pendingPreview) {
+    lv_obj_delete(lv_obj_get_parent(picker.panel));
+    return;
+  }
+  picker.requestedPath = path;
+  if (picker.feedback) {
+    lv_obj_delete(picker.feedback);
+    picker.feedback = nullptr;
+  }
+  auto* busy = lb::box(picker.panel, 0, 0, 776, 612, lvgl_ui::panel);
+  lv_obj_set_style_bg_opa(busy, LV_OPA_80, 0);
+  lv_obj_add_flag(busy, LV_OBJ_FLAG_CLICKABLE);
+  lb::textLabel(busy, lb::type::drawerTitle, "LOADING MODEL", text, 240, 278);
+  picker.previewTimer = lv_timer_create([](lv_timer_t* timer) {
+    auto& p = *static_cast<NamPicker*>(lv_timer_get_user_data(timer));
+    if (p.state->pendingPreview) return;
+    lv_timer_delete(timer);
+    p.previewTimer = nullptr;
+    const auto* block = selectedUiBlock(*p.state);
+    const bool accepted = p.inserting ? !p.state->blockDrawerOpen : block && block->id == p.blockId
+      && (p.side.empty() ? block->assetPath : block->params.value(p.side + "NamAsset", std::string{})) == p.requestedPath;
+    if (accepted || p.state->mode != UiMode::Edit) {
+      lv_obj_delete(lv_obj_get_parent(p.panel));
+      return;
+    }
+    lv_obj_delete(lv_obj_get_child(p.panel, -1));
+    p.feedback = lb::textLabel(p.panel, lb::type::subtitle, "Could not load model", warning, 490, 150);
+  }, 20, &picker);
 }
 
 void renderNamPicker(NamPicker& picker)
@@ -1369,6 +1403,7 @@ void renderNamPicker(NamPicker& picker)
     return;
   }
   lv_obj_clean(picker.panel);
+  picker.feedback = nullptr;
   picker.rows.clear();
   lb::textLabel(picker.panel, lb::type::drawerTitle, "CHOOSE NAM MODEL", text, 24, 16);
   auto* close = lb::button(picker.panel, "CLOSE", lb::ButtonKind::Normal, 608, 12, 144);
@@ -1431,7 +1466,6 @@ void renderNamPicker(NamPicker& picker)
         renderNamPicker(p);
         return;
       }
-      auto* ui = p.ui;
       if (p.inserting) {
         auto& state = *p.state;
         if (state.mode != UiMode::Edit || !state.blockDrawerOpen) return;
@@ -1444,14 +1478,12 @@ void renderNamPicker(NamPicker& picker)
         } else {
           insertAssetBlock(state, index, state.blockInsertIndex);
         }
-        lv_obj_delete(lv_obj_get_parent(p.panel));
-        ui->invalidate(UiChange::None);
+        if (state.pendingPreview || !state.blockDrawerOpen) waitForNamPreview(p, value);
         return;
       }
       const auto* target = selectedUiBlock(*p.state);
       if (p.state->mode == UiMode::Edit && target && target->id == p.blockId && replaceSelectedNam(*p.state, value, p.side)) {
-        lv_obj_delete(lv_obj_get_parent(p.panel));
-        ui->invalidate(UiChange::None);
+        waitForNamPreview(p, value);
       }
     }, LV_EVENT_CLICKED, &picker);
   };
@@ -1512,8 +1544,7 @@ void openNamPicker(lv_event_t* event, bool inserting)
   auto& state = *context->state;
   const auto* block = selectedUiBlock(state);
   if ((!inserting && !block) || state.pendingPreview) return;
-  auto* screen = lv_obj_get_screen(lv_event_get_target_obj(event));
-  auto* scrim = lb::box(screen, 0, 0, kDesignWidth, kDesignHeight, bg);
+  auto* scrim = lb::box(context->ui->canvas(), 0, 0, kDesignWidth, kDesignHeight, bg);
   lv_obj_add_flag(scrim, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_set_style_bg_opa(scrim, LV_OPA_80, 0);
   auto* panel = lb::box(scrim, (kDesignWidth - 776) / 2, 54, 776, 612, lvgl_ui::panel);
@@ -1523,9 +1554,10 @@ void openNamPicker(lv_event_t* event, bool inserting)
   auto* target = lv_event_get_target_obj(event);
   const std::string side = !inserting && block->type == "dualAmp"
     ? (lv_obj_get_user_data(target) ? "right" : "left") : "";
-  auto* picker = new NamPicker{context->ui, &state, panel, inserting ? "" : block->id, side, "", favorites, inserting, 0, {}};
+  auto* picker = new NamPicker{&state, panel, inserting ? "" : block->id, side, "", favorites, inserting, 0, nullptr, nullptr, {}, {}};
   lv_obj_add_event_cb(panel, [](lv_event_t* e) {
     auto* p = static_cast<NamPicker*>(lv_event_get_user_data(e));
+    if (p->previewTimer) lv_timer_delete(p->previewTimer);
     delete p;
   }, LV_EVENT_DELETE, picker);
   renderNamPicker(*picker);

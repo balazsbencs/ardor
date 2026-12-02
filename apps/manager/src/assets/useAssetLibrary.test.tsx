@@ -28,6 +28,7 @@ const session = {
   refreshAssetUsage: vi.fn(async () => undefined),
   selectLocation: vi.fn(async () => undefined),
   client: {
+    supportsNAMFolders: true,
     renameAsset: vi.fn(),
     deleteAsset: vi.fn(async () => undefined),
   },
@@ -51,7 +52,7 @@ describe("useAssetLibrary", () => {
     expect(session.uploadAsset).toHaveBeenCalledTimes(1);
     expect(result.current.library.notice).toBe("New.nam uploaded to NAM models.");
     act(() => result.current.library.resolve(result.current.library.queue[0].id, "replace"));
-    await waitFor(() => expect(session.uploadAsset).toHaveBeenCalledWith("models", expect.objectContaining({ name: "Brown Sound.nam" }), true));
+    await waitFor(() => expect(session.uploadAsset).toHaveBeenCalledWith("models", expect.objectContaining({ name: "Brown Sound.nam" }), true, session.models[0].id));
   });
 
   it("keeps a failed upload as a rejection and reports the message", async () => {
@@ -65,7 +66,7 @@ describe("useAssetLibrary", () => {
   it("replaces a file under its own name without asking", async () => {
     const { result } = renderLibrary();
     act(() => result.current.library.replaceFile(session.models[0], new File(["y"], "other.nam")));
-    await waitFor(() => expect(session.uploadAsset).toHaveBeenCalledWith("models", expect.objectContaining({ name: "Brown Sound.nam" }), true));
+    await waitFor(() => expect(session.uploadAsset).toHaveBeenCalledWith("models", expect.objectContaining({ name: "Brown Sound.nam" }), true, session.models[0].id));
   });
 
   it("searches and sorts the visible files", () => {
@@ -152,7 +153,7 @@ describe("useAssetLibrary", () => {
     const { result } = renderLibrary();
     act(() => result.current.library.replaceFile(session.models[1], new File(["y"], "picked.nam")));
     await waitFor(() => expect(session.refreshAssets).toHaveBeenCalledWith("models"));
-    expect(session.uploadAsset).toHaveBeenCalledWith("models", expect.objectContaining({ name: "Clean.nam" }), true);
+    expect(session.uploadAsset).toHaveBeenCalledWith("models", expect.objectContaining({ name: "Clean.nam" }), true, session.models[1].id);
   });
 
   it("names the files it could not delete", async () => {

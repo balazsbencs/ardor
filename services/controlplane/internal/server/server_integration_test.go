@@ -137,8 +137,11 @@ func TestAccountIsolationAndPhysicallyConfirmedClaim(t *testing.T) {
 	modelBytes := []byte(`{"version":"0.5.0","weights":[1]}`)
 	uploadResponse := startMultipartRequest(t, origin+"/v1/devices/"+deviceID+"/assets/models", origin, aliceCookie, "Cloud Amp.nam", modelID, modelBytes)
 	begin := readTestEnvelope(t, connection)
-	var transfer struct{ Filename string }
-	if err := json.Unmarshal(begin.Payload, &transfer); err != nil || transfer.Filename != modelID {
+	var transfer struct {
+		Filename     string
+		ExplicitPath bool
+	}
+	if err := json.Unmarshal(begin.Payload, &transfer); err != nil || transfer.Filename != modelID || !transfer.ExplicitPath {
 		t.Fatalf("nested upload name = %q, err=%v", transfer.Filename, err)
 	}
 	if begin.Operation != cloudprotocol.OperationAssetBegin {

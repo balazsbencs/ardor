@@ -62,10 +62,11 @@ func (server *Server) uploadDeviceAsset(writer http.ResponseWriter, request *htt
 	}
 	overwrite := request.FormValue("overwrite") == "true"
 	filename := header.Filename
-	if kind == "models" && request.FormValue("relativePath") != "" {
+	explicitPath := kind == "models" && request.FormValue("relativePath") != ""
+	if explicitPath {
 		filename = request.FormValue("relativePath")
 	}
-	result, failure := server.installDeviceAsset(request.Context(), request.PathValue("deviceId"), kind, filename, header.Size, file, overwrite, nil)
+	result, failure := server.installDeviceAsset(request.Context(), request.PathValue("deviceId"), kind, filename, header.Size, file, overwrite, explicitPath, nil)
 	server.writeRelayResult(writer, result, failure, http.StatusCreated)
 }
 
@@ -104,7 +105,7 @@ func (server *Server) renameDeviceAsset(writer http.ResponseWriter, request *htt
 	server.writeRelayResult(writer, result, failure, http.StatusOK)
 }
 
-func (server *Server) installDeviceAsset(ctx context.Context, deviceID, kind, filename string, size int64, reader io.Reader, overwrite bool, source any) (json.RawMessage, *deviceOperationError) {
+func (server *Server) installDeviceAsset(ctx context.Context, deviceID, kind, filename string, size int64, reader io.Reader, overwrite, explicitPath bool, source any) (json.RawMessage, *deviceOperationError) {
 	transferID, err := securevalue.UUID()
 	if err != nil {
 		return nil, &deviceOperationError{Code: "transfer_setup_failed", Message: "Could not start asset transfer"}
@@ -112,6 +113,9 @@ func (server *Server) installDeviceAsset(ctx context.Context, deviceID, kind, fi
 	begin := map[string]any{
 		"transferId": transferID, "kind": kind, "filename": filename,
 		"overwrite": overwrite, "size": size,
+	}
+	if explicitPath {
+		begin["explicitPath"] = true
 	}
 	if source != nil {
 		begin["source"] = source

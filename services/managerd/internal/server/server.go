@@ -474,11 +474,12 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 		}
 		defer file.Close()
 		overwrite := r.FormValue("overwrite") == "true"
-		filename := header.Filename
-		if kind == assets.KindModel && r.FormValue("relativePath") != "" {
-			filename = r.FormValue("relativePath")
+		var info assets.Info
+		if id := r.FormValue("relativePath"); kind == assets.KindModel && id != "" {
+			info, err = assetStore.SaveModelPath(id, file, overwrite)
+		} else {
+			info, err = assetStore.Save(kind, header.Filename, file, overwrite)
 		}
-		info, err := assetStore.Save(kind, filename, file, overwrite)
 		if err != nil {
 			status := http.StatusBadRequest
 			code := "asset_upload_failed"

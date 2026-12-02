@@ -145,7 +145,7 @@ func listModels(dir string) ([]Info, error) {
 
 func (s Store) Save(kind Kind, filename string, r io.Reader, overwrite bool) (Info, error) {
 	if kind == KindModel && strings.Contains(filename, "/") {
-		return s.saveNestedModel(filename, r, overwrite)
+		return s.SaveModelPath(filename, r, overwrite)
 	}
 	safe, err := SanitizeFilename(filename, kind)
 	if err != nil {
