@@ -627,3 +627,42 @@ func TestAssetUsageReportsPresetsPerAsset(t *testing.T) {
 		t.Fatalf("usage preset = %#v", got)
 	}
 }
+
+func TestNestedNAMLibraryRoutes(t *testing.T) {
+	handler := New(config.Config{DataRoot: t.TempDir(), AuthEnabled: false})
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	if err := writer.WriteField("relativePath", "Pack #1/Snapshots/lead.NAM"); err != nil {
+		t.Fatal(err)
+	}
+	part, err := writer.CreateFormFile("file", "lead.NAM")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = part.Write([]byte("{}"))
+	_ = writer.Close()
+	upload := httptest.NewRequest(http.MethodPost, "/api/assets/models", &body)
+	upload.Header.Set("Content-Type", writer.FormDataContentType())
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, upload)
+	if recorder.Code != http.StatusCreated {
+		t.Fatalf("upload status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	asset := "/api/assets/models/Pack%20%231%2FSnapshots%2Flead.NAM"
+	for _, test := range []struct {
+		method, route, body string
+		status              int
+		contains            string
+	}{
+		{http.MethodPatch, asset, `{"library":{"displayName":"Lead","favorite":true,"revision":0}}`, http.StatusOK, `"updated":true`},
+		{http.MethodPatch, asset, `{"library":{"favorite":false,"revision":0}}`, http.StatusConflict, "asset_library_conflict"},
+		{http.MethodGet, "/api/assets/models", "", http.StatusOK, `"favoriteRank":1`},
+		{http.MethodDelete, asset, "", http.StatusNoContent, ""},
+	} {
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, httptest.NewRequest(test.method, test.route, bytes.NewBufferString(test.body)))
+		if recorder.Code != test.status || !bytes.Contains(recorder.Body.Bytes(), []byte(test.contains)) {
+			t.Fatalf("%s %s status=%d body=%s", test.method, test.route, recorder.Code, recorder.Body.String())
+		}
+	}
+}

@@ -572,10 +572,22 @@ void appendAssetsFrom(UiState& state, const std::filesystem::path& dir, const st
     return;
   }
 
-  for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+  const bool models = ext == ".nam";
+  for (fs::recursive_directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec), end;
+       !ec && it != end; it.increment(ec)) {
     const auto& entry = *it;
+    const auto name = entry.path().filename().string();
+    const bool hiddenModel = models && (name.starts_with(".") || name.find('\\') != std::string::npos);
+    if (!models || hiddenModel) it.disable_recursion_pending();
     std::error_code entryEc;
-    if (!entry.is_regular_file(entryEc) || entryEc || entry.path().extension() != ext) {
+    auto extension = entry.path().extension().string();
+    if (models) {
+      for (auto& ch : extension) {
+        if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+      }
+    }
+    const bool regular = models ? fs::is_regular_file(entry.symlink_status(entryEc)) : entry.is_regular_file(entryEc);
+    if (hiddenModel || !regular || entryEc || extension != ext) {
       continue;
     }
     const auto relativePath = fs::relative(entry.path(), dir.parent_path(), entryEc);
@@ -611,6 +623,8 @@ void appendAssetsFrom(UiState& state, const std::filesystem::path& dir, const st
           asset.subtitle = pedal ? "Pedal · parametric neural model" : "Amp · parametric neural model";
         }
       } catch (const std::exception&) { if (parametricDocument) continue; }
+      const auto folder = entry.path().parent_path().lexically_relative(dir).generic_string();
+      if (!folder.empty() && folder != ".") asset.subtitle = folder;
     }
     state.assets.push_back(std::move(asset));
   }
@@ -978,6 +992,39 @@ void selectLaneBlock(UiState& state, std::size_t rigIndex, std::size_t laneIndex
   state.blockDrawerOpen = false;
   state.paramDrawerOpen = true;
   markUiChanged(state, UiChange::Chain | UiChange::Parameters | UiChange::Drawers);
+}
+
+bool replaceSelectedNam(UiState& state, const std::string& path, const std::string& side)
+{
+  if (!previewIsSynchronized(state)) return false;
+  auto* block = selectedUiBlock(state);
+  if (!block) return false;
+  const auto asset = std::find_if(state.assets.begin(), state.assets.end(),
+    [&](const UiAsset& item) { return item.path == path && item.type == "amps"; });
+  if (asset == state.assets.end() || path.empty()) return false;
+  const std::string type = asset->blockType == "namPedal" ? "namPedal" : "nam";
+  const bool dual = block->type == "dualAmp";
+  if (dual ? (type != "nam" || (side != "left" && side != "right")) : block->type != type) {
+    return false;
+  }
+  if ((dual ? block->params.value(side + "NamAsset", std::string{}) : block->assetPath) == path) return true;
+  auto rollback = previewSnapshot(state);
+  rememberBlockEdit(state);
+  if (dual) {
+    block->params[side + "NamAsset"] = path;
+  } else {
+    block->assetPath = path;
+    block->assetName = asset->name;
+    block->modelParameterSpecs = asset->modelParameterSpecs;
+    block->modelSlimmable = asset->modelSlimmable;
+    block->params.erase("modelParameters");
+  }
+  state.dirty = true;
+  const auto& parent = state.bank.presets[state.activePreset].blocks[state.selectedBlock];
+  queuePreviewOrDeferWdw(state, std::move(rollback), "choose " + asset->name,
+                         isWdwRig(parent) ? &parent : nullptr);
+  markUiChanged(state, UiChange::Header | UiChange::Chain | UiChange::Parameters);
+  return true;
 }
 
 void appendAssetBlock(UiState& state, std::size_t assetIndex)
@@ -2701,6 +2748,31 @@ void loadAssetsFromDataRoot(UiState& state, const std::filesystem::path& dataRoo
   state.assets.push_back({"Wet / Dry / Wet", "", "amps", "dualRig", "wdw",
                           "Two NAM + cab lanes; time effects stay on Wet"});
   appendAssetsFrom(state, dataRoot / "models", ".nam", "amps", "Amp · neural capture");
+  try {
+    std::ifstream input(dataRoot / "models" / ".ardor-library.json");
+    if (input) {
+      const auto library = nlohmann::json::parse(input);
+      if (library.value("version", 0) == 1) {
+        const auto names = library.value("names", nlohmann::json::object());
+        const auto favorites = library.value("favorites", nlohmann::json::array());
+        for (auto& asset : state.assets) {
+          if (!asset.path.starts_with("models/")) continue;
+          const auto id = asset.path.substr(7);
+          const auto name = names.find(id);
+          if (name != names.end() && name->is_string()) asset.name = name->get<std::string>();
+          const auto favorite = std::find(favorites.begin(), favorites.end(), id);
+          if (favorite != favorites.end()) asset.favoriteRank = static_cast<int>(favorite - favorites.begin()) + 1;
+          if (asset.favoriteRank) asset.subtitle = "Favorite · " + asset.subtitle;
+        }
+      }
+    }
+  } catch (const nlohmann::json::exception&) {
+    // Keep the installed models available when optional metadata cannot be read.
+  }
+  std::stable_sort(state.assets.begin(), state.assets.end(), [](const UiAsset& a, const UiAsset& b) {
+    if (!a.favoriteRank) return false;
+    return !b.favoriteRank || a.favoriteRank < b.favoriteRank;
+  });
   appendAssetsFrom(state, dataRoot / "irs", ".wav", "cabs", "Cab · impulse response");
   appendAssetsFrom(state, dataRoot / "reverb-irs", ".wav", "reverb",
                    "Reverb · impulse response", "irreverb");

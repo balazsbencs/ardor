@@ -1,6 +1,7 @@
 #include "ui/LvglUi.h"
 
 #include "ui/LvglUiDrag.h"
+#include "ui/LvglUiParameterView.h"
 #include "ui/LampBlack.h"
 #include "ui/LvglUiStyle.h"
 #include "ui/PresetChainStrip.h"
@@ -904,8 +905,8 @@ void LvglUi::renderBlockDrawer(lv_obj_t* root, UiState& state)
   lv_obj_t* footer = lb::box(drawer, x, kDesignHeight - kDrawerFooterHeight,
                              kBlockDrawerContentWidth, kDrawerFooterHeight, panel);
   lb::setBorder(footer, rule, 1, LV_BORDER_SIDE_TOP);
-  lb::textLabel(footer, lb::type::footer, "TAP + TO INSERT  /  HOLD TO DRAG", disabled, 0,
-                kDrawerFooterTextTop - 1);
+  auto* browse = lb::button(footer, "NAM LIBRARY", lb::ButtonKind::Normal, 0, 3, 184);
+  lv_obj_add_event_cb(browse, openNamInsertPicker, LV_EVENT_CLICKED, remember(state));
   const auto count = std::to_string(visibleCount) + " OF " + std::to_string(state.assets.size());
   drawerFooterCountLabel_ = lb::textLabel(footer, lb::type::footer, count, disabled,
     kBlockDrawerContentWidth - lb::textWidth(lb::type::footer, count), kDrawerFooterTextTop - 1);

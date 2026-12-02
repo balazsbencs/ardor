@@ -8,6 +8,8 @@ import { failureReason as reason, useAssetQueue } from "./AssetQueue";
 import { missingFiles } from "./assetUsage";
 import { KIND_EXTENSIONS, visibleAssets, type AssetSort } from "./libraryView";
 import { renameDraftActions } from "./renameDraft";
+import { modelFolder } from "./libraryView";
+import type { ModelLibraryEdit } from "../api/types";
 import { routeKind } from "./uploadQueue";
 
 /** The Assets view state. The upload queue and the notices live in AssetQueueProvider, above the views. */
@@ -19,6 +21,8 @@ export function useAssetLibrary(initialKind: AssetKind = "models") {
 
   const [kind, setKindState] = useState<AssetKind>(initialKind);
   const [query, setQuery] = useState("");
+  const [folder, setFolder] = useState<string>();
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [sort, setSort] = useState<AssetSort>("name");
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [openId, setOpenId] = useState<string>();
@@ -27,7 +31,11 @@ export function useAssetLibrary(initialKind: AssetKind = "models") {
 
   const inventory = { models: session.models, irs: session.irs, reverbIrs: session.reverbIrs };
   const files = kind === "models" ? session.models : kind === "irs" ? session.irs : session.reverbIrs;
-  const visible = visibleAssets(files, query, sort, session.assetUsage);
+  const modelFolders = [...new Set(session.models.map(modelFolder))].sort();
+  const candidates = kind !== "models" || query.trim() ? files : files.filter((asset) =>
+    favoritesOnly ? asset.favoriteRank !== undefined : folder === undefined || modelFolder(asset) === folder);
+  const visible = visibleAssets(candidates, query, sort, session.assetUsage);
+  if (kind === "models" && favoritesOnly && !query.trim()) visible.sort((a, b) => (a.favoriteRank ?? 0) - (b.favoriteRank ?? 0));
 
   const setKind = (next: AssetKind) => {
     setKindState(next);
@@ -59,21 +67,33 @@ export function useAssetLibrary(initialKind: AssetKind = "models") {
     setNotice(message);
   };
 
-  const enqueue = (incoming: File[], replace = false) => {
+  const enqueue = (incoming: File[], replace = false, destination = folder) => {
     if (incoming.length === 0) return;
     setError(undefined);
     setNotice(undefined);
     const names = (list: Asset[]) => list.map(({ filename }) => filename);
     dispatchQueue({
-      type: "enqueue", files: incoming, openKind: kind, replace,
-      existing: { models: names(session.models), irs: names(session.irs), "reverb-irs": names(session.reverbIrs) },
+      type: "enqueue", files: incoming, openKind: kind, folder: destination, replace,
+      existing: { models: session.models.map(({ id }) => id), irs: names(session.irs), "reverb-irs": names(session.reverbIrs) },
     });
     setOpenId(undefined);
     const routed = incoming.map(({ name }) => routeKind(name, kind)).find((value) => value !== undefined);
     if (routed && routed !== kind) setKind(routed);
   };
 
-  const replaceFile = (asset: Asset, file: File) => enqueue([new File([file], asset.filename)], true);
+  const replaceFile = (asset: Asset, file: File) => {
+    enqueue([new File([file], asset.filename)], true, kind === "models" ? modelFolder(asset) : "");
+  };
+
+  const editModel = async (id: string, update: ModelLibraryEdit) => {
+    try {
+      await session.client?.editModelLibrary?.(id, update);
+      await refreshLists("models", "The model library did not refresh.");
+    } catch (reason) {
+      await refreshLists("models", "The model library did not refresh.");
+      setError(reason instanceof Error ? reason.message : "Could not update the model library.");
+    }
+  };
 
   const followRenameInDraft = (asset: Asset, newPath: string) => {
     const { session: live, editor: ed } = latest.current;
@@ -138,6 +158,7 @@ export function useAssetLibrary(initialKind: AssetKind = "models") {
   };
 
   return {
+    folder, setFolder, modelFolders, favoritesOnly, setFavoritesOnly, editModel,
     kind, setKind, query, setQuery, sort, setSort, visible, files, checked, toggleChecked, toggleAll, clearChecked, announce,
     openId, setOpenId, queue,
     enqueue: (incoming: File[]) => enqueue(incoming),

@@ -61,7 +61,11 @@ func (server *Server) uploadDeviceAsset(writer http.ResponseWriter, request *htt
 		return
 	}
 	overwrite := request.FormValue("overwrite") == "true"
-	result, failure := server.installDeviceAsset(request.Context(), request.PathValue("deviceId"), kind, header.Filename, header.Size, file, overwrite, nil)
+	filename := header.Filename
+	if kind == "models" && request.FormValue("relativePath") != "" {
+		filename = request.FormValue("relativePath")
+	}
+	result, failure := server.installDeviceAsset(request.Context(), request.PathValue("deviceId"), kind, filename, header.Size, file, overwrite, nil)
 	server.writeRelayResult(writer, result, failure, http.StatusCreated)
 }
 
@@ -88,13 +92,14 @@ func (server *Server) renameDeviceAsset(writer http.ResponseWriter, request *htt
 		return
 	}
 	var body struct {
-		Filename string `json:"filename"`
+		Filename string          `json:"filename"`
+		Library  json.RawMessage `json:"library,omitempty"`
 	}
 	if !decodeJSONLimit(writer, request, &body, 8<<10) {
 		return
 	}
 	result, failure := server.relayPreset(request.Context(), request.PathValue("deviceId"), cloudprotocol.OperationAssetRename, map[string]any{
-		"kind": kind, "id": request.PathValue("assetId"), "filename": body.Filename,
+		"kind": kind, "id": request.PathValue("assetId"), "filename": body.Filename, "library": body.Library,
 	}, true)
 	server.writeRelayResult(writer, result, failure, http.StatusOK)
 }

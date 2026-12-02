@@ -1,3 +1,4 @@
+import type { ModelLibraryEdit } from "./types";
 import type {
   ApplyPresetResponse,
   ApplyPresetStatus,
@@ -34,7 +35,9 @@ export interface ManagerTransport {
 	downloadBackup(): Promise<Blob>;
 	restoreBackup(file: File): Promise<BackupRestoreResult>;
   listAssets(kind: AssetKind): Promise<Asset[]>;
-  uploadAsset(kind: AssetKind, file: File, overwrite: boolean): Promise<Asset>;
+  readonly supportsNAMFolders?: boolean;
+  editModelLibrary?(id: string, library: ModelLibraryEdit): Promise<unknown>;
+  uploadAsset(kind: AssetKind, file: File, overwrite: boolean, relativePath?: string): Promise<Asset>;
   deleteAsset(kind: AssetKind, assetId: string): Promise<void>;
   renameAsset(kind: AssetKind, assetId: string, filename: string): Promise<RenameAssetResponse>;
   /** Optional: the hosted relay does not forward this route yet. */

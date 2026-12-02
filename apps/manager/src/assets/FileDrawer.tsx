@@ -1,6 +1,6 @@
 import { Pencil, Send, Trash2, Upload, X } from "lucide-react";
 
-import type { Asset, AssetKind, AssetUsageEntry } from "../api/types";
+import type { Asset, AssetKind, AssetUsageEntry, ModelLibraryEdit } from "../api/types";
 import { Button, IconButton, cx } from "../components/ui";
 import { useDeviceSession } from "../connection/deviceSession";
 import { usePresetEditorContext } from "../presets/editor/EditorContext";
@@ -61,8 +61,9 @@ function UsedIn({ uses, block, onOpenPreset }: { uses: NonNullable<ReturnType<ty
   );
 }
 
-export function FileDrawer({ asset, kind, usage, renaming, onRenameStart, onRenameSubmit, onRenameCancel, onReplace, onDelete, onClose, onOpenPreset }: {
+export function FileDrawer({ asset, kind, usage, renaming, onModelEdit, onRenameStart, onRenameSubmit, onRenameCancel, onReplace, onDelete, onClose, onOpenPreset }: {
   asset: Asset; kind: AssetKind; usage: AssetUsageEntry[] | undefined; renaming: boolean;
+  onModelEdit?(update: ModelLibraryEdit): Promise<void>;
   onRenameStart(): void; onRenameSubmit(filename: string): Promise<string | undefined>; onRenameCancel(): void;
   onReplace(): void; onDelete(): void; onClose(): void; onOpenPreset(location: { bank: number; slot: number }): void;
 }) {
@@ -72,11 +73,11 @@ export function FileDrawer({ asset, kind, usage, renaming, onRenameStart, onRena
     <section className={cx("drawer", "adrawer", `fam-${info.family}`)} aria-label={asset.filename}>
       <div className="drawer__head">
         <span className="atag">{info.one}</span>
-        <h2>{fileStem(asset.filename)}</h2>
+        <h2>{asset.displayName || fileStem(asset.filename)}</h2>
         <span className="drawer__sub">{asset.path} · {fileSize(asset.sizeBytes)}</span>
         <div className="drawer__actions">
           <TryInPreset asset={asset} kind={kind} />
-          <Button onClick={onRenameStart}><Pencil size={15} aria-hidden="true" />Rename</Button>
+          <Button disabled={asset.id.includes("/") || !!asset.favoriteRank || !!asset.displayName} onClick={onRenameStart}><Pencil size={15} aria-hidden="true" />Rename</Button>
           <Button onClick={onReplace}><Upload size={15} aria-hidden="true" />Replace file</Button>
           <Button variant="danger" onClick={onDelete}><Trash2 size={15} aria-hidden="true" />Delete</Button>
           <IconButton label="Close" onClick={onClose}><X size={16} aria-hidden="true" /></IconButton>
@@ -87,6 +88,20 @@ export function FileDrawer({ asset, kind, usage, renaming, onRenameStart, onRena
         <p className="lb-note">{asset.nam.parameters.map((p) => p.name).join(", ")}. Add this model by name from Add block.</p>
       </div> : null}
       {asset.nam && !asset.nam.supported && <p className="lb-missing" role="alert">{asset.nam.error}</p>}
+      {onModelEdit && (
+        <form className="nam-folder-control" key={asset.id + asset.displayName} onSubmit={(event) => {
+          event.preventDefault();
+          void onModelEdit({displayName: String(new FormData(event.currentTarget).get("displayName"))});
+        }}>
+          <label>Display name <input name="displayName" maxLength={48} defaultValue={asset.displayName ?? fileStem(asset.filename)} /></label>
+          <Button type="submit">Save name</Button>
+          <Button type="button" onClick={() => void onModelEdit({favorite: !asset.favoriteRank})}>{asset.favoriteRank ? "Remove favorite" : "Add favorite"}</Button>
+          {asset.favoriteRank !== undefined && <>
+            <Button type="button" onClick={() => void onModelEdit({move: -1})}>Move up</Button>
+            <Button type="button" onClick={() => void onModelEdit({move: 1})}>Move down</Button>
+          </>}
+        </form>
+      )}
       {renaming && <RenameForm key={asset.id} asset={asset} extension={info.extension} usedCount={uses?.length}
         onSubmit={onRenameSubmit} onCancel={onRenameCancel} />}
       {uses && <UsedIn uses={uses} block={info.block} onOpenPreset={onOpenPreset} />}

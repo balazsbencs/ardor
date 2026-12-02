@@ -134,3 +134,21 @@
   .adrawer { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; max-height: 72vh; box-shadow: 0 -30px 60px -20px var(--lift); }
   .adrop b { font-size: 28px; }
 }
+
+.nam-folder-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+}
+.nam-folder-control :is(input, select) {
+  max-width: 100%;
+  min-height: 36px;
+  padding: 4px 8px;
+  color: inherit;
+  font: inherit;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0;
+}

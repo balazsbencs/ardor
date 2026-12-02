@@ -987,6 +987,26 @@ int main()
 
   lv_display_t* display = lv_display_create(1280, 720);
   {
+    auto state = ardor::makeDemoUiState();
+    ardor::UiAsset capture{"Stage favorite", "models/Stage/lead.nam", "amps"};
+    capture.favoriteRank = 1;
+    state.assets.push_back(capture);
+    ardor::enterEditMode(state);
+    ardor::LvglUi ui;
+    ui.selectBlock(state, 0);
+    ui.build(lv_screen_active(), state);
+    lv_obj_update_layout(lv_screen_active());
+    auto* change = findVisibleLabel(lv_screen_active(), "CHANGE MODEL");
+    if (require(change != nullptr, "NAM block should open the model picker")) return 1;
+    lv_obj_send_event(change, LV_EVENT_CLICKED, nullptr);
+    auto* favorite = findVisibleLabel(lv_screen_active(), "Stage favorite · Stage");
+    if (require(favorite != nullptr, "NAM picker should open with the ordered favorites")) return 1;
+    lv_obj_send_event(lv_obj_get_parent(favorite), LV_EVENT_CLICKED, nullptr);
+    if (require(ardor::selectedUiBlock(state)->assetPath == capture.path
+                && ardor::pendingStructuralPreview(state),
+                "Selecting a favorite should preview a replacement")) return 1;
+  }
+  {
     // Opening a stock amp first must not lend its two-control panel to a
     // parametric amp selected later from the drawer. Refresh retains panels;
     // build() would clear the cache and hide this crash.

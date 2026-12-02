@@ -1,8 +1,8 @@
 import type { AssetKind } from "../api/types";
 
-export type QueueItem = { id: number; file: File; kind: AssetKind; state: "waiting" | "uploading" | "conflict" | "rejected"; replace: boolean };
+export type QueueItem = { id: number; file: File; relativePath?: string; kind: AssetKind; state: "waiting" | "uploading" | "conflict" | "rejected"; replace: boolean };
 export type QueueAction =
-  | { type: "enqueue"; files: File[]; openKind: AssetKind; existing: Record<AssetKind, string[]>; replace?: boolean }
+  | { type: "enqueue"; files: File[]; openKind: AssetKind; folder?: string; existing: Record<AssetKind, string[]>; replace?: boolean }
   | { type: "start"; id: number }
   | { type: "resolve"; id: number; choice: "replace" | "skip" }
   | { type: "done"; id: number }
@@ -24,8 +24,12 @@ export function uploadQueue(state: QueueItem[], action: QueueAction): QueueItem[
     case "enqueue":
       return [...state, ...action.files.map((file): QueueItem => {
         const kind = routeKind(file.name, action.openKind);
-        const exists = kind !== undefined && action.existing[kind].some((name) => name.toLowerCase() === file.name.toLowerCase());
-        return { id: ++nextId, file, kind: kind ?? action.openKind, state: !kind ? "rejected" : exists && !action.replace ? "conflict" : "waiting", replace: action.replace === true };
+        const source = file.webkitRelativePath || file.name;
+        const relativePath = kind === "models" && (action.folder || file.webkitRelativePath)
+          ? (action.folder ? action.folder + "/" : "") + source : undefined;
+        const exists = kind !== undefined && action.existing[kind].some((name) =>
+          name.toLowerCase() === (relativePath ?? file.name).toLowerCase());
+        return { id: ++nextId, file, relativePath, kind: kind ?? action.openKind, state: !kind ? "rejected" : exists && !action.replace ? "conflict" : "waiting", replace: action.replace === true };
       })];
     case "start":
       return state.map((item) => (item.id === action.id ? { ...item, state: "uploading" } : item));

@@ -1287,5 +1287,20 @@ int main()
   if (require(migrationState.bank.presets[migrationState.activePreset].blocks[0].assetName == "Five Band EQ",
               "EQ blocks without file assets should retain the EQ asset name")) return 1;
 
+  {
+    auto state = ardor::makeDemoUiState();
+    ardor::selectBlock(state, 0);
+    const auto* original = ardor::selectedUiBlock(state);
+    const auto id = original->id;
+    const auto oldPath = original->assetPath;
+    const std::string replacement = "models/Pack #1/alternative.nam";
+    state.assets.push_back({"Alternative", replacement, "amps"});
+    if (require(ardor::replaceSelectedNam(state, replacement), "NAM capture replacement should succeed")) return 1;
+    const auto* edited = ardor::selectedUiBlock(state);
+    if (require(edited->id == id && edited->assetPath == replacement && state.dirty && state.pendingPreview.has_value(),
+                "NAM replacement should retain block identity and queue audition")) return 1;
+    if (require(state.pendingPreview->rollback.preset.blocks.front().assetPath == oldPath,
+                "NAM audition rollback should retain previous capture")) return 1;
+  }
   return 0;
 }

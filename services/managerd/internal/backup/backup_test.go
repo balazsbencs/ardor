@@ -73,3 +73,28 @@ func write(t *testing.T, root, name, body string) {
 		t.Fatal(err)
 	}
 }
+
+func TestRoundTripNestedModelsAndLibrary(t *testing.T) {
+	source := t.TempDir()
+	model := "models/Pack #1/Snapshots/lead.NAM"
+	metadata := `{"version":1,"revision":3,"names":{"Pack #1/Snapshots/lead.NAM":"Lead"},"favorites":["Pack #1/Snapshots/lead.NAM"]}`
+	write(t, source, model, "model")
+	write(t, source, "models/.ardor-library.json", metadata)
+	write(t, source, "models/Pack #1/._lead.NAM", "ignored")
+	var archive bytes.Buffer
+	manifest, err := Export(source, &archive, time.Unix(100, 0))
+	if err != nil || manifest.FileCount != 2 {
+		t.Fatalf("export = %+v, %v", manifest, err)
+	}
+	target := t.TempDir()
+	reader := bytes.NewReader(archive.Bytes())
+	if _, err := Import(target, reader, reader.Size()); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{model: "model", "models/.ardor-library.json": metadata} {
+		got, err := os.ReadFile(filepath.Join(target, name))
+		if err != nil || string(got) != want {
+			t.Fatalf("restored %s = %q, %v", name, got, err)
+		}
+	}
+}
