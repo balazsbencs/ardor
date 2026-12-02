@@ -1172,9 +1172,8 @@ void LvglUi::renderEditMode(lv_obj_t* root, UiState& state)
   lv_obj_t* save = railButton("SAVE", lb::ButtonKind::Primary);
   saveButtonLabel_ = lb::buttonLabel(save);
   lv_obj_add_event_cb(save, onSaveClicked, LV_EVENT_CLICKED, remember(state));
-  lv_obj_t* undo = railButton("UNDO", lb::ButtonKind::Normal);
-  lv_obj_add_event_cb(undo, onEditRailUndoClicked, LV_EVENT_CLICKED, remember(state));
-  if (!state.blockEditUndo.has_value()) lv_obj_add_state(undo, LV_STATE_DISABLED);
+  editUndoButton_ = railButton("UNDO", lb::ButtonKind::Normal);
+  lv_obj_add_event_cb(editUndoButton_, onEditRailUndoClicked, LV_EVENT_CLICKED, remember(state));
   lv_obj_t* modulesButton = railButton("MODULES", lb::ButtonKind::Normal);
   lv_obj_add_event_cb(modulesButton, onOpenBlockDrawer, LV_EVENT_PRESSED, remember(state));
   lv_obj_t* globalButton = railButton("GLOBAL", lb::ButtonKind::Normal);
