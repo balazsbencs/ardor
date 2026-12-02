@@ -25,8 +25,8 @@ function DeleteQuestion({ targets, library }: { targets: Asset[]; library: Asset
   );
 }
 
-export function AssetsRail({ library, canBrowseTone3000, onPick, onBrowseTone3000, onBack }: {
-  library: AssetLibrary; canBrowseTone3000: boolean; onPick(): void; onBrowseTone3000(): void; onBack?(): void;
+export function AssetsRail({ library, canBrowseTone3000, onPick, onPickFolder, onBrowseTone3000, onBack }: {
+  library: AssetLibrary; canBrowseTone3000: boolean; onPick(): void; onPickFolder?(): void; onBrowseTone3000(): void; onBack?(): void;
 }) {
   const count = library.checked.size;
   const targets = library.files.filter(({ id }) => library.checked.has(id));
@@ -36,6 +36,7 @@ export function AssetsRail({ library, canBrowseTone3000, onPick, onBrowseTone300
       {asking ? <DeleteQuestion targets={targets} library={library} /> : (
         <>
           <Button variant="primary" onClick={onPick}><Upload size={16} aria-hidden="true" /><span className="lbl">Upload {KIND_INFO[library.kind].extension}</span></Button>
+          {onPickFolder && <Button onClick={onPickFolder}><Upload size={16} aria-hidden="true" /><span className="lbl">Import folder</span></Button>}
           {canBrowseTone3000 && <Button onClick={onBrowseTone3000}><Search size={16} aria-hidden="true" /><span className="lbl">Browse TONE3000</span></Button>}
           {count > 0 && (
             <>

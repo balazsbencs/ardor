@@ -2,7 +2,8 @@ import { Check, Pencil, Trash2 } from "lucide-react";
 
 import type { Asset, AssetKind, AssetUsageEntry } from "../api/types";
 import { cx } from "../components/ui";
-import { fileSize, fileStem } from "../ui/format";
+import { assetLabel, modelFolder } from "./libraryView";
+import { fileSize } from "../ui/format";
 import { usedBy } from "./assetUsage";
 import { KIND_INFO, presetName } from "./kindInfo";
 
@@ -57,13 +58,13 @@ export function FileRows({ kind, files, allFiles, query, usage, checked, openId,
         return (
           <div key={asset.id} className={cx("arow", openId === asset.id && "is-open", on && "is-checked")}>
             <Checkbox checked={on} label={`Select ${asset.filename}`} onToggle={() => onToggle(asset.id)} />
-            <button type="button" className="aname" aria-label={fileStem(asset.filename)} aria-pressed={openId === asset.id} onClick={() => onOpen(asset)}>
-              <span className="sq" /><b>{fileStem(asset.filename)}</b><small>{info.extension}</small>
+            <button type="button" className="aname" aria-label={assetLabel(asset)} aria-pressed={openId === asset.id} onClick={() => onOpen(asset)}>
+              <span className="sq" /><b>{assetLabel(asset)}</b><small>{kind === "models" && modelFolder(asset) ? modelFolder(asset) : info.extension}</small>
             </button>
             <span className="asize">{fileSize(asset.sizeBytes)}</span>
             {uses && <UsedIn uses={uses} />}
             <span className="aact">
-              <button type="button" className="aicon" aria-label={`Rename ${asset.filename}`} title="Rename" onClick={() => onRename(asset)}><Pencil size={15} aria-hidden="true" /></button>
+              <button type="button" className="aicon" aria-label={`Rename ${asset.filename}`} title="Rename" disabled={asset.id.includes("/") || !!asset.favoriteRank || !!asset.displayName} onClick={() => onRename(asset)}><Pencil size={15} aria-hidden="true" /></button>
               <button type="button" className="aicon" aria-label={`Delete ${asset.filename}`} title="Delete" onClick={() => onDelete(asset)}><Trash2 size={15} aria-hidden="true" /></button>
             </span>
           </div>

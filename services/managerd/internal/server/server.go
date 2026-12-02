@@ -455,7 +455,7 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 			writeError(w, http.StatusInternalServerError, "asset_list_failed", err.Error())
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"assets": items})
+		writeJSON(w, http.StatusOK, map[string]any{"assets": items, "namFolders": kind == assets.KindModel})
 	})
 
 	mux.HandleFunc("POST /api/assets/{kind}", func(w http.ResponseWriter, r *http.Request) {
@@ -474,7 +474,11 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 		}
 		defer file.Close()
 		overwrite := r.FormValue("overwrite") == "true"
-		info, err := assetStore.Save(kind, header.Filename, file, overwrite)
+		filename := header.Filename
+		if kind == assets.KindModel && r.FormValue("relativePath") != "" {
+			filename = r.FormValue("relativePath")
+		}
+		info, err := assetStore.Save(kind, filename, file, overwrite)
 		if err != nil {
 			status := http.StatusBadRequest
 			code := "asset_upload_failed"
@@ -506,6 +510,7 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 			writeError(w, http.StatusNotFound, "asset_delete_failed", err.Error())
 			return
 		}
+		_ = runtimecontrol.QueueAssetReload(cfg.DataRoot)
 		w.WriteHeader(http.StatusNoContent)
 	})
 
@@ -519,13 +524,27 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 			return
 		}
 		var body struct {
-			Filename string `json:"filename"`
+			Filename string           `json:"filename"`
+			Library  assets.ModelEdit `json:"library,omitempty"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&body); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid_rename", "request body must contain a filename")
 			return
 		}
 		oldID := r.PathValue("assetId")
+		if body.Library.Present() {
+			if err := assetStore.EditModel(kind, oldID, body.Library); err != nil {
+				if errors.Is(err, assets.ErrLibraryRevision) {
+					writeError(w, http.StatusConflict, "asset_library_conflict", err.Error())
+				} else {
+					writeError(w, http.StatusBadRequest, "asset_library_edit_failed", err.Error())
+				}
+				return
+			}
+			_ = runtimecontrol.QueueAssetReload(cfg.DataRoot)
+			writeJSON(w, http.StatusOK, map[string]any{"updated": true})
+			return
+		}
 		oldPath := assetRelativePath(kind, oldID)
 		info, err := assetStore.Rename(kind, oldID, body.Filename)
 		if err != nil {

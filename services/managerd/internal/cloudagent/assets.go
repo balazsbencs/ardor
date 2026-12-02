@@ -96,7 +96,7 @@ func (agent *Agent) executeAssetOperation(request cloudprotocol.Envelope) (any, 
 		if err != nil {
 			return nil, assetFailure("asset_list_failed", err)
 		}
-		return map[string]any{"assets": items}, nil
+		return map[string]any{"assets": items, "namFolders": kind == assets.KindModel}, nil
 	case cloudprotocol.OperationAssetDelete:
 		var payload struct {
 			Kind string `json:"kind"`
@@ -121,9 +121,10 @@ func (agent *Agent) executeAssetOperation(request cloudprotocol.Envelope) (any, 
 		return map[string]any{"deleted": true}, nil
 	case cloudprotocol.OperationAssetRename:
 		var payload struct {
-			Kind     string `json:"kind"`
-			ID       string `json:"id"`
-			Filename string `json:"filename"`
+			Kind     string           `json:"kind"`
+			ID       string           `json:"id"`
+			Filename string           `json:"filename"`
+			Library  assets.ModelEdit `json:"library,omitempty"`
 		}
 		if err := decodePayload(request.Payload, &payload); err != nil {
 			return nil, assetFailure("invalid_asset_request", err)
@@ -131,6 +132,16 @@ func (agent *Agent) executeAssetOperation(request cloudprotocol.Envelope) (any, 
 		kind, err := assetKind(payload.Kind)
 		if err != nil {
 			return nil, assetFailure("invalid_asset_kind", err)
+		}
+		if payload.Library.Present() {
+			if err := store.EditModel(kind, payload.ID, payload.Library); err != nil {
+				if errors.Is(err, assets.ErrLibraryRevision) {
+					return nil, assetFailure("asset_library_conflict", err)
+				}
+				return nil, assetFailure("asset_library_edit_failed", err)
+			}
+			_ = runtimecontrol.QueueAssetReload(agent.config.DataRoot)
+			return map[string]any{"updated": true}, nil
 		}
 		oldPath := assetRelativePath(kind, payload.ID)
 		info, err := store.Rename(kind, payload.ID, payload.Filename)
@@ -186,7 +197,7 @@ func (registry *assetTransferRegistry) begin(raw json.RawMessage) (any, *operati
 	if err != nil {
 		return nil, assetFailure("invalid_asset_kind", err)
 	}
-	filename, err := assets.SanitizeFilename(payload.Filename, kind)
+	filename, err := assets.UploadFilename(payload.Filename, kind)
 	if err != nil {
 		return nil, assetFailure("invalid_asset", err)
 	}

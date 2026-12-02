@@ -21,12 +21,16 @@ const (
 )
 
 type Info struct {
-	ID        string   `json:"id"`
-	Kind      string   `json:"kind"`
-	Filename  string   `json:"filename"`
-	Path      string   `json:"path"`
-	SizeBytes int64    `json:"sizeBytes"`
-	NAM       *NAMInfo `json:"nam,omitempty"`
+	LibraryRevision int      `json:"libraryRevision,omitempty"`
+	DisplayName     string   `json:"displayName,omitempty"`
+	FavoriteRank    int      `json:"favoriteRank,omitempty"`
+	LibraryEditable bool     `json:"libraryEditable,omitempty"`
+	ID              string   `json:"id"`
+	Kind            string   `json:"kind"`
+	Filename        string   `json:"filename"`
+	Path            string   `json:"path"`
+	SizeBytes       int64    `json:"sizeBytes"`
+	NAM             *NAMInfo `json:"nam,omitempty"`
 }
 
 type Store struct {
@@ -65,6 +69,9 @@ func SanitizeFilename(filename string, kind Kind) (string, error) {
 
 func (s Store) List(kind Kind) ([]Info, error) {
 	dir := s.dir(kind)
+	if kind == KindModel {
+		return listModels(dir)
+	}
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return []Info{}, nil
@@ -85,16 +92,61 @@ func (s Store) List(kind Kind) ([]Info, error) {
 			ID: entry.Name(), Kind: jsonKind(kind), Filename: entry.Name(),
 			Path: s.rel(kind, entry.Name()), SizeBytes: stat.Size(),
 		}
-		if kind == KindModel {
-			info.NAM = readNAMInfo(dir, entry.Name())
-		}
 		infos = append(infos, info)
 	}
 	sort.Slice(infos, func(i, j int) bool { return infos[i].Filename < infos[j].Filename })
 	return infos, nil
 }
 
+func listModels(dir string) ([]Info, error) {
+	infos := []Info{}
+	library, metadataErr := readModelLibrary(dir)
+	ranks := make(map[string]int, len(library.Favorites))
+	for index, id := range library.Favorites {
+		ranks[id] = index + 1
+	}
+	err := filepath.WalkDir(dir, func(filename string, entry os.DirEntry, err error) error {
+		if filename == dir && errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if filename == dir {
+			return nil
+		}
+		if strings.HasPrefix(entry.Name(), ".") || strings.Contains(entry.Name(), "\\") {
+			if entry.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !entry.Type().IsRegular() || !strings.EqualFold(filepath.Ext(entry.Name()), ".nam") {
+			return nil
+		}
+		rel, err := filepath.Rel(dir, filename)
+		if err != nil {
+			return err
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		id := filepath.ToSlash(rel)
+		infos = append(infos, Info{
+			ID: id, Kind: jsonKind(KindModel), Filename: entry.Name(), Path: "models/" + id,
+			SizeBytes: info.Size(), NAM: readNAMInfo(dir, rel),
+			DisplayName: library.Names[id], FavoriteRank: ranks[id], LibraryEditable: metadataErr == nil, LibraryRevision: library.Revision,
+		})
+		return nil
+	})
+	return infos, err
+}
+
 func (s Store) Save(kind Kind, filename string, r io.Reader, overwrite bool) (Info, error) {
+	if kind == KindModel && strings.Contains(filename, "/") {
+		return s.saveNestedModel(filename, r, overwrite)
+	}
 	safe, err := SanitizeFilename(filename, kind)
 	if err != nil {
 		return Info{}, err
@@ -146,6 +198,17 @@ func (s Store) Save(kind Kind, filename string, r io.Reader, overwrite bool) (In
 }
 
 func (s Store) Delete(kind Kind, id string) error {
+	if kind == KindModel && strings.Contains(id, "/") {
+		if !validModelID(id) {
+			return errors.New("invalid model path")
+		}
+		root, err := os.OpenRoot(s.dir(kind))
+		if err != nil {
+			return err
+		}
+		defer root.Close()
+		return root.Remove(id)
+	}
 	if id == "" || filepath.Base(id) != id || strings.Contains(id, "..") {
 		return errors.New("invalid asset id")
 	}

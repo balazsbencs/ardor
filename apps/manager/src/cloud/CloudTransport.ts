@@ -1,3 +1,4 @@
+import type { ModelLibraryEdit } from "../api/types";
 import { ArdorApiError } from "../api/errors";
 import { newRequestId } from "../api/requestId";
 import type { ManagerTransport } from "../api/transport";
@@ -36,14 +37,24 @@ export class CloudTransport implements ManagerTransport {
   installUpdate(_version: string): Promise<UpdateStatus> { return this.unsupported("Device updates"); }
 	downloadBackup(): Promise<Blob> { return this.unsupported("Backups"); }
 	restoreBackup(_file: File): Promise<BackupRestoreResult> { return this.unsupported("Backups"); }
+  supportsNAMFolders = false;
+
   async listAssets(kind: AssetKind): Promise<Asset[]> {
-    const response = await this.request<{ assets: Asset[] }>(this.assetPath(kind));
+    const response = await this.request<{ assets: Asset[]; namFolders?: boolean }>(this.assetPath(kind));
+    if (kind === "models") this.supportsNAMFolders = response.namFolders === true;
     return response.assets;
   }
 
-  uploadAsset(kind: AssetKind, file: File, overwrite: boolean): Promise<Asset> {
+  editModelLibrary(id: string, library: ModelLibraryEdit): Promise<unknown> {
+    return this.request(`${this.assetPath("models")}/${encodeURIComponent(id)}`, {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({library}),
+    });
+  }
+
+  uploadAsset(kind: AssetKind, file: File, overwrite: boolean, relativePath?: string): Promise<Asset> {
     const body = new FormData();
     body.set("file", file);
+    if (kind === "models" && relativePath) body.set("relativePath", relativePath);
     body.set("overwrite", overwrite ? "true" : "false");
     return this.request<Asset>(this.assetPath(kind), { method: "POST", body });
   }

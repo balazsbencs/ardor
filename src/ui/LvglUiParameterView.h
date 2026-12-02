@@ -13,6 +13,8 @@ namespace ardor {
 struct UiEventContext;
 struct UiState;
 
+void openNamInsertPicker(lv_event_t* event);
+
 // Internal boundary between retained parameter-view state and the LVGL
 // renderer. Keeping renderer-only visual structs private avoids exposing them
 // through LvglUi while allowing the controller to live in its own translation
