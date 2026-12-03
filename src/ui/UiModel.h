@@ -32,6 +32,7 @@ struct UiAsset {
   std::string subtitle;
   nlohmann::json modelParameterSpecs = nlohmann::json::array();
   bool modelSlimmable = false;
+  int favoriteRank = 0;
 };
 
 struct UiBlock {
@@ -343,6 +344,7 @@ void selectLaneBlock(UiState& state, std::size_t rigIndex, std::size_t laneIndex
 UiBlock* selectedUiBlock(UiState& state);
 const UiBlock* selectedUiBlock(const UiState& state);
 bool selectedBlockIsLaneChild(const UiState& state);
+bool replaceSelectedNam(UiState& state, const std::string& path, const std::string& side = {});
 void appendAssetBlock(UiState& state, std::size_t assetIndex);
 void insertAssetBlock(UiState& state, std::size_t assetIndex, std::size_t blockIndex);
 void insertLaneAssetBlock(UiState& state, std::size_t assetIndex, std::size_t rigIndex,

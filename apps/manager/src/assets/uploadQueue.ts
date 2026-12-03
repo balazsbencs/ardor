@@ -1,8 +1,8 @@
 import type { AssetKind } from "../api/types";
 
-export type QueueItem = { id: number; file: File; kind: AssetKind; state: "waiting" | "uploading" | "conflict" | "rejected"; replace: boolean };
+export type QueueItem = { id: number; file: File; relativePath?: string; kind: AssetKind; state: "waiting" | "uploading" | "conflict" | "rejected"; replace: boolean };
 export type QueueAction =
-  | { type: "enqueue"; files: File[]; openKind: AssetKind; existing: Record<AssetKind, string[]>; replace?: boolean }
+  | { type: "enqueue"; files: File[]; openKind: AssetKind; folder?: string; exactID?: string; exactModelPaths?: boolean; existing: Record<AssetKind, string[]>; replace?: boolean }
   | { type: "start"; id: number }
   | { type: "resolve"; id: number; choice: "replace" | "skip" }
   | { type: "done"; id: number }
@@ -24,8 +24,13 @@ export function uploadQueue(state: QueueItem[], action: QueueAction): QueueItem[
     case "enqueue":
       return [...state, ...action.files.map((file): QueueItem => {
         const kind = routeKind(file.name, action.openKind);
-        const exists = kind !== undefined && action.existing[kind].some((name) => name.toLowerCase() === file.name.toLowerCase());
-        return { id: ++nextId, file, kind: kind ?? action.openKind, state: !kind ? "rejected" : exists && !action.replace ? "conflict" : "waiting", replace: action.replace === true };
+        const source = file.webkitRelativePath || file.name;
+        const destination = kind === "models" ? action.exactID ?? (action.folder || file.webkitRelativePath
+          ? (action.folder ? action.folder + "/" : "") + source : undefined) : undefined;
+        const existing = kind && action.existing[kind].find((name) =>
+          destination ? name === destination : name.toLowerCase() === file.name.toLowerCase());
+        const relativePath = destination ?? (kind === "models" && action.exactModelPaths ? existing : undefined);
+        return { id: ++nextId, file, relativePath, kind: kind ?? action.openKind, state: !kind ? "rejected" : existing && !action.replace ? "conflict" : "waiting", replace: action.replace === true };
       })];
     case "start":
       return state.map((item) => (item.id === action.id ? { ...item, state: "uploading" } : item));

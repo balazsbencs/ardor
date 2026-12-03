@@ -343,6 +343,10 @@ void LvglUi::syncPersistentViews(UiState& state)
   syncScenesView(state);
   syncStatusView(state);
   syncParameterChipStrip(state);
+  if (editUndoButton_) {
+    if (state.blockEditUndo && !state.pendingPreview) lv_obj_remove_state(editUndoButton_, LV_STATE_DISABLED);
+    else lv_obj_add_state(editUndoButton_, LV_STATE_DISABLED);
+  }
   syncBlockingOverlays(state);
 }
 

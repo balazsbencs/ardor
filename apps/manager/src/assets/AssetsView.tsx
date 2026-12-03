@@ -30,6 +30,7 @@ export function AssetsView({ initialKind, tone3000DeviceId, pendingFiles, onFile
   const library = useAssetLibrary(initialKind);
   const tone3000 = useTone3000(tone3000DeviceId, { kind: library.kind, onInstalled: (message) => { library.setKind("models"); library.announce(message); } });
   const [renamingId, setRenamingId] = useState<string>();
+  const folderInput = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const replaceTarget = useRef<Asset | undefined>(undefined);
   const taken = useRef<File[] | undefined>(undefined);
@@ -45,7 +46,11 @@ export function AssetsView({ initialKind, tone3000DeviceId, pendingFiles, onFile
   useEffect(() => {
     if (!pendingFiles || pendingFiles.length === 0 || taken.current === pendingFiles) return;
     taken.current = pendingFiles;
-    if (connected) library.enqueue(pendingFiles);
+    if (connected) {
+      const folderCapable = session.client?.supportsNAMFolders;
+      library.enqueue(pendingFiles.filter(file => folderCapable || !file.webkitRelativePath));
+      if (!folderCapable && pendingFiles.some(file => file.webkitRelativePath)) setDropNotice("Update the pedal to import folders.");
+    }
     else setDropNotice("Connect to the pedal to upload files.");
     onFilesTaken();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once per handed-over batch
@@ -100,15 +105,39 @@ export function AssetsView({ initialKind, tone3000DeviceId, pendingFiles, onFile
       <KindBar kind={library.kind} onKind={(next) => { setRenamingId(undefined); library.setKind(next); }}
         inventory={{ models: session.models, irs: session.irs, reverbIrs: session.reverbIrs }}
         showReverb={session.supportsReverbIrs} missingCount={library.missing.length} />
+      {library.kind === "models" && (library.modelFolders.some(Boolean) || library.files.some(({favoriteRank}) => favoriteRank)) && (
+        <label className="nam-folder-control nam-folder-control--assets">NAM folder
+          <select value={library.favoritesOnly ? "favorites" : library.folder === undefined ? "all" : "folder:" + library.folder}
+            onChange={(event) => {
+              const value = event.target.value;
+              library.setFavoritesOnly(value === "favorites");
+              library.setFolder(value.startsWith("folder:") ? value.slice(7) : undefined);
+              library.setQuery("");
+              library.clearChecked();
+            }}>
+            <option value="all">All models</option>
+            <option value="favorites">Favorites</option>
+            {library.modelFolders.map((folder) => <option key={folder} value={"folder:" + folder}>{folder || "Loose files"}</option>)}
+          </select>
+        </label>
+      )}
+      {dropNotice && <p role="status">{dropNotice}</p>}
       <FileList library={library} extraError={tone3000.error} onPick={() => pick()} onRename={renameFile} onOpenPreset={onOpenPreset} />
       {openFile && (
         <FileDrawer asset={openFile} kind={library.kind} usage={library.usage} renaming={renamingId === openFile.id}
+          onModelEdit={openFile.libraryEditable ? (update) => library.editModel(openFile.id, {...update, revision: openFile.libraryRevision ?? 0}) : undefined}
           onRenameStart={() => setRenamingId(openFile.id)} onRenameSubmit={(name) => submitRename(openFile, name)}
           onRenameCancel={() => setRenamingId(undefined)} onReplace={() => pick(openFile)}
           onDelete={() => library.askDelete([openFile.id])} onClose={closeDrawer} onOpenPreset={onOpenPreset} />
       )}
-      <AssetsRail library={library} canBrowseTone3000={tone3000.available} onPick={() => pick()} onBrowseTone3000={tone3000.browse} onBack={onBack} />
+      <AssetsRail library={library} canBrowseTone3000={tone3000.available} onPick={() => pick()} onPickFolder={library.kind === "models" && session.client?.supportsNAMFolders ? () => folderInput.current?.click() : undefined} onBrowseTone3000={tone3000.browse} onBack={onBack} />
       <input ref={input} type="file" hidden multiple onChange={picked} />
+      {session.client?.supportsNAMFolders && <input ref={(element) => { folderInput.current = element; element?.setAttribute("webkitdirectory", ""); }}
+        type="file" hidden multiple onChange={(event) => {
+          library.enqueue(Array.from(event.target.files ?? []).filter(({name, webkitRelativePath}) =>
+            webkitRelativePath && !webkitRelativePath.split("/").some(part => part.startsWith(".")) && /\.nam$/i.test(name)));
+          event.target.value = "";
+        }} />}
       {tone3000.phase !== "idle" && (
         <Suspense fallback={null}>
           <Tone3000Dialog phase={tone3000.phase} selection={tone3000.selection} selectedModelId={tone3000.selectedModelId}

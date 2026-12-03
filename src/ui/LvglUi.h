@@ -376,6 +376,7 @@ private:
   lv_obj_t* editTelemetryLabel_ = nullptr;
   int editHeaderDetailRight_ = 0;
   lv_obj_t* saveButtonLabel_ = nullptr;
+  lv_obj_t* editUndoButton_ = nullptr;
   lv_obj_t* telemetryLabel_ = nullptr;
   lv_obj_t* expressionStatusLabel_ = nullptr;
   lv_obj_t* midiStatusLabel_ = nullptr;

@@ -48,3 +48,25 @@ it("stops listening after unmount", () => {
   window.dispatchEvent(dragEvent("drop", [new File(["x"], "A.nam")]));
   expect(onFiles).not.toHaveBeenCalled();
 });
+
+it("imports nested NAM files from every directory reader batch", async () => {
+  const onFiles = vi.fn();
+  renderHook(() => useFileDrop(onFiles));
+  const file = (name: string) => ({
+    name, isFile: true, isDirectory: false,
+    file: (done: (value: File) => void) => done(new File(["model"], name)),
+  });
+  const dir = (name: string, batches: unknown[][]) => ({
+    name, isFile: false, isDirectory: true,
+    createReader: () => ({ readEntries: (done: (entries: unknown[]) => void) => done(batches.shift() ?? []) }),
+  });
+  const folder = dir("Pack", [[dir("Clean", [[file("One.NAM")]])], [file("Two.nam"), file("ignore.wav")]]);
+  const event = new Event("drop", { bubbles: true, cancelable: true }) as DragEvent;
+  Object.defineProperty(event, "dataTransfer", { value: {
+    types: ["Files"], files: [new File([], "Pack"), new File(["loose"], "Loose.nam")],
+    items: [{ webkitGetAsEntry: () => folder }],
+  } });
+  await act(async () => { window.dispatchEvent(event); });
+  expect(onFiles.mock.calls[0][0].map((file: File) => file.webkitRelativePath || file.name))
+    .toEqual(["Loose.nam", "Pack/Clean/One.NAM", "Pack/Two.nam"]);
+});

@@ -91,7 +91,13 @@ export type NAMInfo = {
   parameters?: NAMParameter[]; slimmable?: boolean; supported: boolean; error?: string;
 };
 
+export type ModelLibraryEdit = { revision?: number; displayName?: string; favorite?: boolean; move?: -1 | 1 };
+
 export type Asset = {
+  displayName?: string;
+  favoriteRank?: number;
+  libraryEditable?: boolean;
+  libraryRevision?: number;
   id: string;
   kind: "model" | "ir";
   filename: string;

@@ -71,7 +71,7 @@ export type DeviceSessionValue = {
   saveCurrent(preset: Preset): Promise<PresetSlot | undefined>;
   applyCurrent(sceneId?: string): Promise<ApplyPresetResponse | undefined>;
   recallScene?(sceneId: string): Promise<boolean>;
-  uploadAsset(kind: AssetKind, file: File, overwrite: boolean): Promise<Asset | undefined>;
+  uploadAsset(kind: AssetKind, file: File, overwrite: boolean, relativePath?: string): Promise<Asset | undefined>;
 };
 
 export async function waitForApplyResult(
@@ -372,11 +372,11 @@ export function DeviceSessionProvider({
     throw new Error("The pedal did not confirm the scene recall.");
   };
 
-  const uploadAsset = async (kind: AssetKind, file: File, overwrite: boolean) => {
+  const uploadAsset = async (kind: AssetKind, file: File, overwrite: boolean, relativePath?: string) => {
     if (!client || operationBusy.current.upload) return undefined;
     setOperationBusy("upload", true);
     try {
-      return await client.uploadAsset(kind, file, overwrite);
+      return relativePath ? await client.uploadAsset(kind, file, overwrite, relativePath) : await client.uploadAsset(kind, file, overwrite);
     } finally {
       setOperationBusy("upload", false);
     }

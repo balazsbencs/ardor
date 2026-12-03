@@ -2,7 +2,8 @@ import { Check, Pencil, Trash2 } from "lucide-react";
 
 import type { Asset, AssetKind, AssetUsageEntry } from "../api/types";
 import { cx } from "../components/ui";
-import { fileSize, fileStem } from "../ui/format";
+import { assetLabel, modelDetails } from "./libraryView";
+import { fileSize } from "../ui/format";
 import { usedBy } from "./assetUsage";
 import { KIND_INFO, presetName } from "./kindInfo";
 
@@ -44,6 +45,7 @@ export function FileRows({ kind, files, allFiles, query, usage, checked, openId,
   if (files.length === 0) {
     return <div className="aempty"><h3>No file matches {"“"}{query}{"”"}</h3><p>Search looks at the file name.</p></div>;
   }
+  const details = kind === "models" ? modelDetails(allFiles) : undefined;
   const all = files.every(({ id }) => checked.has(id));
   return (
     <div className={cx("alist__grid", `fam-${info.family}`)} data-usage={usage ? "on" : "off"}>
@@ -53,17 +55,20 @@ export function FileRows({ kind, files, allFiles, query, usage, checked, openId,
       </div>
       {files.map((asset) => {
         const on = checked.has(asset.id);
+        const name = assetLabel(asset);
+        const detail = details?.get(asset.id);
+        const accessibleName = detail ? `${name} · ${detail}` : name;
         const uses = usedBy(usage, asset.path);
         return (
           <div key={asset.id} className={cx("arow", openId === asset.id && "is-open", on && "is-checked")}>
-            <Checkbox checked={on} label={`Select ${asset.filename}`} onToggle={() => onToggle(asset.id)} />
-            <button type="button" className="aname" aria-label={fileStem(asset.filename)} aria-pressed={openId === asset.id} onClick={() => onOpen(asset)}>
-              <span className="sq" /><b>{fileStem(asset.filename)}</b><small>{info.extension}</small>
+            <Checkbox checked={on} label={`Select ${asset.id}`} onToggle={() => onToggle(asset.id)} />
+            <button type="button" className={cx("aname", detail && "aname--with-detail")} aria-label={accessibleName} aria-pressed={openId === asset.id} onClick={() => onOpen(asset)}>
+              <span className="sq" /><b>{name}</b><small>{detail || info.extension}</small>
             </button>
             <span className="asize">{fileSize(asset.sizeBytes)}</span>
             {uses && <UsedIn uses={uses} />}
             <span className="aact">
-              <button type="button" className="aicon" aria-label={`Rename ${asset.filename}`} title="Rename" onClick={() => onRename(asset)}><Pencil size={15} aria-hidden="true" /></button>
+              <button type="button" className="aicon" aria-label={`Rename ${asset.filename}`} title="Rename" disabled={asset.id.includes("/") || !!asset.favoriteRank || !!asset.displayName} onClick={() => onRename(asset)}><Pencil size={15} aria-hidden="true" /></button>
               <button type="button" className="aicon" aria-label={`Delete ${asset.filename}`} title="Delete" onClick={() => onDelete(asset)}><Trash2 size={15} aria-hidden="true" /></button>
             </span>
           </div>

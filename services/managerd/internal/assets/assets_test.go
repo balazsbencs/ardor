@@ -139,3 +139,85 @@ func TestRenameRejectsInvalidComponents(t *testing.T) {
 		t.Fatalf("valid sanitized rename: %+v, %v", info, err)
 	}
 }
+
+func TestListNestedModels(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"same.nam", "Pack #1/same.nam", "Pack #1/live.NAM", "Pack #1/._same.nam", ".hidden/other.nam"} {
+		file := filepath.Join(root, "models", name)
+		if err := os.MkdirAll(filepath.Dir(file), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte("{}"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := NewStore(root).List(KindModel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"Pack #1/live.NAM", "Pack #1/same.nam", "same.nam"}
+	if len(got) != len(want) {
+		t.Fatalf("got %d models, want %d", len(got), len(want))
+	}
+	for i, id := range want {
+		if got[i].ID != id || got[i].Path != "models/"+id || got[i].Filename != filepath.Base(id) {
+			t.Errorf("model %d = %+v, want %q", i, got[i], id)
+		}
+	}
+}
+
+func TestNestedModelUploadAndLibrary(t *testing.T) {
+	store := NewStore(t.TempDir())
+	first, second := "Pack #1/α.nam", "Pack #1/β.nam"
+	favorite := true
+	for _, id := range []string{first, second} {
+		info, err := store.Save(KindModel, id, strings.NewReader("{}"), false)
+		if err != nil || info.Path != "models/"+id {
+			t.Fatalf("save %q = %+v, %v", id, info, err)
+		}
+		if err := store.EditModel(KindModel, id, ModelEdit{Favorite: &favorite}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	displayName := "Clean"
+	if err := store.EditModel(KindModel, second, ModelEdit{DisplayName: &displayName, Move: -1}); err != nil {
+		t.Fatal(err)
+	}
+	files, err := store.List(KindModel)
+	if err != nil || len(files) != 2 || files[0].FavoriteRank != 2 || files[1].FavoriteRank != 1 || files[1].DisplayName != displayName {
+		t.Fatalf("list after edit = %+v, %v", files, err)
+	}
+	if _, err := store.Save(KindModel, first, strings.NewReader("{}"), false); err != ErrExists {
+		t.Fatalf("duplicate upload = %v", err)
+	}
+	if _, err := store.Save(KindModel, "Pack #1/../other.nam", strings.NewReader("{}"), false); err == nil {
+		t.Fatal("expected invalid path to be rejected")
+	}
+	if err := store.Delete(KindModel, first); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestReplaceExactFlatModelPath(t *testing.T) {
+	root := t.TempDir()
+	models := filepath.Join(root, "models")
+	if err := os.Mkdir(models, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{"Drive One.NAM": "selected", "Drive_One.nam": "other"} {
+		if err := os.WriteFile(filepath.Join(models, name), []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store := NewStore(root)
+	info, err := store.SaveModelPath("Drive One.NAM", strings.NewReader("replacement"), true)
+	if err != nil || info.ID != "Drive One.NAM" {
+		t.Fatalf("replacement = %+v, %v", info, err)
+	}
+	for name, want := range map[string]string{"Drive One.NAM": "replacement", "Drive_One.nam": "other"} {
+		got, err := os.ReadFile(filepath.Join(models, name))
+		if err != nil || string(got) != want {
+			t.Fatalf("%s = %q, %v", name, got, err)
+		}
+	}
+}

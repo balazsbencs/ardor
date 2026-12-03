@@ -9,6 +9,8 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <filesystem>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -1339,6 +1341,255 @@ void renderBypassControl(lv_obj_t* parent, UiState& state, UiEventContext* conte
   if (controlOut) *controlOut = control;
 }
 
+struct NamPicker {
+  UiState* state;
+  lv_obj_t* panel;
+  std::string blockId;
+  std::string side;
+  std::string folder;
+  bool favorites;
+  bool inserting;
+  std::size_t page = 0;
+  lv_timer_t* previewTimer = nullptr;
+  lv_obj_t* feedback = nullptr;
+  std::string requestedPath;
+  std::vector<std::pair<std::string, bool>> rows;
+};
+
+bool pickerAccepts(const UiBlock* block, const UiAsset& asset)
+{
+  if (!asset.path.starts_with("models/")) return false;
+  const bool pedal = asset.blockType == "namPedal";
+  return !block || (block->type == "namPedal" ? pedal : !pedal);
+}
+
+void waitForNamPreview(NamPicker& picker, const std::string& path)
+{
+  if (!picker.state->pendingPreview) {
+    lv_obj_delete(lv_obj_get_parent(picker.panel));
+    return;
+  }
+  picker.requestedPath = path;
+  if (picker.feedback) {
+    lv_obj_delete(picker.feedback);
+    picker.feedback = nullptr;
+  }
+  auto* busy = lb::box(picker.panel, 0, 0, 776, 612, lvgl_ui::panel);
+  lv_obj_set_style_bg_opa(busy, LV_OPA_80, 0);
+  lv_obj_add_flag(busy, LV_OBJ_FLAG_CLICKABLE);
+  lb::textLabel(busy, lb::type::drawerTitle, "LOADING MODEL", text, 240, 278);
+  picker.previewTimer = lv_timer_create([](lv_timer_t* timer) {
+    auto& p = *static_cast<NamPicker*>(lv_timer_get_user_data(timer));
+    if (p.state->pendingPreview) return;
+    lv_timer_delete(timer);
+    p.previewTimer = nullptr;
+    const auto* block = selectedUiBlock(*p.state);
+    const bool accepted = p.inserting ? !p.state->blockDrawerOpen : block && block->id == p.blockId
+      && (p.side.empty() ? block->assetPath : block->params.value(p.side + "NamAsset", std::string{})) == p.requestedPath;
+    if (accepted || p.state->mode != UiMode::Edit) {
+      lv_obj_delete(lv_obj_get_parent(p.panel));
+      return;
+    }
+    lv_obj_delete(lv_obj_get_child(p.panel, -1));
+    p.feedback = lb::textLabel(p.panel, lb::type::subtitle, "Could not load model", warning, 490, 150);
+  }, 20, &picker);
+}
+
+void renderNamPicker(NamPicker& picker)
+{
+  auto& state = *picker.state;
+  const auto* block = selectedUiBlock(state);
+  if (state.mode != UiMode::Edit || (picker.inserting ? !state.blockDrawerOpen : (!block || block->id != picker.blockId))) {
+    lv_obj_delete(lv_obj_get_parent(picker.panel));
+    return;
+  }
+  lv_obj_clean(picker.panel);
+  picker.feedback = nullptr;
+  picker.rows.clear();
+  lb::textLabel(picker.panel, lb::type::drawerTitle, "CHOOSE NAM MODEL", text, 24, 16);
+  auto* close = lb::button(picker.panel, "CLOSE", lb::ButtonKind::Normal, 608, 12, 144);
+  lv_obj_add_event_cb(close, [](lv_event_t* event) {
+    lv_obj_delete(lv_obj_get_parent(static_cast<NamPicker*>(lv_event_get_user_data(event))->panel));
+  }, LV_EVENT_CLICKED, &picker);
+  auto* favorites = lb::button(picker.panel, "FAVORITES",
+    picker.favorites ? lb::ButtonKind::Primary : lb::ButtonKind::Normal, 24, 84, 180);
+  auto* folders = lb::button(picker.panel, "BROWSE FOLDERS",
+    picker.favorites ? lb::ButtonKind::Normal : lb::ButtonKind::Primary, 216, 84, 240);
+  lv_obj_add_event_cb(favorites, [](lv_event_t* event) {
+    auto& p = *static_cast<NamPicker*>(lv_event_get_user_data(event));
+    p.favorites = true;
+    p.folder.clear();
+    p.page = 0;
+    renderNamPicker(p);
+  }, LV_EVENT_CLICKED, &picker);
+  lv_obj_add_event_cb(folders, [](lv_event_t* event) {
+    auto& p = *static_cast<NamPicker*>(lv_event_get_user_data(event));
+    p.favorites = false;
+    p.folder.clear();
+    p.page = 0;
+    renderNamPicker(p);
+  }, LV_EVENT_CLICKED, &picker);
+
+  if (!picker.favorites && !picker.folder.empty()) {
+    auto* back = lb::button(picker.panel, "BACK", lb::ButtonKind::Normal, 468, 84, 112);
+    lv_obj_add_event_cb(back, [](lv_event_t* event) {
+      auto& p = *static_cast<NamPicker*>(lv_event_get_user_data(event));
+      p.folder = std::filesystem::path(p.folder).parent_path().generic_string();
+      p.page = 0;
+      renderNamPicker(p);
+    }, LV_EVENT_CLICKED, &picker);
+    auto* breadcrumb = lb::textLabel(picker.panel, lb::type::subtitle,
+      picker.folder == "." ? "Loose files" : picker.folder, muted, 24, 150);
+    lv_obj_set_width(breadcrumb, 448);
+    lv_label_set_long_mode(breadcrumb, LV_LABEL_LONG_DOT);
+  }
+  auto* list = lv_obj_create(picker.panel);
+  lv_obj_remove_style_all(list);
+  lv_obj_set_pos(list, 24, 180);
+  lv_obj_set_size(list, 728, 366);
+  lv_obj_set_scroll_dir(list, LV_DIR_VER);
+  lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
+  const auto current = picker.inserting ? std::string{} : (picker.side.empty() ? block->assetPath
+    : block->params.value(picker.side + "NamAsset", std::string{}));
+  constexpr std::size_t pageSize = 6;
+  std::size_t count = 0;
+  auto add = [&](const std::string& value, const std::string& title, bool folder, const std::string& detail = {}) {
+    const auto index = count++;
+    if (index / pageSize != picker.page) return;
+    auto* row = lb::button(list, title, lb::ButtonKind::Normal, 0, 0, 720);
+    auto* label = lb::buttonLabel(row);
+    const bool isCurrent = !folder && value == current;
+    const int labelWidth = isCurrent ? 568 : 680;
+    lv_obj_set_width(label, labelWidth);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+    lv_obj_set_x(label, 16);
+    if (!detail.empty()) {
+      lv_obj_set_y(label, 4);
+      auto* secondary = lb::textLabel(row, lb::type::subtitle, detail, muted, 16, 33);
+      lv_obj_set_width(secondary, labelWidth);
+      lv_label_set_long_mode(secondary, LV_LABEL_LONG_DOT);
+    }
+    if (isCurrent) {
+      auto* badge = lb::box(row, 608, 15, 92, 28, text);
+      lb::textLabel(badge, lb::type::footer, "CURRENT", bg,
+        (92 - lb::textWidth(lb::type::footer, "CURRENT")) / 2, 5);
+    }
+    picker.rows.emplace_back(value, folder);
+    lv_obj_add_event_cb(row, [](lv_event_t* event) {
+      auto& p = *static_cast<NamPicker*>(lv_event_get_user_data(event));
+      const auto& [value, folder] = p.rows[lv_obj_get_index(lv_event_get_target_obj(event))];
+      if (folder) {
+        p.folder = value;
+        p.page = 0;
+        renderNamPicker(p);
+        return;
+      }
+      if (p.inserting) {
+        auto& state = *p.state;
+        if (state.mode != UiMode::Edit || !state.blockDrawerOpen) return;
+        const auto asset = std::find_if(state.assets.begin(), state.assets.end(),
+          [&](const UiAsset& item) { return item.path == value; });
+        if (asset == state.assets.end()) return;
+        const auto index = static_cast<std::size_t>(asset - state.assets.begin());
+        if (state.blockInsertRig && state.blockInsertLane) {
+          insertLaneAssetBlock(state, index, *state.blockInsertRig, *state.blockInsertLane, state.blockInsertIndex);
+        } else {
+          insertAssetBlock(state, index, state.blockInsertIndex);
+        }
+        if (state.pendingPreview || !state.blockDrawerOpen) waitForNamPreview(p, value);
+        return;
+      }
+      const auto* target = selectedUiBlock(*p.state);
+      if (p.state->mode == UiMode::Edit && target && target->id == p.blockId && replaceSelectedNam(*p.state, value, p.side)) {
+        waitForNamPreview(p, value);
+      }
+    }, LV_EVENT_CLICKED, &picker);
+  };
+  if (!picker.favorites && picker.folder != ".") {
+    std::vector<std::string> paths;
+    const auto prefix = picker.folder.empty() ? std::string{} : picker.folder + "/";
+    for (const auto& asset : state.assets) {
+      if (!pickerAccepts(picker.inserting ? nullptr : block, asset)) continue;
+      const auto directory = std::filesystem::path(asset.path.substr(7)).parent_path().generic_string();
+      if (directory.empty() && prefix.empty()) {
+        paths.push_back(".");
+      } else if (directory.starts_with(prefix) && directory.size() > prefix.size()) {
+        const auto nextSlash = directory.find('/', prefix.size());
+        paths.push_back(directory.substr(0, nextSlash));
+      }
+    }
+    std::sort(paths.begin(), paths.end());
+    paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
+    for (const auto& path : paths) {
+      add(path, path == "." ? "Loose files" : std::filesystem::path(path).filename().string(), true);
+    }
+  }
+  if (picker.favorites || !picker.folder.empty()) {
+    std::map<std::pair<std::string, std::string>, std::size_t> names;
+    for (const auto& asset : state.assets) {
+      if (!pickerAccepts(picker.inserting ? nullptr : block, asset)) continue;
+      const auto directory = std::filesystem::path(asset.path.substr(7)).parent_path().generic_string();
+      ++names[{directory, uppercase(asset.name)}];
+    }
+    for (const auto& asset : state.assets) {
+      if (!pickerAccepts(picker.inserting ? nullptr : block, asset)) continue;
+      const auto directory = std::filesystem::path(asset.path.substr(7)).parent_path().generic_string();
+      if (picker.favorites ? asset.favoriteRank == 0 : (directory.empty() ? "." : directory) != picker.folder) continue;
+      const auto filename = std::filesystem::path(asset.path).filename().string();
+      const bool duplicate = names.at({directory, uppercase(asset.name)}) > 1;
+      const auto pack = directory.empty() ? "Loose files" : directory;
+      const auto detail = !picker.favorites ? filename : duplicate ? filename + " · " + pack : pack;
+      add(asset.path, asset.name, false, detail);
+    }
+  }
+  if (count > pageSize) {
+    auto* previous = lb::button(picker.panel, "PREV", lb::ButtonKind::Normal, 24, 546, 120);
+    auto* next = lb::button(picker.panel, "NEXT", lb::ButtonKind::Normal, 632, 546, 120);
+    lb::textLabel(picker.panel, lb::type::subtitle,
+      std::to_string(picker.page + 1) + " / " + std::to_string((count + pageSize - 1) / pageSize),
+      muted, 352, 565);
+    if (!picker.page) lv_obj_add_state(previous, LV_STATE_DISABLED);
+    if ((picker.page + 1) * pageSize >= count) lv_obj_add_state(next, LV_STATE_DISABLED);
+    lv_obj_add_event_cb(previous, [](lv_event_t* event) {
+      auto& p = *static_cast<NamPicker*>(lv_event_get_user_data(event));
+      if (p.page) --p.page;
+      renderNamPicker(p);
+    }, LV_EVENT_CLICKED, &picker);
+    lv_obj_add_event_cb(next, [](lv_event_t* event) {
+      auto& p = *static_cast<NamPicker*>(lv_event_get_user_data(event));
+      ++p.page;
+      renderNamPicker(p);
+    }, LV_EVENT_CLICKED, &picker);
+  }
+  if (picker.rows.empty()) lb::textLabel(picker.panel, lb::type::subtitle,
+    picker.favorites ? "Browse folders or add Favorites in Manager" : "Import NAM models in Manager", muted, 24, 184);
+}
+
+void openNamPicker(lv_event_t* event, bool inserting)
+{
+  auto* context = static_cast<UiEventContext*>(lv_event_get_user_data(event));
+  auto& state = *context->state;
+  const auto* block = selectedUiBlock(state);
+  if ((!inserting && !block) || state.pendingPreview) return;
+  auto* scrim = lb::box(context->ui->canvas(), 0, 0, kDesignWidth, kDesignHeight, bg);
+  lv_obj_add_flag(scrim, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_style_bg_opa(scrim, LV_OPA_80, 0);
+  auto* panel = lb::box(scrim, (kDesignWidth - 776) / 2, 54, 776, 612, lvgl_ui::panel);
+  lv_obj_add_flag(panel, LV_OBJ_FLAG_CLICKABLE);
+  const bool favorites = std::any_of(state.assets.begin(), state.assets.end(),
+    [&](const UiAsset& asset) { return asset.favoriteRank && pickerAccepts(inserting ? nullptr : block, asset); });
+  auto* target = lv_event_get_target_obj(event);
+  const std::string side = !inserting && block->type == "dualAmp"
+    ? (lv_obj_get_user_data(target) ? "right" : "left") : "";
+  auto* picker = new NamPicker{&state, panel, inserting ? "" : block->id, side, "", favorites, inserting, 0, nullptr, nullptr, {}, {}};
+  lv_obj_add_event_cb(panel, [](lv_event_t* e) {
+    auto* p = static_cast<NamPicker*>(lv_event_get_user_data(e));
+    if (p->previewTimer) lv_timer_delete(p->previewTimer);
+    delete p;
+  }, LV_EVENT_DELETE, picker);
+  renderNamPicker(*picker);
+}
+
 void renderBlockPanelActions(lv_obj_t* parent, UiState& state, UiEventContext* context,
                              lv_obj_t** bypassOut = nullptr)
 {
@@ -1429,6 +1680,22 @@ void renderParameterPanel(lv_obj_t* root, UiState& state, UiEventContext* contex
     if (titleOut) *titleOut = title;
     x += std::max(80, nameWidth) + kDrawerNameGap;
     renderBlockPanelActions(panelObject, state, context, bypassOut);
+    if (block.type == "nam" || block.type == "namPedal") {
+      lv_obj_add_flag(title, LV_OBJ_FLAG_CLICKABLE);
+      lv_obj_add_event_cb(title, [](lv_event_t* e) { openNamPicker(e, false); }, LV_EVENT_CLICKED, context);
+      auto* hint = lb::textLabel(panelObject, lb::type::footer, "CHANGE MODEL", muted,
+                                 kParameterTitleX + tagWidth + kTypeTagGap, kDrawerNameTop + 51);
+      lv_obj_add_flag(hint, LV_OBJ_FLAG_CLICKABLE);
+      lv_obj_add_event_cb(hint, [](lv_event_t* e) { openNamPicker(e, false); }, LV_EVENT_CLICKED, context);
+    } else if (block.type == "dualAmp") {
+      auto* left = lb::textLabel(panelObject, lb::type::footer, "LEFT MODEL", muted, kParameterTitleX, 76);
+      auto* right = lb::textLabel(panelObject, lb::type::footer, "RIGHT MODEL", muted, kParameterTitleX + 136, 76);
+      for (auto* control : {left, right}) {
+        lv_obj_add_flag(control, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(control, [](lv_event_t* e) { openNamPicker(e, false); }, LV_EVENT_CLICKED, context);
+      }
+      lv_obj_set_user_data(right, right);
+    }
     if (isCompressor) {
       renderGainMeter(panelObject, state.compressorGainReductionDb, gainMeterFillOut, gainMeterLabelOut);
     }
@@ -1508,6 +1775,11 @@ void renderBlockActions(lv_obj_t* parent, UiState& state,
 }
 
 } // namespace parameter_widgets
+
+void openNamInsertPicker(lv_event_t* event)
+{
+  openNamPicker(event, true);
+}
 
 namespace parameter_view {
 

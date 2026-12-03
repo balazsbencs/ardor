@@ -20,7 +20,7 @@ export function DrawerControl({ block, control: c, focusedKey, onFocusKey, onMan
 
   if (c.kind === "asset") {
     const value = c.key ? String(block.params[c.key] ?? "") : block.asset;
-    return <FilePicker label={c.label} kind={c.assetKind} value={value} onManage={() => onManageFiles(c.assetKind)}
+    return <FilePicker label={c.label} kind={c.assetKind} value={value} gearType={block.type === "namPedal" ? "pedal" : "amp"} onManage={() => onManageFiles(c.assetKind)}
       onChange={(path) => (c.key ? editor.editParameter(block.id, c.key, path) : editor.dispatch({ type: "set-block-asset", blockId: block.id, asset: path }))} />;
   }
   if (c.kind === "number") {

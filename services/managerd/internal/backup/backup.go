@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"ardor.local/managerd/internal/assets"
 	"ardor.local/managerd/internal/presets"
 )
 
@@ -149,7 +150,8 @@ func Import(root string, archive io.ReaderAt, size int64) (Result, error) {
 			}
 			continue
 		}
-		if !validDataPath(name) {
+		legacyFlatModel := path.Dir(name) == "models" && strings.EqualFold(path.Ext(name), ".nam")
+		if !validDataPath(name) && !legacyFlatModel {
 			return Result{}, fmt.Errorf("unsupported backup file %q", name)
 		}
 		target := filepath.Join(stage, filepath.FromSlash(name))
@@ -201,6 +203,9 @@ func Import(root string, archive io.ReaderAt, size int64) (Result, error) {
 			return Result{}, err
 		}
 	}
+	if err := assets.ValidateModelLibrary(filepath.Join(stage, "models")); err != nil {
+		return Result{}, err
+	}
 	if err := replaceDirs(root, stage); err != nil {
 		return Result{}, err
 	}
@@ -248,5 +253,16 @@ func restoreMoved(root, rollback string, dirs []string) {
 }
 func validDataPath(name string) bool {
 	dir, ext := path.Dir(name), strings.ToLower(path.Ext(name))
-	return dir == "models" && ext == ".nam" || dir == "irs" && ext == ".wav" || dir == "reverb-irs" && ext == ".wav" || presetPath.MatchString(name)
+	if name == "models/"+assets.ModelLibraryFilename {
+		return true
+	}
+	if strings.HasPrefix(name, "models/") && ext == ".nam" {
+		for _, part := range strings.Split(name, "/") {
+			if part == "" || strings.HasPrefix(part, ".") || strings.Contains(part, "\\") {
+				return false
+			}
+		}
+		return true
+	}
+	return dir == "irs" && ext == ".wav" || dir == "reverb-irs" && ext == ".wav" || presetPath.MatchString(name)
 }

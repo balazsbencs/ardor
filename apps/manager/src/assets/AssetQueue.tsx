@@ -50,7 +50,9 @@ export function AssetQueueProvider({ children }: PropsWithChildren) {
     dispatchQueue({ type: "start", id: item.id });
     void (async () => {
       try {
-        const uploaded = await latest.current.uploadAsset(item.kind, item.file, item.replace);
+        const uploaded = item.relativePath
+          ? await latest.current.uploadAsset(item.kind, item.file, item.replace, item.relativePath)
+          : await latest.current.uploadAsset(item.kind, item.file, item.replace);
         if (!uploaded) throw new Error(`Could not upload ${item.file.name}.`);
         dispatchQueue({ type: "done", id: item.id });
         setNotice(`${item.file.name} uploaded to ${KIND_LABELS[item.kind]}.`);

@@ -1,3 +1,4 @@
+import type { ModelLibraryEdit } from "./types";
 import type {
   ApplyPresetResponse,
   ApplyPresetStatus,
@@ -87,14 +88,29 @@ export class ArdorApiClient implements ManagerTransport {
 		return this.request<BackupRestoreResult>("/api/backup/restore", { method: "POST", body }, null);
 	}
 
+  supportsNAMFolders = false;
+
   async listAssets(kind: AssetKind): Promise<Asset[]> {
-    const response = await this.request<{ assets: Asset[] }>(`/api/assets/${kind}`);
+    const response = await this.request<{ assets: Asset[]; namFolders?: boolean }>(`/api/assets/${kind}`);
+    if (kind === "models") this.supportsNAMFolders = response.namFolders === true;
     return response.assets;
   }
 
-  uploadAsset(kind: AssetKind, file: File, overwrite: boolean): Promise<Asset> {
+  editModelLibrary(id: string, library: ModelLibraryEdit): Promise<unknown> {
+    return this.request(`/api/assets/models/${encodeURIComponent(id)}`, {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({library}),
+    });
+  }
+
+  uploadAsset(kind: AssetKind, file: File, overwrite: boolean, relativePath?: string): Promise<Asset> {
     const body = new FormData();
-    body.set("file", file);
+    if (kind === "models" && relativePath) {
+      // A server that ignores the path must reject the upload instead of choosing another model.
+      body.set("file", file, "relative-path-upload");
+      body.set("relativePath", relativePath);
+    } else {
+      body.set("file", file);
+    }
     body.set("overwrite", overwrite ? "true" : "false");
     return this.request<Asset>(`/api/assets/${kind}`, { method: "POST", body }, null);
   }

@@ -987,6 +987,84 @@ int main()
 
   lv_display_t* display = lv_display_create(1280, 720);
   {
+    lv_display_set_resolution(display, 800, 480);
+    auto state = ardor::makeDemoUiState();
+    ardor::UiAsset capture{"Stage favorite", "models/Stage/lead.nam", "amps"};
+    capture.favoriteRank = 1;
+    state.assets.push_back(capture);
+    state.assets.push_back({"Stage favorite", "models/Stage/alternate.nam", "amps"});
+    state.assets.back().favoriteRank = 2;
+    state.assets.push_back({"Current capture", "models/clean.nam", "amps"});
+    state.assets.back().favoriteRank = 3;
+    ardor::enterEditMode(state);
+    ardor::LvglUi ui;
+    ui.selectBlock(state, 0);
+    ui.build(lv_screen_active(), state);
+    lv_obj_update_layout(lv_screen_active());
+    auto* change = findVisibleLabel(lv_screen_active(), "CHANGE MODEL");
+    if (require(change != nullptr, "NAM block should open the model picker")) return 1;
+    lv_obj_send_event(change, LV_EVENT_CLICKED, nullptr);
+    auto* title = findVisibleLabel(lv_screen_active(), "CHOOSE NAM MODEL");
+    if (require(title && lv_obj_get_parent(lv_obj_get_parent(lv_obj_get_parent(title))) == ui.canvas(),
+                "The NAM scrim must be inside the scaled canvas")) return 1;
+    auto* panel = lv_obj_get_parent(title);
+    auto* favorite = findVisibleLabel(panel, "lead.nam · Stage");
+    auto* alternate = findVisibleLabel(panel, "alternate.nam · Stage");
+    auto* current = findVisibleLabel(panel, "CURRENT");
+    auto* favorites = findVisibleLabel(panel, "FAVORITES");
+    if (require(favorite && alternate && current && favorites,
+                "The picker should distinguish matching names and mark the current model")) return 1;
+    if (require(lv_obj_get_index(lv_obj_get_parent(favorite)) < lv_obj_get_index(lv_obj_get_parent(alternate)),
+                "NAM picker should open with the ordered favorites")) return 1;
+    auto* folders = findVisibleLabel(panel, "BROWSE FOLDERS");
+    const auto fill = [](lv_obj_t* label) { return lv_obj_get_style_bg_color(lv_obj_get_parent(label), LV_PART_MAIN); };
+    if (require(folders && !lv_color_eq(fill(favorites), fill(folders)),
+                "Favorites should be visually selected")) return 1;
+    const auto selectedFill = fill(favorites);
+    lv_obj_send_event(lv_obj_get_parent(folders), LV_EVENT_CLICKED, nullptr);
+    folders = findVisibleLabel(panel, "BROWSE FOLDERS");
+    favorites = findVisibleLabel(panel, "FAVORITES");
+    if (require(folders && favorites && lv_color_eq(fill(folders), selectedFill),
+                "Browse should be visually selected after switching")) return 1;
+    lv_obj_send_event(lv_obj_get_parent(favorites), LV_EVENT_CLICKED, nullptr);
+    favorite = findVisibleLabel(panel, "lead.nam · Stage");
+    if (require(favorite, "Favorites should be reachable after browsing")) return 1;
+    lv_obj_send_event(lv_obj_get_parent(favorite), LV_EVENT_CLICKED, nullptr);
+    if (require(ardor::selectedUiBlock(state)->assetPath == capture.path
+                && ardor::pendingStructuralPreview(state),
+                "Selecting a favorite should preview a replacement")) return 1;
+    if (require(findVisibleLabel(lv_screen_active(), "LOADING MODEL"),
+                "Picker must remain mounted during audition")) return 1;
+    ardor::failStructuralPreview(state, "test model failed");
+    lv_timer_ready(lv_timer_get_next(nullptr));
+    lv_timer_handler();
+    if (require(findVisibleLabel(lv_screen_active(), "Could not load model")
+                && findVisibleLabel(panel, "lead.nam · Stage"),
+                "Failed audition must leave the picker open on the same rows")) return 1;
+    lv_obj_send_event(lv_obj_get_parent(favorite), LV_EVENT_CLICKED, nullptr);
+    completePreview(state);
+    lv_timer_ready(lv_timer_get_next(nullptr));
+    lv_timer_handler();
+    state.paramDrawerOpen = false;
+    ui.refresh(lv_screen_active(), state);
+    auto* undo = findVisibleLabel(lv_screen_active(), "UNDO");
+    if (require(undo && !lv_obj_has_state(lv_obj_get_parent(undo), LV_STATE_DISABLED),
+                "Undo should become available on the retained edit rail")) return 1;
+    lv_obj_send_event(lv_obj_get_parent(undo), LV_EVENT_CLICKED, nullptr);
+    if (require(ardor::selectedUiBlock(state)->assetPath == "models/clean.nam"
+                && ardor::pendingStructuralPreview(state),
+                "Undo should restore the previous NAM capture through preview")) return 1;
+    completePreview(state);
+    ui.refresh(lv_screen_active(), state);
+    change = findVisibleLabel(lv_screen_active(), "CHANGE MODEL");
+    if (require(change, "The parameter picker can reopen after undo")) return 1;
+    lv_obj_send_event(change, LV_EVENT_CLICKED, nullptr);
+    lv_display_set_resolution(display, 1280, 720);
+    ui.build(lv_screen_active(), state);
+    if (require(!findVisibleLabel(lv_screen_active(), "CHOOSE NAM MODEL"),
+                "Rebuilding the desktop canvas must remove the old picker")) return 1;
+  }
+  {
     // Opening a stock amp first must not lend its two-control panel to a
     // parametric amp selected later from the drawer. Refresh retains panels;
     // build() would clear the cache and hide this crash.

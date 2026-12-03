@@ -133,9 +133,17 @@ func TestAccountIsolationAndPhysicallyConfirmedClaim(t *testing.T) {
 	}
 	response.Body.Close()
 
+	const modelID = "Pack #1/Snapshots/Cloud Amp.nam"
 	modelBytes := []byte(`{"version":"0.5.0","weights":[1]}`)
-	uploadResponse := startMultipartRequest(t, origin+"/v1/devices/"+deviceID+"/assets/models", origin, aliceCookie, "Cloud Amp.nam", modelBytes)
+	uploadResponse := startMultipartRequest(t, origin+"/v1/devices/"+deviceID+"/assets/models", origin, aliceCookie, "Cloud Amp.nam", modelID, modelBytes)
 	begin := readTestEnvelope(t, connection)
+	var transfer struct {
+		Filename     string
+		ExplicitPath bool
+	}
+	if err := json.Unmarshal(begin.Payload, &transfer); err != nil || transfer.Filename != modelID || !transfer.ExplicitPath {
+		t.Fatalf("nested upload name = %q, err=%v", transfer.Filename, err)
+	}
 	if begin.Operation != cloudprotocol.OperationAssetBegin {
 		t.Fatalf("first upload operation = %s", begin.Operation)
 	}
@@ -150,11 +158,30 @@ func TestAccountIsolationAndPhysicallyConfirmedClaim(t *testing.T) {
 		t.Fatalf("final upload operation = %s", commit.Operation)
 	}
 	writeOperationResult(t, connection, commit, map[string]any{
-		"id": "Cloud_Amp.nam", "kind": "model", "filename": "Cloud_Amp.nam", "path": "models/Cloud_Amp.nam", "sizeBytes": len(modelBytes),
+		"id": modelID, "kind": "model", "filename": "Cloud Amp.nam", "path": "models/" + modelID, "sizeBytes": len(modelBytes),
 	})
 	response = awaitHTTPResponse(t, uploadResponse)
 	if response.StatusCode != http.StatusCreated {
 		t.Fatalf("asset upload status = %d, body=%s", response.StatusCode, readBody(response))
+	}
+	response.Body.Close()
+
+	libraryEdit := startJSONRequest(t, http.MethodPatch,
+		origin+"/v1/devices/"+deviceID+"/assets/models/Pack%20%231%2FSnapshots%2FCloud%20Amp.nam",
+		origin, aliceCookie, map[string]any{"library": map[string]any{"favorite": true, "revision": 0}}, "")
+	edit := readTestEnvelope(t, connection)
+	var patch struct {
+		ID      string
+		Library struct{ Favorite bool }
+	}
+	if err := json.Unmarshal(edit.Payload, &patch); err != nil || patch.ID != modelID || !patch.Library.Favorite ||
+		edit.Operation != cloudprotocol.OperationAssetRename {
+		t.Fatalf("nested library edit = %+v, operation=%s, err=%v", patch, edit.Operation, err)
+	}
+	writeOperationResult(t, connection, edit, map[string]any{"updated": true})
+	response = awaitHTTPResponse(t, libraryEdit)
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("library edit status = %d, body=%s", response.StatusCode, readBody(response))
 	}
 	response.Body.Close()
 
@@ -436,10 +463,13 @@ func startJSONRequest(t *testing.T, method, target, origin string, cookie *http.
 	return result
 }
 
-func startMultipartRequest(t *testing.T, target, origin string, cookie *http.Cookie, filename string, data []byte) <-chan pendingHTTPResponse {
+func startMultipartRequest(t *testing.T, target, origin string, cookie *http.Cookie, filename, relativePath string, data []byte) <-chan pendingHTTPResponse {
 	t.Helper()
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
+	if err := writer.WriteField("relativePath", relativePath); err != nil {
+		t.Fatal(err)
+	}
 	part, err := writer.CreateFormFile("file", filename)
 	if err != nil {
 		t.Fatal(err)

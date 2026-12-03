@@ -73,3 +73,62 @@ func write(t *testing.T, root, name, body string) {
 		t.Fatal(err)
 	}
 }
+
+func TestRoundTripNestedModelsAndLibrary(t *testing.T) {
+	source := t.TempDir()
+	model := "models/Pack #1/Snapshots/lead.NAM"
+	metadata := `{"version":1,"revision":3,"names":{"Pack #1/Snapshots/lead.NAM":"Lead"},"favorites":["Pack #1/Snapshots/lead.NAM"]}`
+	write(t, source, model, "model")
+	write(t, source, "models/.ardor-library.json", metadata)
+	write(t, source, "models/Pack #1/._lead.NAM", "ignored")
+	var archive bytes.Buffer
+	manifest, err := Export(source, &archive, time.Unix(100, 0))
+	if err != nil || manifest.FileCount != 2 {
+		t.Fatalf("export = %+v, %v", manifest, err)
+	}
+	target := t.TempDir()
+	reader := bytes.NewReader(archive.Bytes())
+	if _, err := Import(target, reader, reader.Size()); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{model: "model", "models/.ardor-library.json": metadata} {
+		got, err := os.ReadFile(filepath.Join(target, name))
+		if err != nil || string(got) != want {
+			t.Fatalf("restored %s = %q, %v", name, got, err)
+		}
+	}
+}
+
+func TestRestoreLegacyHiddenFlatModel(t *testing.T) {
+	var archive bytes.Buffer
+	zw := zip.NewWriter(&archive)
+	for name, body := range map[string]string{
+		"manifest.json":    `{"format":"ardor-backup","version":1,"fileCount":1}`,
+		"models/.lead.nam": "legacy capture",
+	} {
+		entry, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := entry.Write([]byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	target := t.TempDir()
+	reader := bytes.NewReader(archive.Bytes())
+	if _, err := Import(target, reader, reader.Size()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(target, "models", ".lead.nam"))
+	if err != nil || string(got) != "legacy capture" {
+		t.Fatalf("restored legacy capture = %q, %v", got, err)
+	}
+	var exported bytes.Buffer
+	manifest, err := Export(target, &exported, time.Now())
+	if err != nil || manifest.FileCount != 0 {
+		t.Fatalf("export should exclude hidden models: %+v, %v", manifest, err)
+	}
+}

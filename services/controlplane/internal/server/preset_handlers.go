@@ -206,11 +206,11 @@ func relayHTTPResponse(result json.RawMessage, failure *deviceOperationError, su
 		status = http.StatusNotFound
 	case "preset_save_failed", "invalid_operation", "invalid_preset_slot", "invalid_asset_request",
 		"invalid_asset_kind", "invalid_asset", "invalid_asset_chunk", "invalid_asset_offset",
-		"asset_integrity_failed", "asset_size_changed", "asset_rename_failed", "asset_delete_failed":
+		"asset_integrity_failed", "asset_size_changed", "asset_rename_failed", "asset_delete_failed", "asset_library_edit_failed":
 		status = http.StatusBadRequest
 	case "preset_revision_conflict":
 		status = http.StatusPreconditionFailed
-	case "remote_mutations_disabled", "asset_exists", "transfer_exists":
+	case "remote_mutations_disabled", "asset_exists", "transfer_exists", "asset_library_conflict":
 		status = http.StatusConflict
 	case "device_offline", "device_unavailable", "runtime_command_failed":
 		status = http.StatusServiceUnavailable
