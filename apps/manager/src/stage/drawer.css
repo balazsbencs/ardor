@@ -69,3 +69,29 @@
   .ctlgrid { grid-template-columns: 1fr; gap: 8px; }
 }
 @media (prefers-reduced-motion: reduce) { .chip { transition: none !important; } }
+
+.nam-model-search { display: grid; gap: 4px; flex: 1 1 12rem; min-width: 0; font-size: 14px; }
+.nam-model-search + select { align-self: flex-end; }
+.lb-choice.nam-model-choices {
+  display: grid;
+  max-block-size: 17rem;
+  overflow: auto;
+  padding: 3px;
+  scrollbar-width: thin;
+}
+.lb-choice.nam-model-choices button {
+  display: grid;
+  gap: 3px;
+  align-content: center;
+  height: auto;
+  min-height: 44px;
+  padding: 6px 10px;
+  color: var(--text);
+  text-align: left;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+.lb-choice.nam-model-choices button[aria-checked="true"] { color: var(--bg); }
+.lb-choice.nam-model-choices button:disabled { color: var(--disabled); }
+.nam-model-choices b { font-size: 16px; text-transform: uppercase; }
+.nam-model-choices small { font: 500 13px/1.3 var(--f-body); letter-spacing: normal; }

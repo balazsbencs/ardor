@@ -106,7 +106,7 @@ export function AssetsView({ initialKind, tone3000DeviceId, pendingFiles, onFile
         inventory={{ models: session.models, irs: session.irs, reverbIrs: session.reverbIrs }}
         showReverb={session.supportsReverbIrs} missingCount={library.missing.length} />
       {library.kind === "models" && (library.modelFolders.some(Boolean) || library.files.some(({favoriteRank}) => favoriteRank)) && (
-        <label className="nam-folder-control">NAM folder
+        <label className="nam-folder-control nam-folder-control--assets">NAM folder
           <select value={library.favoritesOnly ? "favorites" : library.folder === undefined ? "all" : "folder:" + library.folder}
             onChange={(event) => {
               const value = event.target.value;
