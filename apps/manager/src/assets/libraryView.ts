@@ -4,6 +4,22 @@ import { usedBy } from "./assetUsage";
 
 export const assetLabel = (asset: Asset) => asset.displayName || fileStem(asset.filename);
 export const modelFolder = (asset: Asset) => asset.path.slice("models/".length, asset.path.lastIndexOf("/"));
+export function modelDetails(files: readonly Asset[]): Map<string, string> {
+  const identity = (asset: Asset) => JSON.stringify([modelFolder(asset), assetLabel(asset).toUpperCase()]);
+  const counts = new Map<string, number>();
+  for (const asset of files) {
+    const key = identity(asset);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return new Map(files.map((asset) => {
+    const folder = modelFolder(asset);
+    const detail = (counts.get(identity(asset)) ?? 0) > 1
+      ? [asset.filename, folder].filter(Boolean).join(" · ")
+      : folder;
+    return [asset.id, detail];
+  }));
+}
+
 export const matchesAsset = (asset: Asset, needle: string) => [asset.filename, asset.displayName, asset.path]
   .some((value) => value?.toLowerCase().includes(needle));
 

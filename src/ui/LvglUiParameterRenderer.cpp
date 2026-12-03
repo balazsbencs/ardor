@@ -10,6 +10,7 @@
 #include <cctype>
 #include <cmath>
 #include <filesystem>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -1410,8 +1411,10 @@ void renderNamPicker(NamPicker& picker)
   lv_obj_add_event_cb(close, [](lv_event_t* event) {
     lv_obj_delete(lv_obj_get_parent(static_cast<NamPicker*>(lv_event_get_user_data(event))->panel));
   }, LV_EVENT_CLICKED, &picker);
-  auto* favorites = lb::button(picker.panel, "FAVORITES", lb::ButtonKind::Normal, 24, 84, 180);
-  auto* folders = lb::button(picker.panel, "BROWSE FOLDERS", lb::ButtonKind::Normal, 216, 84, 240);
+  auto* favorites = lb::button(picker.panel, "FAVORITES",
+    picker.favorites ? lb::ButtonKind::Primary : lb::ButtonKind::Normal, 24, 84, 180);
+  auto* folders = lb::button(picker.panel, "BROWSE FOLDERS",
+    picker.favorites ? lb::ButtonKind::Normal : lb::ButtonKind::Primary, 216, 84, 240);
   lv_obj_add_event_cb(favorites, [](lv_event_t* event) {
     auto& p = *static_cast<NamPicker*>(lv_event_get_user_data(event));
     p.favorites = true;
@@ -1435,8 +1438,10 @@ void renderNamPicker(NamPicker& picker)
       p.page = 0;
       renderNamPicker(p);
     }, LV_EVENT_CLICKED, &picker);
-    lb::textLabel(picker.panel, lb::type::subtitle,
+    auto* breadcrumb = lb::textLabel(picker.panel, lb::type::subtitle,
       picker.folder == "." ? "Loose files" : picker.folder, muted, 24, 150);
+    lv_obj_set_width(breadcrumb, 448);
+    lv_label_set_long_mode(breadcrumb, LV_LABEL_LONG_DOT);
   }
   auto* list = lv_obj_create(picker.panel);
   lv_obj_remove_style_all(list);
@@ -1448,14 +1453,27 @@ void renderNamPicker(NamPicker& picker)
     : block->params.value(picker.side + "NamAsset", std::string{}));
   constexpr std::size_t pageSize = 6;
   std::size_t count = 0;
-  auto add = [&](const std::string& value, const std::string& title, bool folder = false) {
+  auto add = [&](const std::string& value, const std::string& title, bool folder, const std::string& detail = {}) {
     const auto index = count++;
     if (index / pageSize != picker.page) return;
     auto* row = lb::button(list, title, lb::ButtonKind::Normal, 0, 0, 720);
     auto* label = lb::buttonLabel(row);
-    lv_obj_set_width(label, 680);
+    const bool isCurrent = !folder && value == current;
+    const int labelWidth = isCurrent ? 568 : 680;
+    lv_obj_set_width(label, labelWidth);
     lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
     lv_obj_set_x(label, 16);
+    if (!detail.empty()) {
+      lv_obj_set_y(label, 4);
+      auto* secondary = lb::textLabel(row, lb::type::subtitle, detail, muted, 16, 33);
+      lv_obj_set_width(secondary, labelWidth);
+      lv_label_set_long_mode(secondary, LV_LABEL_LONG_DOT);
+    }
+    if (isCurrent) {
+      auto* badge = lb::box(row, 608, 15, 92, 28, text);
+      lb::textLabel(badge, lb::type::footer, "CURRENT", bg,
+        (92 - lb::textWidth(lb::type::footer, "CURRENT")) / 2, 5);
+    }
     picker.rows.emplace_back(value, folder);
     lv_obj_add_event_cb(row, [](lv_event_t* event) {
       auto& p = *static_cast<NamPicker*>(lv_event_get_user_data(event));
@@ -1507,12 +1525,21 @@ void renderNamPicker(NamPicker& picker)
     }
   }
   if (picker.favorites || !picker.folder.empty()) {
+    std::map<std::pair<std::string, std::string>, std::size_t> names;
+    for (const auto& asset : state.assets) {
+      if (!pickerAccepts(picker.inserting ? nullptr : block, asset)) continue;
+      const auto directory = std::filesystem::path(asset.path.substr(7)).parent_path().generic_string();
+      ++names[{directory, uppercase(asset.name)}];
+    }
     for (const auto& asset : state.assets) {
       if (!pickerAccepts(picker.inserting ? nullptr : block, asset)) continue;
       const auto directory = std::filesystem::path(asset.path.substr(7)).parent_path().generic_string();
       if (picker.favorites ? asset.favoriteRank == 0 : (directory.empty() ? "." : directory) != picker.folder) continue;
-      const auto description = picker.favorites && !directory.empty() ? " · " + directory : std::string{};
-      add(asset.path, (asset.path == current ? "SELECTED · " : "") + asset.name + description);
+      const auto filename = std::filesystem::path(asset.path).filename().string();
+      const bool duplicate = names.at({directory, uppercase(asset.name)}) > 1;
+      const auto pack = directory.empty() ? "Loose files" : directory;
+      const auto detail = !picker.favorites ? filename : duplicate ? filename + " · " + pack : pack;
+      add(asset.path, asset.name, false, detail);
     }
   }
   if (count > pageSize) {

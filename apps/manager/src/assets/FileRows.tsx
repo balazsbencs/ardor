@@ -2,7 +2,7 @@ import { Check, Pencil, Trash2 } from "lucide-react";
 
 import type { Asset, AssetKind, AssetUsageEntry } from "../api/types";
 import { cx } from "../components/ui";
-import { assetLabel, modelFolder } from "./libraryView";
+import { assetLabel, modelDetails } from "./libraryView";
 import { fileSize } from "../ui/format";
 import { usedBy } from "./assetUsage";
 import { KIND_INFO, presetName } from "./kindInfo";
@@ -45,6 +45,7 @@ export function FileRows({ kind, files, allFiles, query, usage, checked, openId,
   if (files.length === 0) {
     return <div className="aempty"><h3>No file matches {"“"}{query}{"”"}</h3><p>Search looks at the file name.</p></div>;
   }
+  const details = kind === "models" ? modelDetails(allFiles) : undefined;
   const all = files.every(({ id }) => checked.has(id));
   return (
     <div className={cx("alist__grid", `fam-${info.family}`)} data-usage={usage ? "on" : "off"}>
@@ -54,12 +55,15 @@ export function FileRows({ kind, files, allFiles, query, usage, checked, openId,
       </div>
       {files.map((asset) => {
         const on = checked.has(asset.id);
+        const name = assetLabel(asset);
+        const detail = details?.get(asset.id);
+        const accessibleName = detail ? `${name} · ${detail}` : name;
         const uses = usedBy(usage, asset.path);
         return (
           <div key={asset.id} className={cx("arow", openId === asset.id && "is-open", on && "is-checked")}>
-            <Checkbox checked={on} label={`Select ${asset.filename}`} onToggle={() => onToggle(asset.id)} />
-            <button type="button" className="aname" aria-label={assetLabel(asset)} aria-pressed={openId === asset.id} onClick={() => onOpen(asset)}>
-              <span className="sq" /><b>{assetLabel(asset)}</b><small>{kind === "models" && modelFolder(asset) ? modelFolder(asset) : info.extension}</small>
+            <Checkbox checked={on} label={`Select ${asset.id}`} onToggle={() => onToggle(asset.id)} />
+            <button type="button" className={cx("aname", detail && "aname--with-detail")} aria-label={accessibleName} aria-pressed={openId === asset.id} onClick={() => onOpen(asset)}>
+              <span className="sq" /><b>{name}</b><small>{detail || info.extension}</small>
             </button>
             <span className="asize">{fileSize(asset.sizeBytes)}</span>
             {uses && <UsedIn uses={uses} />}

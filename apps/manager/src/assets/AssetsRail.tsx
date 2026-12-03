@@ -1,4 +1,4 @@
-import { ChevronLeft, Search, Trash2, Upload } from "lucide-react";
+import { ChevronLeft, FolderInput, Search, Trash2, Upload } from "lucide-react";
 
 import type { Asset } from "../api/types";
 import { Button } from "../components/ui";
@@ -36,7 +36,7 @@ export function AssetsRail({ library, canBrowseTone3000, onPick, onPickFolder, o
       {asking ? <DeleteQuestion targets={targets} library={library} /> : (
         <>
           <Button variant="primary" onClick={onPick}><Upload size={16} aria-hidden="true" /><span className="lbl">Upload {KIND_INFO[library.kind].extension}</span></Button>
-          {onPickFolder && <Button onClick={onPickFolder}><Upload size={16} aria-hidden="true" /><span className="lbl">Import folder</span></Button>}
+          {onPickFolder && <Button onClick={onPickFolder}><FolderInput size={16} aria-hidden="true" /><span className="lbl">Import folder</span></Button>}
           {canBrowseTone3000 && <Button onClick={onBrowseTone3000}><Search size={16} aria-hidden="true" /><span className="lbl">Browse TONE3000</span></Button>}
           {count > 0 && (
             <>
