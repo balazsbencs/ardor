@@ -38,8 +38,9 @@ func TestDeviceHostedManagerUI(t *testing.T) {
 		if cache := response.Header().Get("Cache-Control"); cache != "no-cache" {
 			t.Fatalf("ui cache=%q", cache)
 		}
-		if csp := response.Header().Get("Content-Security-Policy"); csp == "" {
-			t.Fatal("device-hosted UI is missing a content security policy")
+		csp := response.Header().Get("Content-Security-Policy")
+		if !strings.Contains(csp, "img-src 'self' data: https://assets.tone3000.com;") {
+			t.Fatalf("device-hosted UI does not allow TONE3000 images: %q", csp)
 		}
 	}
 
