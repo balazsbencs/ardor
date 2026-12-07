@@ -2,6 +2,14 @@
 
 All notable changes are generated from Conventional Commit messages.
 
+## [0.1.132](https://github.com/balazsbencs/ardor/compare/v0.1.130...v0.1.132) (2026-12-07)
+
+### Bug Fixes
+
+* **manager:** allow TONE3000 cover images ([8e3e28a](https://github.com/balazsbencs/ardor/commit/8e3e28a9c6bf0efca0addd96e3fc284db6bbcde2))
+
+## [0.1.130](https://github.com/balazsbencs/ardor/compare/v0.1.129...v0.1.130) (2026-11-30)
+
 ## [0.1.129](https://github.com/balazsbencs/ardor/compare/v0.1.127...v0.1.129) (2026-11-27)
 
 ### Bug Fixes
