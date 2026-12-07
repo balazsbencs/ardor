@@ -1,13 +1,18 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { UpdateStatus } from "../api/types";
 import { AppShell } from "../app/AppShell";
-import { DeviceSessionProvider } from "../connection/deviceSession";
+import * as deviceSession from "../connection/deviceSession";
 import { renderWithProviders } from "../test/render";
+import { SettingsDialog } from "./SettingsDialog";
+
+const { DeviceSessionProvider } = deviceSession;
 
 describe("global settings", () => {
   beforeEach(() => localStorage.clear());
+  afterEach(() => vi.restoreAllMocks());
 
   it("opens from the gear and persists the selected Panel palette", async () => {
     const user = userEvent.setup();
@@ -44,5 +49,43 @@ describe("global settings", () => {
     await user.click(await screen.findByRole("button", { name: "Wi-Fi" }));
 
     expect(screen.getByText("Connect to a pedal first")).toBeInTheDocument();
+  });
+
+  it("locks Manager during an OTA install and restores Settings on failure", async () => {
+    const user = userEvent.setup();
+    const available: UpdateStatus = {
+      state: "available", enabled: true, installedVersion: "0.1.130",
+      baseVersion: "0.1.54", updaterVersion: "0.1.54",
+      available: {
+        version: "0.1.131", tag: "v0.1.131", releaseUrl: "https://example.com/release",
+        bundleSize: 1024, reflashRequired: false,
+      },
+    };
+    const getUpdateStatus = vi.fn<() => Promise<UpdateStatus>>()
+      .mockResolvedValueOnce(available)
+      .mockResolvedValue({ ...available, state: "failed", errorMessage: "Release verification failed." });
+    const installUpdate = vi.fn(async () => ({ ...available, state: "downloading" }));
+    vi.spyOn(deviceSession, "useDeviceSession").mockReturnValue({
+      status: "connected",
+      device: { capabilities: { softwareUpdate: true } },
+      client: { getUpdateStatus, installUpdate },
+    } as unknown as deviceSession.DeviceSessionValue);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const onOpenChange = vi.fn();
+    renderWithProviders(<SettingsDialog open onOpenChange={onOpenChange} palette="slate" onPaletteChange={() => {}} />);
+
+    await user.click(screen.getByRole("button", { name: "Updates" }));
+    await user.click(await screen.findByRole("button", { name: "Install & restart" }));
+
+    expect(installUpdate).toHaveBeenCalledWith("0.1.131");
+    const overlay = screen.getByRole("dialog", { name: "Updating Ardor" });
+    expect(overlay).toHaveFocus();
+    expect(screen.getByRole("status")).toHaveTextContent("Downloading the release…");
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    expect(await screen.findByRole("alert", {}, { timeout: 3500 })).toHaveTextContent("Release verification failed.");
+    expect(screen.getByRole("button", { name: "Close settings" })).toBeEnabled();
   });
 });

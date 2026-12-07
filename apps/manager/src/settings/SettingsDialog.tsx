@@ -31,6 +31,14 @@ type SettingsSection = "appearance" | "wifi" | "data" | "updates" | "security";
 
 type StatusTone = "line" | "warn" | "danger";
 
+const updatePhases: Partial<Record<string, string>> = {
+  downloading: "Downloading the release…",
+  verifying: "Verifying the signed release…",
+  staged: "Preparing to restart…",
+  restarting: "Restarting the pedal applications…",
+  validating: "Checking that the new software is running…",
+};
+
 function wifiTone(status?: string): StatusTone {
   return status === "connecting" || status === "restarting" ? "warn" : "line";
 }
@@ -73,11 +81,18 @@ export function SettingsDialog({
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>();
   const [updateBusy, setUpdateBusy] = useState(false);
   const [updateError, setUpdateError] = useState<string>();
+  const [installPhase, setInstallPhase] = useState<string>();
+  const installing = installPhase !== undefined;
+  const dialogContent = useRef<HTMLDivElement>(null);
 	const [backupBusy, setBackupBusy] = useState<"export" | "restore">();
 	const [backupNotice, setBackupNotice] = useState<string>();
 	const [backupError, setBackupError] = useState<string>();
 	const backupInput = useRef<HTMLInputElement>(null);
   const localDevice = isDeviceHostedRuntime();
+
+  useEffect(() => {
+    if (installing) dialogContent.current?.focus();
+  }, [installing]);
 
   const wifiAvailable = session.status === "connected"
     && Boolean(session.client)
@@ -226,46 +241,73 @@ export function SettingsDialog({
 
   const installUpdate = async () => {
     const available = updateStatus?.available;
-    if (!session.client || !available || updateBusy || available.reflashRequired) return;
+    const client = session.client;
+    if (!client || !available || updateBusy || installing || available.reflashRequired) return;
     if (!window.confirm(`Install Ardor ${available.version}? Audio will mute and Manager will disconnect briefly while the pedal applications restart.`)) return;
-    setUpdateBusy(true);
+    setInstallPhase("Starting the update…");
     setUpdateError(undefined);
+    let succeeded = false;
     try {
-      setUpdateStatus(await session.client.installUpdate(available.version));
-      const deadline = Date.now() + 2 * 60_000;
+      const started = await client.installUpdate(available.version);
+      setUpdateStatus(started);
+      setInstallPhase(updatePhases[started.state] ?? "Starting the update…");
+      const reconnectTimeout = 2 * 60_000;
+      let deadline = Date.now() + reconnectTimeout;
       while (Date.now() < deadline) {
         await new Promise((resolve) => window.setTimeout(resolve, 2_000));
+        let status: UpdateStatus;
         try {
-          const status = await session.client.getUpdateStatus();
-          setUpdateStatus(status);
-          if (status.state === "succeeded") {
-            window.location.reload();
-            return;
-          }
-          if (status.state === "failed" || status.state === "rolled_back") return;
+          status = await client.getUpdateStatus();
         } catch {
-          // A short connection loss is expected while managerd is replaced.
+          setInstallPhase("Waiting for the pedal to reconnect…");
+          continue;
         }
+        setUpdateStatus(status);
+        if (status.state === "failed" || status.state === "rolled_back") return;
+        const phase = updatePhases[status.state];
+        if (status.state === "succeeded") {
+          setInstallPhase("Update complete. Reopening Manager…");
+          window.location.reload();
+          succeeded = true;
+          return;
+        }
+        setInstallPhase(phase ?? "Update in progress…");
+        if (phase) deadline = Date.now() + reconnectTimeout;
       }
-      setUpdateError("The pedal did not reconnect within two minutes. It may still be completing recovery; reconnect and open Updates again.");
+      setUpdateError("Manager could not confirm the update finished. Keep the pedal powered, reconnect, and open Updates again.");
     } catch (reason) {
       setUpdateError(reason instanceof Error ? reason.message : "Could not start the update.");
     } finally {
-      setUpdateBusy(false);
+      if (!succeeded) setInstallPhase(undefined);
     }
   };
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root open={open} onOpenChange={(next) => { if (!installing) onOpenChange(next); }}>
       <Dialog.Portal>
         <div className="portal-surface" data-palette={palette} style={portalStyle}>
           <Dialog.Overlay className="dlg-scrim" />
-          <Dialog.Content className="settings-dialog" aria-describedby="settings-description">
+          <Dialog.Content
+            ref={dialogContent}
+            className={installing ? "ota-overlay" : "settings-dialog"}
+            onEscapeKeyDown={installing ? (event) => event.preventDefault() : undefined}
+            onKeyDown={installing ? (event) => event.stopPropagation() : undefined}
+          >
+          {installing ? (
+            <div className="ota-overlay__content">
+              <Dialog.Title className="ota-overlay__title">Updating Ardor</Dialog.Title>
+              <div className="ota-overlay__activity" aria-hidden="true"><span /></div>
+              <p className="ota-overlay__phase" role="status">{installPhase}</p>
+              <Dialog.Description className="ota-overlay__description">
+                Keep the pedal powered. Manager will reopen when the update finishes.
+              </Dialog.Description>
+            </div>
+          ) : <>
           <header className="settings-dialog__header">
             <span className="settings-dialog__mark"><Settings size={18} /></span>
             <div>
               <Dialog.Title className="settings-dialog__title">Settings</Dialog.Title>
-              <Dialog.Description id="settings-description">
+              <Dialog.Description>
                 Set up the manager and the connected pedal.
               </Dialog.Description>
             </div>
@@ -454,7 +496,7 @@ export function SettingsDialog({
                     ) : (
                       <p className="update-current">Check GitHub Releases when you want to update. Nothing installs by itself.</p>
                     )}
-                    {updateStatus && ["downloading", "verifying", "staged", "restarting", "validating"].includes(updateStatus.state) && (
+                    {updateStatus && updatePhases[updateStatus.state] && (
                       <div className="update-progress" role="status"><span className="settings-spinner" /><div><strong>Update in progress</strong><small>Keep the pedal powered. The manager can disconnect during the restart.</small></div></div>
                     )}
                     {(updateError || updateStatus?.errorMessage) && <div className="settings-message settings-message--error" role="alert">{updateError ?? updateStatus?.errorMessage}</div>}
@@ -481,6 +523,7 @@ export function SettingsDialog({
               </section>
             )}
           </div>
+          </>}
           </Dialog.Content>
         </div>
       </Dialog.Portal>
