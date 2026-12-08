@@ -2,6 +2,18 @@
 
 All notable changes are generated from Conventional Commit messages.
 
+## [0.1.136](https://github.com/balazsbencs/ardor/compare/v0.1.133...v0.1.136) (2026-12-08)
+
+### Features
+
+* organize NAM capture packs and pedal favorites ([d9f1243](https://github.com/balazsbencs/ardor/commit/d9f124383f05d762b70c9188f282911d32d74e0c))
+
+### Bug Fixes
+
+* address NAM library review findings ([38b56cb](https://github.com/balazsbencs/ardor/commit/38b56cba187198928e17971e10ab613842758d2c))
+* improve NAM picker legibility and keyboard navigation ([19883de](https://github.com/balazsbencs/ardor/commit/19883deca2ce96504ba4b8589b90f284398bf96e))
+* **pedal:** enable undo after a NAM audition ([a324252](https://github.com/balazsbencs/ardor/commit/a324252e5f477796a5b25819e8f90a924c554438))
+
 ## [0.1.133](https://github.com/balazsbencs/ardor/compare/v0.1.132...v0.1.133) (2026-12-08)
 
 ### Features
