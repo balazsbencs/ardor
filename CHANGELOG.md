@@ -2,6 +2,12 @@
 
 All notable changes are generated from Conventional Commit messages.
 
+## [0.1.133](https://github.com/balazsbencs/ardor/compare/v0.1.132...v0.1.133) (2026-12-08)
+
+### Features
+
+* **manager:** show a blocking OTA update overlay ([d3dd7ba](https://github.com/balazsbencs/ardor/commit/d3dd7bac09e9835827e01983ecfa2637cfc2fb79))
+
 ## [0.1.132](https://github.com/balazsbencs/ardor/compare/v0.1.130...v0.1.132) (2026-12-07)
 
 ### Bug Fixes
