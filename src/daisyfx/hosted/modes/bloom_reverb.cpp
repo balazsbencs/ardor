@@ -46,10 +46,10 @@ void BloomReverb::Init() {
     fdn_cfg.bufs[1]     = buf_fdn1_;
     fdn_cfg.bufs[2]     = buf_fdn2_;
     fdn_cfg.bufs[3]     = buf_fdn3_;
-    fdn_cfg.delays[0]   = 1452;
-    fdn_cfg.delays[1]   = 1746;
-    fdn_cfg.delays[2]   = 2080;
-    fdn_cfg.delays[3]   = 2407;
+    fdn_cfg.delays[0]   = 1451;
+    fdn_cfg.delays[1]   = 1747;
+    fdn_cfg.delays[2]   = 2081;
+    fdn_cfg.delays[3]   = 2411;
     fdn_cfg.bufs[4]     = buf_fdn4_; fdn_cfg.delays[4] = 1583;
     fdn_cfg.bufs[5]     = buf_fdn5_; fdn_cfg.delays[5] = 1901;
     fdn_cfg.bufs[6]     = buf_fdn6_; fdn_cfg.delays[6] = 2243;
@@ -66,6 +66,7 @@ void BloomReverb::Init() {
     bloom_env_       = 0.0f;
     input_env_slow_  = 0.0f;
     onset_active_ = false;
+    bloom_dipping_ = false;
     bloom_rate_      = 1.0f / (2.0f * REVERB_SAMPLE_RATE);
 }
 
@@ -81,12 +82,14 @@ void BloomReverb::Reset() {
     bloom_env_       = 0.0f;
     input_env_slow_  = 0.0f;
     onset_active_ = false;
+    bloom_dipping_ = false;
 }
 
 void BloomReverb::Prepare(const ParamSet& params) {
     const float delay_samples = params.pre_delay * REVERB_SAMPLE_RATE;
-    pre_delay_l_.SetDelay(delay_samples < 1.0f ? 1.0f : delay_samples);
-    pre_delay_r_.SetDelay(delay_samples < 1.0f ? 1.0f : delay_samples);
+    const float rounded = (delay_samples < 1.0f ? 1.0f : delay_samples) + 0.5f;
+    pre_delay_l_.SetDelay(static_cast<float>(static_cast<size_t>(rounded)));
+    pre_delay_r_.SetDelay(static_cast<float>(static_cast<size_t>(rounded)));
     // Feedback increases the tank's own loop gain by extending its RT60.
     // Unlike an output-to-input return, this stays below unity at every
     // setting and makes the control increase sustain as expected.
@@ -122,11 +125,21 @@ StereoFrame BloomReverb::Process(StereoFrame input, const ParamSet& /*params*/) 
     const bool onset = input_env > 0.001f
         && input_env > input_env_slow_ * 1.5f + 0.0003f;
     input_env_slow_ += 0.0015f * (input_env - input_env_slow_);
-    if (onset && !onset_active_) bloom_env_ = 0.0f;
+    if (onset && !onset_active_) bloom_dipping_ = true;
     onset_active_ = onset;
 
-    // Bloom envelope rises slowly from each detected onset toward 1.
-    bloom_env_ += bloom_rate_ * (1.0f - bloom_env_);
+    // Dip smoothly over ~8 ms on a fresh pick attack instead of hard-zeroing
+    // the ringing tail (which clicked), then bloom slowly back toward 1.
+    if (bloom_dipping_) {
+        static constexpr float kDipStep = 1.0f / (0.008f * REVERB_SAMPLE_RATE);
+        bloom_env_ -= kDipStep;
+        if (bloom_env_ <= 0.0f) {
+            bloom_env_ = 0.0f;
+            bloom_dipping_ = false;
+        }
+    } else {
+        bloom_env_ += bloom_rate_ * (1.0f - bloom_env_);
+    }
 
     const StereoFrame late = fdn_.Process(diffused);
 

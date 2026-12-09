@@ -627,6 +627,9 @@ target_link_libraries(pedal-filter-effect-quality PRIVATE ardor_daisyfx)
 add_executable(pedal-delay-effect-quality tests/delay_effect_quality.cpp)
 target_link_libraries(pedal-delay-effect-quality PRIVATE ardor_daisyfx)
 
+add_executable(pedal-reverb-effect-quality tests/reverb_effect_quality.cpp)
+target_link_libraries(pedal-reverb-effect-quality PRIVATE ardor_dsp)
+
 add_executable(pedal-reverb-quality tests/reverb_quality.cpp)
 target_link_libraries(pedal-reverb-quality PRIVATE ardor_daisyfx)
 
@@ -962,6 +965,7 @@ endif()
 add_test(NAME pedal-harmonizer-quality COMMAND pedal-harmonizer-quality)
 add_test(NAME pedal-filter-effect-quality COMMAND pedal-filter-effect-quality)
 add_test(NAME pedal-delay-effect-quality COMMAND pedal-delay-effect-quality)
+add_test(NAME pedal-reverb-effect-quality COMMAND pedal-reverb-effect-quality)
 add_test(NAME pedal-wah-netlist-smoke COMMAND pedal-wah-netlist-smoke)
 add_test(NAME pedal-wah-dk-smoke COMMAND pedal-wah-dk-smoke)
 add_test(NAME pedal-wah-table-smoke COMMAND pedal-wah-table-smoke)

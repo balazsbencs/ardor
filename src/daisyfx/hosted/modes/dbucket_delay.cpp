@@ -119,7 +119,8 @@ StereoFrame DbucketDelay::Process(StereoFrame input, const ParamSet& params) {
     line_l_.Write(bbd_l_.Process(input.left + feedback_l, params.grit, noise_seed_l_, delay_l));
     line_r_.Write(bbd_r_.Process(input.right + feedback_r, params.grit, noise_seed_r_, delay_r));
 
-    return StereoFrame{dc_l_.Process(wet_l), dc_r_.Process(wet_r)};
+    return StereoFrame{dc_l_.Process(wet_l) * filter_l_.LoudnessCorrection(),
+                       dc_r_.Process(wet_r) * filter_r_.LoudnessCorrection()};
 }
 
 } // namespace pedal

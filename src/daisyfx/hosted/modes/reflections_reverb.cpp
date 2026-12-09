@@ -79,8 +79,9 @@ void ReflectionsReverb::Reset() {
 
 void ReflectionsReverb::Prepare(const ParamSet& params) {
     const float delay_samples = params.pre_delay * REVERB_SAMPLE_RATE;
-    pre_delay_l_.SetDelay(delay_samples < 1.0f ? 1.0f : delay_samples);
-    pre_delay_r_.SetDelay(delay_samples < 1.0f ? 1.0f : delay_samples);
+    const float rounded = (delay_samples < 1.0f ? 1.0f : delay_samples) + 0.5f;
+    pre_delay_l_.SetDelay(static_cast<float>(static_cast<size_t>(rounded)));
+    pre_delay_r_.SetDelay(static_cast<float>(static_cast<size_t>(rounded)));
 
     // `mod` controls slow, shallow spatial movement. It is applied to the
     // precomputed pan table at the 24 kHz control rate, avoiding per-sample

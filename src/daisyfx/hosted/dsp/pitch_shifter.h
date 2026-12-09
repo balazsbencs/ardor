@@ -52,15 +52,21 @@ private:
     // guitar range. Searching back up to one low-E period for the restart point
     // whose run-up best matches the outgoing grain removes the discontinuity,
     // and with it the detune.
-    static constexpr int kSearchSpan  = 700;  // samples; covers down to ~69 Hz
-    static constexpr int kMatchWindow = 256;  // trailing context compared
-    static constexpr int kMatchStride = 4;    // decimation within that window
-    static constexpr int kCoarseStride = 8;   // first-pass step, refined after
+    static constexpr int kSearchSpan48k  = 700;  // samples at 48 kHz; covers down to ~69 Hz
+    static constexpr int kMatchWindow48k = 256;  // trailing context compared at 48 kHz
+    static constexpr int kMatchStride48k = 4;    // decimation within that window at 48 kHz
+    static constexpr int kCoarseStride48k = 8;   // first-pass step at 48 kHz
+    static constexpr int kMaxMatchTaps = kMatchWindow48k / kMatchStride48k;
     // A restart never moves less than this far back, so the half-sample
     // refinement and the partner's fraction cannot push it past nominal.
     static constexpr long kMinBack = 2;
     // Distance a restart keeps behind the write head.
     static constexpr float kWriteMargin = 4.0f;
+
+    int search_span_   = kSearchSpan48k;
+    int match_window_  = kMatchWindow48k;
+    int match_stride_  = kMatchStride48k;
+    int coarse_stride_ = kCoarseStride48k;
 
     float*  buf_         = nullptr;
     size_t  buf_size_    = 0;

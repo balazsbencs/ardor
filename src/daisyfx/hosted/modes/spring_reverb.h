@@ -68,6 +68,8 @@ private:
     float              input_previous_[3]{};
     float              drip_amount_ = 0.25f;
     float              pickup_coefficient_ = 0.35f;
+    float              sat_inv_drive_ = 1.0f;
+    float              sat_blend_ = 0.0f;
     int                active_springs_ = 1;
 };
 

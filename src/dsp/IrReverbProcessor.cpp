@@ -105,14 +105,26 @@ constexpr std::size_t kPreDelayFadeFrames = 960; // 20 ms at the 48 kHz host rat
 constexpr float kFilterBypassStep = 1.0f / 480.0f;
 constexpr float kFilterCoeffSmoothing = 1.0f / 240.0f;
 
-float onePoleCoeff(float cutoffHz, float sampleRate)
-{
-  if (!(cutoffHz > 0.0f) || !(sampleRate > 0.0f)) return 1.0f;
-  const float k = 1.0f - std::exp(-kTwoPi * cutoffHz / sampleRate);
-  return std::clamp(k, 0.00001f, 1.0f);
-}
-
 } // namespace
+
+// 2nd-order Butterworth (Q = 1/sqrt(2)) RBJ biquad coefficients.
+IrReverbProcessor::BiquadCoeffs IrReverbProcessor::butterworthCoeffs(
+    bool highPass, float cutoffHz, float sampleRate)
+{
+  if (!(cutoffHz > 0.0f) || !(sampleRate > 0.0f)) return {};
+  const float clamped = std::clamp(cutoffHz, 10.0f, 0.45f * sampleRate);
+  const float w0 = kTwoPi * clamped / sampleRate;
+  const float cw = std::cos(w0);
+  const float sw = std::sin(w0);
+  const float alpha = sw * 0.7071067811865475f;
+  const float invA0 = 1.0f / (1.0f + alpha);
+  if (highPass) {
+    const float b0 = (1.0f + cw) * 0.5f * invA0;
+    return {b0, -(1.0f + cw) * invA0, b0, -2.0f * cw * invA0, (1.0f - alpha) * invA0};
+  }
+  const float b0 = (1.0f - cw) * 0.5f * invA0;
+  return {b0, (1.0f - cw) * invA0, b0, -2.0f * cw * invA0, (1.0f - alpha) * invA0};
+}
 
 IrReverbProcessor::IrReverbProcessor() = default;
 IrReverbProcessor::~IrReverbProcessor() = default;
@@ -172,8 +184,8 @@ bool IrReverbProcessor::load(std::vector<float> left, std::vector<float> right,
   highCutHz_ = HIGH_CUT_MAX_HZ;
 
   updateFilters();
-  lowCutL_.coeff = lowCutR_.coeff = lowCutCoeffTarget_;
-  highCutL_.coeff = highCutR_.coeff = highCutCoeffTarget_;
+  lowCutL_.set(lowCutTarget_); lowCutR_.set(lowCutTarget_);
+  highCutL_.set(highCutTarget_); highCutR_.set(highCutTarget_);
   lowCutL_.reset(); lowCutR_.reset();
   highCutL_.reset(); highCutR_.reset();
   mix_ = mixTarget_;
@@ -202,8 +214,8 @@ void IrReverbProcessor::reset()
   preWrite_ = 0;
   preDelayCurrent_ = preDelayTarget_ = preDelaySamples_;
   preDelayFadeRemaining_ = 0;
-  lowCutL_.coeff = lowCutR_.coeff = lowCutCoeffTarget_;
-  highCutL_.coeff = highCutR_.coeff = highCutCoeffTarget_;
+  lowCutL_.set(lowCutTarget_); lowCutR_.set(lowCutTarget_);
+  highCutL_.set(highCutTarget_); highCutR_.set(highCutTarget_);
   lowCutL_.reset(); lowCutR_.reset();
   highCutL_.reset(); highCutR_.reset();
   mix_ = mixTarget_;
@@ -344,8 +356,8 @@ void IrReverbProcessor::updateFilters()
 {
   lowCutActive_ = lowCutHz_ > LOW_CUT_MIN_HZ;
   highCutActive_ = highCutHz_ < HIGH_CUT_MAX_HZ;
-  lowCutCoeffTarget_ = onePoleCoeff(lowCutHz_, sampleRate_);
-  highCutCoeffTarget_ = onePoleCoeff(highCutHz_, sampleRate_);
+  lowCutTarget_ = butterworthCoeffs(true, lowCutHz_, sampleRate_);
+  highCutTarget_ = butterworthCoeffs(false, highCutHz_, sampleRate_);
 }
 
 std::size_t IrReverbProcessor::tailFrames() const noexcept
@@ -413,23 +425,27 @@ IrReverbFrame IrReverbProcessor::processFrame(StereoSample input)
   if (!std::isfinite(wetL)) wetL = 0.0f;
   if (!std::isfinite(wetR)) wetR = 0.0f;
 
-  // Shape the tail, not the dry signal.
+  // Shape the tail, not the dry signal. Skip biquad work when fully bypassed.
   lowCutMix_ += std::clamp((lowCutActive_ ? 1.0f : 0.0f) - lowCutMix_,
                           -kFilterBypassStep, kFilterBypassStep);
   highCutMix_ += std::clamp((highCutActive_ ? 1.0f : 0.0f) - highCutMix_,
                            -kFilterBypassStep, kFilterBypassStep);
-  lowCutL_.coeff += kFilterCoeffSmoothing * (lowCutCoeffTarget_ - lowCutL_.coeff);
-  lowCutR_.coeff = lowCutL_.coeff;
-  highCutL_.coeff += kFilterCoeffSmoothing * (highCutCoeffTarget_ - highCutL_.coeff);
-  highCutR_.coeff = highCutL_.coeff;
-  const float highPassedL = lowCutL_.highPass(wetL);
-  const float highPassedR = lowCutR_.highPass(wetR);
-  wetL += lowCutMix_ * (highPassedL - wetL);
-  wetR += lowCutMix_ * (highPassedR - wetR);
-  const float lowPassedL = highCutL_.lowPass(wetL);
-  const float lowPassedR = highCutR_.lowPass(wetR);
-  wetL += highCutMix_ * (lowPassedL - wetL);
-  wetR += highCutMix_ * (lowPassedR - wetR);
+  if (lowCutActive_ || lowCutMix_ > 0.0f) {
+    lowCutL_.slewToward(lowCutTarget_, kFilterCoeffSmoothing);
+    lowCutR_.set(lowCutL_.c);
+    const float highPassedL = lowCutL_.process(wetL);
+    const float highPassedR = lowCutR_.process(wetR);
+    wetL += lowCutMix_ * (highPassedL - wetL);
+    wetR += lowCutMix_ * (highPassedR - wetR);
+  }
+  if (highCutActive_ || highCutMix_ > 0.0f) {
+    highCutL_.slewToward(highCutTarget_, kFilterCoeffSmoothing);
+    highCutR_.set(highCutL_.c);
+    const float lowPassedL = highCutL_.process(wetL);
+    const float lowPassedR = highCutR_.process(wetR);
+    wetL += highCutMix_ * (lowPassedL - wetL);
+    wetR += highCutMix_ * (lowPassedR - wetR);
+  }
 
   mix_ += kMixSmoothing * (mixTarget_ - mix_);
   level_ += kMixSmoothing * (levelTarget_ - level_);
@@ -437,7 +453,8 @@ IrReverbFrame IrReverbProcessor::processFrame(StereoSample input)
   if (!std::isfinite(wetL)) wetL = 0.0f;
   if (!std::isfinite(wetR)) wetR = 0.0f;
 
-  const float dry = 1.0f - mix_;
+  // Keep dry at unity up to 50% Mix, matching the hosted delay/reverb mix law.
+  const float dry = std::min(1.0f, 2.0f * (1.0f - mix_));
   const StereoSample wet{
       wetL * mix_ * level_,
       wetR * mix_ * level_,

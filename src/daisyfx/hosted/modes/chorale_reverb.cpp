@@ -16,6 +16,8 @@ void ChoraleReverb::Init() {
 
     formant_l_.Init(REVERB_SAMPLE_RATE);
     formant_r_.Init(REVERB_SAMPLE_RATE);
+    formant_l_.SetNaturalLevels(true);
+    formant_r_.SetNaturalLevels(true);
     formant_l_.SetVowel(0);
     formant_r_.SetVowel(0);
     formant_l_.SetResonance(5.0f);
@@ -28,10 +30,10 @@ void ChoraleReverb::Init() {
     fdn_cfg.bufs[1]     = buf_fdn1_;
     fdn_cfg.bufs[2]     = buf_fdn2_;
     fdn_cfg.bufs[3]     = buf_fdn3_;
-    fdn_cfg.delays[0]   = 1366;
-    fdn_cfg.delays[1]   = 1626;
-    fdn_cfg.delays[2]   = 1939;
-    fdn_cfg.delays[3]   = 2247;
+    fdn_cfg.delays[0]   = 1367;
+    fdn_cfg.delays[1]   = 1627;
+    fdn_cfg.delays[2]   = 1933;
+    fdn_cfg.delays[3]   = 2251;
     const size_t fdn_sizes[4] = {2732, 3252, 3878, 4494};
     for (int i = 0; i < 4; ++i) fdn_cfg.buffer_sizes[i] = fdn_sizes[i];
     for (int i = 4; i < Fdn::MAX_LINES; ++i) {
@@ -60,8 +62,9 @@ void ChoraleReverb::Reset() {
 
 void ChoraleReverb::Prepare(const ParamSet& params) {
     const float delay_samples = params.pre_delay * REVERB_SAMPLE_RATE;
-    pre_delay_l_.SetDelay(delay_samples < 1.0f ? 1.0f : delay_samples);
-    pre_delay_r_.SetDelay(delay_samples < 1.0f ? 1.0f : delay_samples);
+    const float rounded = (delay_samples < 1.0f ? 1.0f : delay_samples) + 0.5f;
+    pre_delay_l_.SetDelay(static_cast<float>(static_cast<size_t>(rounded)));
+    pre_delay_r_.SetDelay(static_cast<float>(static_cast<size_t>(rounded)));
     fdn_.SetDecay(params.decay);
     fdn_.SetDampFromRt60Ratio(params.decay, 0.25f + params.tone * 0.75f);
     fdn_.SetModulation(params.mod * 4.0f);

@@ -2,7 +2,9 @@
 #include "reverb_mode.h"
 #include "../config/constants.h"
 #include "../dsp/delay_line_sdram.h"
+#include "../dsp/dc_blocker.h"
 #include "../dsp/diffuser.h"
+#include "../dsp/fast_math.h"
 #include "../dsp/tone_filter.h"
 
 namespace pedal {
@@ -24,6 +26,8 @@ private:
     Diffuser       diffuser_l_;
     Diffuser       diffuser_r_;
     ToneFilter     tone_[2];
+    DcBlocker      dc_fb_l_;
+    DcBlocker      dc_fb_r_;
     // Head positions move whenever Decay, head count or spacing changes.
     // Prepare() sets the targets; Process() slews the live positions toward
     // them one sample at a time. Jumping straight to a new position steps every
@@ -32,12 +36,14 @@ private:
     static constexpr float kHeadSlewMaxStep = 0.5f;  // samples per sample
 
     int            n_heads_        = 4;
+    int            prev_n_heads_   = 4;
     bool           golden_spacing_ = false;
     bool           heads_seeded_   = false;
     float          head_target_l_[6]{};
     float          head_target_r_[6]{};
     float          head_delays_l_[6]{};
     float          head_delays_r_[6]{};
+    float          head_gain_[6]{};
     float          fb_lp_l_ = 0.0f;
     float          fb_lp_r_ = 0.0f;
 

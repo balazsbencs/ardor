@@ -39,19 +39,23 @@ constexpr size_t kAp8     = 4284;
 constexpr size_t kD8Delay = 5099;
 
 // Output tap read positions — read BEFORE the corresponding Write() this sample.
-// Left out  = +D5[429] + D5[4797] – AP7_out – D6[3086] + D7[3210] – D7[302]  – AP8_out
-// Right out = +D7[569] + D7[5852] – AP8_out – D8[1981] + D5[4311] – D5[3210] – AP7_out
-constexpr size_t kD5TapL0 = 429;
-constexpr size_t kD5TapL1 = 4797;
-constexpr size_t kD6TapL  = 3086;
-constexpr size_t kD7TapL0 = 3210;
-constexpr size_t kD7TapL1 = 302;
+// Includes interior taps inside AP7/AP8 (Dattorro Fig. 13, scaled to 48 kHz)
+// rather than the immediate allpass outputs, avoiding undelayed feedforward.
+constexpr size_t kD5TapL0  = 429;
+constexpr size_t kD5TapL1  = 4797;
+constexpr size_t kAp7TapL  = 302;
+constexpr size_t kD6TapL   = 3086;
+constexpr size_t kD7TapL0  = 3210;
+constexpr size_t kD7TapL1  = 302;
+constexpr size_t kAp8TapL  = 1933;
 
-constexpr size_t kD7TapR0 = 569;
-constexpr size_t kD7TapR1 = 5852;
-constexpr size_t kD8TapR  = 1981;
-constexpr size_t kD5TapR0 = 4311;
-constexpr size_t kD5TapR1 = 3210;
+constexpr size_t kD7TapR0  = 569;
+constexpr size_t kD7TapR1  = 5852;
+constexpr size_t kAp8TapR  = 540;
+constexpr size_t kD8TapR   = 1981;
+constexpr size_t kD5TapR0  = 4311;
+constexpr size_t kD5TapR1  = 3210;
+constexpr size_t kAp7TapR  = 1749;
 
 // Output normalisation: sum of 7 taps per channel, empirically tuned to ~0dB
 constexpr float kOutGain = 0.35f;
@@ -93,6 +97,8 @@ void PlateReverb::Init() {
     tone_[1].Init(SAMPLE_RATE, ToneGain::Loudness);
 
     lp_a_ = lp_b_ = 0.0f;
+    dc_a_.Init(SAMPLE_RATE, DcBlocker::FEEDBACK_LOOP_CUTOFF_HZ);
+    dc_b_.Init(SAMPLE_RATE, DcBlocker::FEEDBACK_LOOP_CUTOFF_HZ);
     last_ap7_ = last_ap8_ = 0.0f;
     bw_mid_ = bw_side_ = 0.0f;
     decay_ = 0.5f;
@@ -112,14 +118,17 @@ void PlateReverb::Reset() {
     tone_[0].Reset();
     tone_[1].Reset();
     lp_a_ = lp_b_ = 0.0f;
+    dc_a_.Init(SAMPLE_RATE, DcBlocker::FEEDBACK_LOOP_CUTOFF_HZ);
+    dc_b_.Init(SAMPLE_RATE, DcBlocker::FEEDBACK_LOOP_CUTOFF_HZ);
     last_ap7_ = last_ap8_ = 0.0f;
     hold_ = false;
 }
 
 void PlateReverb::Prepare(const ParamSet& params) {
     const float pre_delay_samples = std::min(params.pre_delay * SAMPLE_RATE, 23999.0f) + 1.0f;
-    pre_delay_l_.SetDelay(pre_delay_samples);
-    pre_delay_r_.SetDelay(pre_delay_samples);
+    const float rounded = static_cast<float>(static_cast<size_t>(pre_delay_samples + 0.5f));
+    pre_delay_l_.SetDelay(rounded);
+    pre_delay_r_.SetDelay(rounded);
 
     // RT60 → feedback coefficient
     const float calibrated_decay = params.decay * 0.90f;
@@ -196,20 +205,24 @@ StereoFrame PlateReverb::Process(StereoFrame input, const ParamSet& params) {
     const float d8_fb = d8_.ReadInt(kD8Delay);
 
     // Output taps — left channel
-    const float d5_l0 = d5_.ReadInt(kD5TapL0);
-    const float d5_l1 = d5_.ReadInt(kD5TapL1);
-    const float d6_l  = d6_.ReadInt(kD6TapL);
-    const float d7_l0 = d7_.ReadInt(kD7TapL0);
-    const float d7_l1 = d7_.ReadInt(kD7TapL1);
+    const float d5_l0  = d5_.ReadInt(kD5TapL0);
+    const float d5_l1  = d5_.ReadInt(kD5TapL1);
+    const float ap7_l  = ap7_.ReadInt(kAp7TapL);
+    const float d6_l   = d6_.ReadInt(kD6TapL);
+    const float d7_l0  = d7_.ReadInt(kD7TapL0);
+    const float d7_l1  = d7_.ReadInt(kD7TapL1);
+    const float ap8_l  = ap8_.ReadInt(kAp8TapL);
 
     // Output taps — right channel
-    const float d7_r0 = d7_.ReadInt(kD7TapR0);
-    const float d7_r1 = d7_.ReadInt(kD7TapR1);
-    const float d8_r  = d8_.ReadInt(kD8TapR);
-    const float d5_r0 = d5_.ReadInt(kD5TapR0);
-    const float d5_r1 = d5_.ReadInt(kD5TapR1);
+    const float d7_r0  = d7_.ReadInt(kD7TapR0);
+    const float d7_r1  = d7_.ReadInt(kD7TapR1);
+    const float ap8_r  = ap8_.ReadInt(kAp8TapR);
+    const float d8_r   = d8_.ReadInt(kD8TapR);
+    const float d5_r0  = d5_.ReadInt(kD5TapR0);
+    const float d5_r1  = d5_.ReadInt(kD5TapR1);
+    const float ap7_r  = ap7_.ReadInt(kAp7TapR);
 
-    // --- Tank A: (s + decay*D8) → AP5(mod) → D5 → LP_A → AP7 → D6 ---
+    // --- Tank A: (s + decay*D8) → AP5(mod) → D5 → LP_A → DC_A → AP7 → D6 ---
     {
         const float lfo_a   = lfo_a_.Process();
         const float ap5_d   = kAp5Centre + mod_depth_ * lfo_a;
@@ -219,13 +232,14 @@ StereoFrame PlateReverb::Process(StereoFrame input, const ParamSet& params) {
 
         // Read main D5 output (written this sample → already at ReadInt(1); full delay reads past it)
         const float d5_out  = d5_.ReadInt(kD5Delay);
-        lp_a_ = (1.0f - lp_coef_) * d5_out + lp_coef_ * lp_a_;
+        const float d5_dc   = dc_a_.Process(d5_out);
+        lp_a_ = hold_ ? d5_dc : ((1.0f - lp_coef_) * d5_dc + lp_coef_ * lp_a_);
 
         last_ap7_ = ap7_.Process(decay_ * lp_a_, 0.50f);
         d6_.Write(last_ap7_);
     }
 
-    // --- Tank B: (s + decay*D6) → AP6(mod) → D7 → LP_B → AP8 → D8 ---
+    // --- Tank B: (s + decay*D6) → AP6(mod) → D7 → LP_B → DC_B → AP8 → D8 ---
     {
         const float lfo_b   = lfo_b_.Process();
         const float ap6_d   = kAp6Centre + mod_depth_ * lfo_b;
@@ -234,17 +248,18 @@ StereoFrame PlateReverb::Process(StereoFrame input, const ParamSet& params) {
         d7_.Write(y_ap6);
 
         const float d7_out  = d7_.ReadInt(kD7Delay);
-        lp_b_ = (1.0f - lp_coef_) * d7_out + lp_coef_ * lp_b_;
+        const float d7_dc   = dc_b_.Process(d7_out);
+        lp_b_ = hold_ ? d7_dc : ((1.0f - lp_coef_) * d7_dc + lp_coef_ * lp_b_);
 
         last_ap8_ = ap8_.Process(decay_ * lp_b_, 0.50f);
         d8_.Write(last_ap8_);
     }
 
     // --- Output tap mix (Dattorro Figure 13) ---
-    const float wet_l = kOutGain * (  d5_l0 + d5_l1 - last_ap7_
-                                     - d6_l  + d7_l0 - d7_l1 - last_ap8_);
-    const float wet_r = kOutGain * (  d7_r0 + d7_r1 - last_ap8_
-                                     - d8_r  + d5_r0 - d5_r1 - last_ap7_);
+    const float wet_l = kOutGain * (  d5_l0 + d5_l1 - ap7_l
+                                     - d6_l  + d7_l0 - d7_l1 - ap8_l);
+    const float wet_r = kOutGain * (  d7_r0 + d7_r1 - ap8_r
+                                     - d8_r  + d5_r0 - d5_r1 - ap7_r);
 
     return StereoFrame{ tone_[0].Process(wet_l), tone_[1].Process(wet_r) };
 }
