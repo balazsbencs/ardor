@@ -72,6 +72,8 @@ public:
 
   StereoSample process(StereoSample input);
   IrReverbFrame processFrame(StereoSample input);
+  void processBlock(const float* inLeft, const float* inRight,
+                    float* outLeft, float* outRight, std::size_t frames);
 
   // Delay the wet path carries before any pre-delay is added, in frames.
   std::size_t preDelayFrames() const noexcept { return PARTITION_FRAMES; }

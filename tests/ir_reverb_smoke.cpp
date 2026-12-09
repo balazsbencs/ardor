@@ -385,6 +385,46 @@ void verifyRejectsBadInput()
           "an unloaded convolution reverb must pass audio through");
 }
 
+void verifyProcessBlockParity()
+{
+  ardor::IrReverbProcessor sampleRev, blockRev;
+  std::string error;
+  const auto ir = exponentialIr(0.5f);
+  require(sampleRev.load(ir, {}, kRate, error), error);
+  require(blockRev.load(ir, {}, kRate, error), error);
+  sampleRev.setMix(0.4f); blockRev.setMix(0.4f);
+  sampleRev.setLowCutHz(200.0f); blockRev.setLowCutHz(200.0f);
+  sampleRev.setHighCutHz(6000.0f); blockRev.setHighCutHz(6000.0f);
+  sampleRev.reset(); blockRev.reset();
+
+  constexpr std::size_t kBlocks = 16;
+  constexpr std::size_t kBlock = 64;
+  std::vector<float> inL(kBlock), inR(kBlock), outL(kBlock), outR(kBlock);
+  for (std::size_t b = 0; b < kBlocks; ++b) {
+    if (b == 4) {
+      sampleRev.setPreDelayMs(12.0f);
+      blockRev.setPreDelayMs(12.0f);
+      sampleRev.setMix(0.75f);
+      blockRev.setMix(0.75f);
+    }
+    for (std::size_t i = 0; i < kBlock; ++i) {
+      const float t = static_cast<float>(b * kBlock + i);
+      inL[i] = 0.25f * std::sin(0.05f * t);
+      inR[i] = 0.25f * std::cos(0.08f * t);
+    }
+    auditRealtimeMemory = true;
+    blockRev.processBlock(inL.data(), inR.data(), outL.data(), outR.data(), kBlock);
+    auditRealtimeMemory = false;
+    for (std::size_t i = 0; i < kBlock; ++i) {
+      const auto s = sampleRev.process({inL[i], inR[i]});
+      require(std::fabs(s.left - outL[i]) <= 1e-6f && std::fabs(s.right - outR[i]) <= 1e-6f,
+              "IrReverbProcessor::processBlock must match process()");
+    }
+  }
+  require(realtimeAllocations == 0 && realtimeDeallocations == 0,
+          "IrReverbProcessor::processBlock must not allocate or free on audio");
+}
+
 } // namespace
 
 int main()
@@ -401,6 +441,7 @@ int main()
   verifyLiveDecayPreservesHistory();
   verifyLiveDecayDoesNotClick();
   verifyConcurrentDecayUpdates();
+  verifyProcessBlockParity();
   std::printf("ir reverb smoke passed\n");
   return 0;
 }
