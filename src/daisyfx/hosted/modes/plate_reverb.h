@@ -1,6 +1,7 @@
 #pragma once
 #include "reverb_mode.h"
 #include "../dsp/allpass.h"
+#include "../dsp/dc_blocker.h"
 #include "../dsp/delay_line_sdram.h"
 #include "../dsp/clickless_delay_line.h"
 #include "../dsp/lfo.h"
@@ -66,10 +67,13 @@ private:
     DelayAllpassFilter ap8_;
     DelayLineSdram     d8_;
 
-    // One-pole LP damping state & coefficient
+    // One-pole LP damping state & coefficient, plus per-tank 1 Hz DC blockers
+    // so Hold / long decays cannot accumulate DC offset.
     float lp_a_    = 0.0f;
     float lp_b_    = 0.0f;
     float lp_coef_ = 0.5f;
+    DcBlocker dc_a_;
+    DcBlocker dc_b_;
 
     // Saved inner allpass outputs — used in the output tap mix
     float last_ap7_ = 0.0f;

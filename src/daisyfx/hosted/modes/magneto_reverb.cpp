@@ -40,15 +40,22 @@ void MagnetoReverb::Init() {
 
     tone_[0].Init(REVERB_SAMPLE_RATE, ToneGain::Loudness);
     tone_[1].Init(REVERB_SAMPLE_RATE, ToneGain::Loudness);
+    dc_fb_l_.Init(REVERB_SAMPLE_RATE, DcBlocker::FEEDBACK_LOOP_CUTOFF_HZ);
+    dc_fb_r_.Init(REVERB_SAMPLE_RATE, DcBlocker::FEEDBACK_LOOP_CUTOFF_HZ);
 
     n_heads_ = 4;
+    prev_n_heads_ = 4;
     heads_seeded_ = false;
     golden_spacing_ = false;
-    for (auto& h : head_delays_l_) h = 0.0f;
-    for (auto& h : head_delays_r_) h = 0.0f;
+    for (int i = 0; i < 6; ++i) {
+        head_delays_l_[i] = 240.0f;
+        head_delays_r_[i] = 240.0f;
+        head_target_l_[i] = 240.0f;
+        head_target_r_[i] = 240.0f;
+        head_gain_[i] = i < n_heads_ ? 1.0f : 0.0f;
+    }
     fb_lp_l_ = 0.0f;
     fb_lp_r_ = 0.0f;
-    golden_spacing_ = false;
 }
 
 void MagnetoReverb::Reset() {
@@ -58,6 +65,8 @@ void MagnetoReverb::Reset() {
     diffuser_r_.Reset();
     tone_[0].Reset();
     tone_[1].Reset();
+    dc_fb_l_.Init(REVERB_SAMPLE_RATE, DcBlocker::FEEDBACK_LOOP_CUTOFF_HZ);
+    dc_fb_r_.Init(REVERB_SAMPLE_RATE, DcBlocker::FEEDBACK_LOOP_CUTOFF_HZ);
     fb_lp_l_ = 0.0f;
     fb_lp_r_ = 0.0f;
     // The line is empty again, so land on the targets rather than gliding
@@ -105,21 +114,35 @@ void MagnetoReverb::Prepare(const ParamSet& params) {
     }
 
     static constexpr float kRightRatios[6] = {1.017f, 0.983f, 1.029f, 0.971f, 1.041f, 0.959f};
+    const float max_head_delay = static_cast<float>(kMainDelaySize - 9U);
     for (int i = 0; i < n_heads_; ++i) {
-        head_target_l_[i] = std::clamp(head_target_l_[i], 2.0f,
-                                       static_cast<float>(kMainDelaySize - 3));
-        head_target_r_[i] = std::clamp(head_target_l_[i] * kRightRatios[i], 2.0f,
-                                       static_cast<float>(kMainDelaySize - 3));
+        head_target_l_[i] = std::clamp(head_target_l_[i], 7.0f, max_head_delay);
+        head_target_r_[i] = std::clamp(head_target_l_[i] * kRightRatios[i], 7.0f, max_head_delay);
     }
 
     // First control block lands on the targets directly; there is no previous
     // position to glide from and no audio in the line yet.
     if (!heads_seeded_) {
         heads_seeded_ = true;
+        prev_n_heads_ = n_heads_;
         for (int i = 0; i < 6; ++i) {
-            head_delays_l_[i] = head_target_l_[i];
-            head_delays_r_[i] = head_target_r_[i];
+            const int src = i < n_heads_ ? i : (n_heads_ - 1);
+            head_delays_l_[i] = head_target_l_[src];
+            head_delays_r_[i] = head_target_r_[src];
+            head_gain_[i] = i < n_heads_ ? 1.0f : 0.0f;
         }
+    } else if (n_heads_ > prev_n_heads_) {
+        // Snap newly activated heads straight to their targets while their gain
+        // fades in from zero, preventing a pitch swoop from stale positions.
+        for (int i = prev_n_heads_; i < n_heads_; ++i) {
+            if (head_gain_[i] < 1.0e-4f) {
+                head_delays_l_[i] = head_target_l_[i];
+                head_delays_r_[i] = head_target_r_[i];
+            }
+        }
+        prev_n_heads_ = n_heads_;
+    } else {
+        prev_n_heads_ = n_heads_;
     }
 
     diffuser_l_.SetDiffusion(0.4f + params.mod * 0.4f);
@@ -148,13 +171,22 @@ StereoFrame MagnetoReverb::Process(StereoFrame input, const ParamSet& params) {
         position += step;
     };
 
-    for (int i = 0; i < n_heads_; ++i) {
-        glide(head_delays_l_[i], head_target_l_[i]);
-        glide(head_delays_r_[i], head_target_r_[i]);
-        const float tap_l = delay_l_.ReadAtHighQuality(head_delays_l_[i]);
-        const float tap_r = delay_r_.ReadAtHighQuality(head_delays_r_[i]);
+    static constexpr float kHeadGainStep = 1.0f / (0.015f * REVERB_SAMPLE_RATE);
+    float gain_sum = 0.0f;
+    for (int i = 0; i < 6; ++i) {
+        const float target_gain = i < n_heads_ ? 1.0f : 0.0f;
+        head_gain_[i] += std::clamp(target_gain - head_gain_[i], -kHeadGainStep, kHeadGainStep);
+        if (head_gain_[i] <= 0.0f) continue;
+        if (i < n_heads_) {
+            glide(head_delays_l_[i], head_target_l_[i]);
+            glide(head_delays_r_[i], head_target_r_[i]);
+        }
+        const float g = head_gain_[i];
+        const float tap_l = delay_l_.ReadAtHighQuality(head_delays_l_[i]) * g;
+        const float tap_r = delay_r_.ReadAtHighQuality(head_delays_r_[i]) * g;
         fb_sum_l += tap_l;
         fb_sum_r += tap_r;
+        gain_sum += g;
         if ((i & 1) == 0) { l_even += tap_l; r_even += tap_r; }
         else              { l_odd  += tap_l; r_odd  += tap_r; }
     }
@@ -167,21 +199,27 @@ StereoFrame MagnetoReverb::Process(StereoFrame input, const ParamSet& params) {
     left  = left  * 0.50f + diffuse_l * 0.40f + diffuse_r * 0.10f;
     right = right * 0.50f + diffuse_r * 0.40f - diffuse_l * 0.10f;
 
-    // Scale L/R symmetrically if heads are unbalanced
-    const float l_heads = (float)((n_heads_ + 1) / 2);
-    const float r_heads = (float)(n_heads_ / 2);
-    if (l_heads > 0.0f) left  *= 0.7f / l_heads;
-    if (r_heads > 0.0f) right *= 0.7f / r_heads;
+    // Both stereo outputs sum the same total head weight (`l_even + r_odd` and
+    // `l_odd + r_even`), so normalize L and R symmetrically by `gain_sum`.
+    // Matches the prior 0.35 / 0.233 scaling at 4 and 6 heads while fixing the
+    // +6 dB right-channel bias at 3 heads.
+    const float active_heads = gain_sum > 0.5f ? gain_sum : static_cast<float>(n_heads_);
+    const float out_scale = 1.4f / active_heads;
+    left  *= out_scale;
+    right *= out_scale;
 
-    // Write input + feedback into delay.
-    // One-pole LP tames broadband brightness; cap keeps the loop stable.
+    // Write input + feedback into delay with loop DC blocking and soft ceiling.
     const float fb = std::clamp(params.pre_delay, 0.0f, 0.95f);
-    const float fb_in_l = fb_sum_l / static_cast<float>(n_heads_);
-    const float fb_in_r = fb_sum_r / static_cast<float>(n_heads_);
+    const float fb_in_l = fb_sum_l / active_heads;
+    const float fb_in_r = fb_sum_r / active_heads;
     fb_lp_l_ += 0.4f * (fb_in_l - fb_lp_l_);
     fb_lp_r_ += 0.4f * (fb_in_r - fb_lp_r_);
-    delay_l_.Write(input.left  + fb * (0.78f * fb_lp_l_ + 0.22f * fb_lp_r_));
-    delay_r_.Write(input.right + fb * (0.78f * fb_lp_r_ + 0.22f * fb_lp_l_));
+    const float write_l = soft_limit_above(
+        input.left + dc_fb_l_.Process(fb * (0.78f * fb_lp_l_ + 0.22f * fb_lp_r_)), 0.7f);
+    const float write_r = soft_limit_above(
+        input.right + dc_fb_r_.Process(fb * (0.78f * fb_lp_r_ + 0.22f * fb_lp_l_)), 0.7f);
+    delay_l_.Write(write_l);
+    delay_r_.Write(write_r);
 
     return StereoFrame{tone_[0].Process(left), tone_[1].Process(right)};
 }

@@ -30,6 +30,7 @@ private:
     float          bloom_env_         = 0.0f;
     float          input_env_slow_    = 0.0f;
     bool           onset_active_ = false;
+    bool           bloom_dipping_ = false;
     float          bloom_rate_        = 0.0001f;
 
     float buf_pre_delay_l_[24000];

@@ -57,8 +57,10 @@ void ShimmerReverb::Init() {
     fdn_.SetDecay(3.0f);
     fdn_.SetDamping(0.2f);
 
-    pitch_shifter_[0].Init(buf_pitch0_, 8192, REVERB_SAMPLE_RATE);
-    pitch_shifter_[1].Init(buf_pitch1_, 8192, REVERB_SAMPLE_RATE);
+    // 1024-sample grain at 24 kHz matches the 42.7 ms grain duration used at
+    // 48 kHz instead of doubling to 85.3 ms.
+    pitch_shifter_[0].Init(buf_pitch0_, 8192, REVERB_SAMPLE_RATE, 1024);
+    pitch_shifter_[1].Init(buf_pitch1_, 8192, REVERB_SAMPLE_RATE, 1024);
     pitch_shifter_[0].SetShift(12.0f);
     pitch_shifter_[1].SetShift(7.0f);
 
@@ -88,8 +90,9 @@ void ShimmerReverb::Reset() {
 
 void ShimmerReverb::Prepare(const ParamSet& params) {
     const float delay_samples = params.pre_delay * REVERB_SAMPLE_RATE;
-    pre_delay_l_.SetDelay(delay_samples < 1.0f ? 1.0f : delay_samples);
-    pre_delay_r_.SetDelay(delay_samples < 1.0f ? 1.0f : delay_samples);
+    const float rounded = (delay_samples < 1.0f ? 1.0f : delay_samples) + 0.5f;
+    pre_delay_l_.SetDelay(static_cast<float>(static_cast<size_t>(rounded)));
+    pre_delay_r_.SetDelay(static_cast<float>(static_cast<size_t>(rounded)));
     fdn_.SetDecay(params.decay);
     fdn_.SetDampFromRt60Ratio(params.decay, 0.25f + params.tone * 0.75f);
     // The Mod control is the audible shimmer send. Keep the tank's subtle

@@ -136,9 +136,12 @@ void SpringReverb::Prepare(const ParamSet& params) {
 
     // Saturation drive from param1 (Dwell)
     // 0→1.0, 0.25→2.0, 0.5→4.0, 0.75→8.0 → desired_drive = 2^(3*param1)
-    // SetDrive(x) sets drive_ = 1 + x*x*15 (quadratic), so x = sqrt((desired_drive - 1) / 15)
+    // Divide out small-signal drive so Dwell adds spring saturation and drip
+    // rather than an +18 dB level jump, and blend cleanly from Dwell=0.
     const float desired_drive = std::exp(params.param1 * 3.0f * 0.693147f); // 2^(3*p1)
     sat_.SetDrive(sqrtf((desired_drive - 1.0f) * (1.0f / 15.0f)));
+    sat_inv_drive_ = 1.0f / desired_drive;
+    sat_blend_ = params.param1 * 10.0f > 1.0f ? 1.0f : (params.param1 < 0.0f ? 0.0f : params.param1 * 10.0f);
     // Dwell also controls the short high-frequency launch transient that
     // produces a spring tank's characteristic splash/drip.
     drip_amount_ = 0.12f + params.param1 * 0.38f;
@@ -194,15 +197,17 @@ StereoFrame SpringReverb::Process(StereoFrame input, const ParamSet& params) {
         const float launch_transient = source - input_previous_[sp];
         input_previous_[sp] = source;
         source += launch_transient * drip_amount_;
-        // 2x oversampled saturation: upsample, shape both half-rate samples,
-        // then decimate. Only the shaped signal round-trips, so the half-band
-        // pair adds no delay to the dry path.
+        // 2x oversampled saturation with unity small-signal gain. At Dwell=0
+        // stay cleanly bypassed; above Dwell=0 blend in compensated saturation
+        // so harmonics and compression grow without boosting quiet notes by 18 dB.
         float s = source;
-        {
+        if (sat_blend_ > 0.0f) {
             const auto up = sat_up_[sp].Process(source);
             float folded = 0.0f;
-            sat_down_[sp].Push(sat_.Process(up[0]), folded);
-            if (sat_down_[sp].Push(sat_.Process(up[1]), folded)) s = folded;
+            sat_down_[sp].Push(sat_.Process(up[0]) * sat_inv_drive_, folded);
+            if (sat_down_[sp].Push(sat_.Process(up[1]) * sat_inv_drive_, folded)) {
+                s = source + sat_blend_ * (folded - source);
+            }
         }
         // Put the dispersive allpasses inside the recirculating path. Passing
         // only the launch transient through them produces a comb with a spring-

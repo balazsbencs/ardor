@@ -8,6 +8,7 @@ public:
     void Init(float* buf, size_t size) { line_.Init(buf, size); }
     void Reset() { line_.Reset(); }
     void SetDelay(size_t samples) { line_.SetDelay(static_cast<float>(samples)); }
+    float ReadInt(size_t samples) const { return line_.ReadInt(samples); }
 
     // Schroeder allpass: v = buf[read]; out = -g*x + v; buf = x + g*out
     float Process(float input, float g) {

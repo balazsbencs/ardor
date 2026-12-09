@@ -1,5 +1,6 @@
 #include "pitch_shifter.h"
 #include "fast_math.h"
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -9,6 +10,16 @@ void PitchShifter::Init(float* buf, size_t buf_size, float sample_rate,
                         size_t grain_size)
 {
     sample_rate_ = (sample_rate > 0.0f && std::isfinite(sample_rate)) ? sample_rate : 48000.0f;
+    // Keep physical time constants (search window ~14.6 ms, match context ~5.3 ms,
+    // coarse step ~0.167 ms) independent of sample rate so 24 kHz Shimmer tracks
+    // upper harmonics cleanly instead of stepping over peaks at 2x spacing.
+    const float rate_scale = sample_rate_ / 48000.0f;
+    search_span_   = std::max(64, static_cast<int>(std::lround(kSearchSpan48k * rate_scale)));
+    match_stride_  = std::max(1, static_cast<int>(std::lround(kMatchStride48k * rate_scale)));
+    match_window_  = std::max(match_stride_ * 8,
+                              std::min(kMaxMatchTaps * match_stride_,
+                                       static_cast<int>(std::lround(kMatchWindow48k * rate_scale))));
+    coarse_stride_ = std::max(2, static_cast<int>(std::lround(kCoarseStride48k * rate_scale)));
     grain_size_  = grain_size > 16 ? grain_size : 16;
     buf_      = buf;
     buf_size_ = buf_size > 0 ? buf_size : grain_size_ * 2;
@@ -100,9 +111,9 @@ float PitchShifter::FindRestart(float nominal, float trailing_from) const {
     const long start  = static_cast<long>(nominal);
 
     // Reference energy of the outgoing context.
-    float reference[kMatchWindow / kMatchStride];
+    float reference[kMaxMatchTaps];
     int taps = 0;
-    for (int i = kMatchWindow; i > 0; i -= kMatchStride) {
+    for (int i = match_window_; i > 0 && taps < kMaxMatchTaps; i -= match_stride_) {
         reference[taps++] = At(target - i);
     }
 
@@ -112,7 +123,7 @@ float PitchShifter::FindRestart(float nominal, float trailing_from) const {
         float dot = 0.0f;
         float energy = 1.0e-9f;
         int t = 0;
-        for (int i = kMatchWindow; i > 0; i -= kMatchStride) {
+        for (int i = match_window_; i > 0 && t < taps; i -= match_stride_) {
             const float b = At(candidate - i);
             dot += reference[t++] * b;
             energy += b * b;
@@ -120,26 +131,19 @@ float PitchShifter::FindRestart(float nominal, float trailing_from) const {
         return dot / std::sqrt(energy);
     };
 
-    // Coarse pass then a local refine. Scanning every candidate put ~45k
-    // multiply-accumulates into the single sample where a grain restarts, which
-    // showed up as a p99 seven times the median. The correlation peak is at
-    // least a quarter-period wide, so a stride of 8 cannot step over it for any
-    // pitch this is used at, and the refine recovers the exact position.
     float best_score = -1.0e30f;
     long  best_offset = 0;
-    // Search from kMinBack so the sub-sample refinement below can never land
-    // the restart later than nominal.
-    for (long back = kMinBack; back <= kSearchSpan; back += kCoarseStride) {
+    for (long back = kMinBack; back <= search_span_; back += coarse_stride_) {
         const float score = score_at(start - back);
         if (score > best_score) {
             best_score = score;
             best_offset = back;
         }
     }
-    const long lo = best_offset - kCoarseStride + 1;
-    const long hi = best_offset + kCoarseStride - 1;
+    const long lo = best_offset - coarse_stride_ + 1;
+    const long hi = best_offset + coarse_stride_ - 1;
     for (long back = lo; back <= hi; ++back) {
-        if (back < kMinBack || back > kSearchSpan) continue;
+        if (back < kMinBack || back > search_span_) continue;
         const float score = score_at(start - back);
         if (score > best_score) {
             best_score = score;
@@ -147,14 +151,8 @@ float PitchShifter::FindRestart(float nominal, float trailing_from) const {
         }
     }
 
-    // Sub-sample alignment. The scores compare whole-sample positions, but the
-    // partner reads between samples. Fit a parabola through the best score and
-    // its neighbours for the fractional offset, and carry the partner's own
-    // fraction, so the two grains overlap in phase to a fraction of a sample.
-    // Keeping the nominal position's fraction instead left up to half a sample
-    // of error at every restart, which showed as sidebands around the note.
     float fraction = 0.0f;
-    if (best_offset > kMinBack && best_offset < kSearchSpan) {
+    if (best_offset > kMinBack && best_offset < search_span_) {
         const float left  = score_at(start - (best_offset - 1));
         const float right = score_at(start - (best_offset + 1));
         const float curvature = left - 2.0f * best_score + right;

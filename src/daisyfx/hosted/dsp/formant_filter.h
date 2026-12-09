@@ -90,12 +90,13 @@ public:
     float Process(float input) {
         float out = 0.0f;
         for (int i = 0; i < BANDS; ++i) {
-            auto& b  = bands_[i];
-            // Direct Form II transposed
-            const float w = input - b.a1 * b.w1 - b.a2 * b.w2;
-            out          += b.b0 * (w - b.w2);  // b2 = -b0
-            b.w2 = b.w1;
-            b.w1 = w;
+            auto& b = bands_[i];
+            // True Direct Form II Transposed (b1 = 0, b2 = -b0): numerically
+            // stable at high Q (Q=10) and click-free during vowel morphing.
+            const float y = b.b0 * input + b.w1;
+            b.w1 = -b.a1 * y + b.w2;
+            b.w2 = -b.b0 * input - b.a2 * y;
+            out += y;
         }
         return natural_ ? out : out * (1.0f / BANDS);
     }

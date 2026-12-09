@@ -79,14 +79,32 @@ public:
   bool loaded() const noexcept { return loaded_; }
 
 private:
-  struct OnePole {
-    float state = 0.0f;
-    float coeff = 1.0f;
-    void reset() { state = 0.0f; }
-    float lowPass(float x) { state += coeff * (x - state); return state; }
-    float highPass(float x) { state += coeff * (x - state); return x - state; }
+  // 2nd-order Butterworth (12 dB/oct) TDF-II biquad for clean wet tail shaping.
+  struct BiquadCoeffs {
+    float b0 = 1.0f, b1 = 0.0f, b2 = 0.0f;
+    float a1 = 0.0f, a2 = 0.0f;
+  };
+  struct Biquad {
+    BiquadCoeffs c{};
+    float s1 = 0.0f, s2 = 0.0f;
+    void reset() { s1 = s2 = 0.0f; }
+    void set(const BiquadCoeffs& coeffs) { c = coeffs; }
+    void slewToward(const BiquadCoeffs& target, float step) {
+      c.b0 += step * (target.b0 - c.b0);
+      c.b1 += step * (target.b1 - c.b1);
+      c.b2 += step * (target.b2 - c.b2);
+      c.a1 += step * (target.a1 - c.a1);
+      c.a2 += step * (target.a2 - c.a2);
+    }
+    float process(float x) {
+      const float y = c.b0 * x + s1;
+      s1 = c.b1 * x - c.a1 * y + s2;
+      s2 = c.b2 * x - c.a2 * y;
+      return y;
+    }
   };
 
+  static BiquadCoeffs butterworthCoeffs(bool highPass, float cutoffHz, float sampleRate);
   void updateFilters();
   void refreshLiveParameters() noexcept;
   void beginKernelTransition() noexcept;
@@ -117,17 +135,16 @@ private:
   std::size_t preDelayTarget_ = 0;
   std::size_t preDelayFadeRemaining_ = 0;
 
-  OnePole lowCutL_, lowCutR_, highCutL_, highCutR_;
+  Biquad lowCutL_, lowCutR_, highCutL_, highCutR_;
   float lowCutHz_ = LOW_CUT_MIN_HZ;
   float highCutHz_ = HIGH_CUT_MAX_HZ;
   // At the ends of their travel these controls are off, not merely gentle. A
-  // one-pole low-pass at 20 kHz still costs a few percent of a transient, so
-  // leaving it in circuit would mean the tail never matches the impulse it was
-  // loaded from.
+  // low-pass at 20 kHz still costs a few percent of a transient, so leaving it
+  // in circuit would mean the tail never matches the impulse it was loaded from.
   bool lowCutActive_ = false;
   bool highCutActive_ = false;
-  float lowCutCoeffTarget_ = 1.0f;
-  float highCutCoeffTarget_ = 1.0f;
+  BiquadCoeffs lowCutTarget_{};
+  BiquadCoeffs highCutTarget_{};
   float lowCutMix_ = 0.0f;
   float highCutMix_ = 0.0f;
 

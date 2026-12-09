@@ -123,11 +123,11 @@ float reverbOutputGain(pedal::ReverbModeId mode) noexcept
   switch (mode) {
     case pedal::ReverbModeId::Room:      return 2.5f;  // +8.0 dB
     case pedal::ReverbModeId::Hall:      return 3.125f; // +9.9 dB
-    case pedal::ReverbModeId::Spring:    return 1.5f;  // +3.5 dB
+    case pedal::ReverbModeId::Spring:    return 4.2f;  // +12.5 dB (compensates unity-gain Dwell)
     case pedal::ReverbModeId::Bloom:     return 12.0f; // +21.6 dB
     case pedal::ReverbModeId::Cloud:     return 1.25f; // +1.9 dB
     case pedal::ReverbModeId::Shimmer:   return 2.5f;  // +8.0 dB
-    case pedal::ReverbModeId::Chorale:   return 16.0f; // +24 dB
+    case pedal::ReverbModeId::Chorale:   return 9.0f;  // +19.1 dB (with natural formant weights)
     case pedal::ReverbModeId::Nonlinear: return 3.0f;  // +9.5 dB
     case pedal::ReverbModeId::Swell:     return 6.3f;  // +16 dB
     case pedal::ReverbModeId::Magneto:   return 1.4f;  // +2.9 dB
@@ -279,6 +279,7 @@ struct DaisyFxProcessor::Impl {
       const auto smooth = [this, coefficient](float& current, float target) {
         if (!controlSmoothingSeeded) current = target;
         else current += coefficient * (target - current);
+        if (std::fabs(target - current) < 1.0e-6f) current = target;
       };
       const float targetDecay = mappedReverbParam(target(Speed), reverbId, pedal::reverb_fx::ParamId::Decay);
       smooth(reverbParams.decay, targetDecay);
@@ -660,9 +661,12 @@ DaisyFxFrame DaisyFxProcessor::processFrame(StereoSample input)
       finiteWet(wet.left) * impl_->smoothedMix,
       finiteWet(wet.right) * impl_->smoothedMix,
     };
+    // Keep dry at unity up to 50% Mix, matching the delay mix law so engaging
+    // a reverb does not attenuate the dry guitar by 2.5-6 dB at typical mixes.
+    const float dryGain = std::min(1.0f, 2.0f * (1.0f - impl_->smoothedMix));
     return {{
-      dry.left * (1.0f - impl_->smoothedMix) + contribution.left,
-      dry.right * (1.0f - impl_->smoothedMix) + contribution.right,
+      dry.left * dryGain + contribution.left,
+      dry.right * dryGain + contribution.right,
     }, contribution};
   }
   return {input, {}};
