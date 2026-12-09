@@ -23,6 +23,9 @@ namespace ardor {
 
 struct MiniaudioBackendState {
   static constexpr std::size_t captureMonitorCapacity = 32768;
+  static constexpr std::size_t captureMonitorMask = captureMonitorCapacity - 1;
+  static_assert((captureMonitorCapacity & captureMonitorMask) == 0,
+                "captureMonitorCapacity must be a power of two");
   ma_context context{};
   ma_device device{};
   std::atomic<PedalEngine*> engine{nullptr};
@@ -72,17 +75,18 @@ namespace {
 
 constexpr int kArdorRealtimePriority = 70;
 
-void monitorInput(MiniaudioBackendState& state, float sample)
+void monitorInputBlock(MiniaudioBackendState& state, const float* samples, ma_uint32 count)
 {
   const uint64_t counter = state.captureWriteCounter.load(std::memory_order_relaxed);
-  state.captureMonitor[counter % MiniaudioBackendState::captureMonitorCapacity].store(
-    std::bit_cast<uint32_t>(sample), std::memory_order_relaxed);
-  state.captureWriteCounter.store(counter + 1, std::memory_order_release);
+  for (ma_uint32 i = 0; i < count; ++i) {
+    state.captureMonitor[(counter + i) & MiniaudioBackendState::captureMonitorMask].store(
+      std::bit_cast<uint32_t>(samples[i]), std::memory_order_relaxed);
+  }
+  state.captureWriteCounter.store(counter + count, std::memory_order_release);
 }
 
-float nextMuteGain(MiniaudioBackendState& state)
+float nextMuteGain(MiniaudioBackendState& state, float target)
 {
-  const float target = state.outputMuted.load(std::memory_order_relaxed) ? 0.0f : 1.0f;
   constexpr float step = 1.0f / 480.0f; // 10 ms at the fixed 48 kHz rate.
   if (state.currentMuteGain < target) {
     state.currentMuteGain = std::min(target, state.currentMuteGain + step);
@@ -218,13 +222,14 @@ void callback(ma_device* device, void* output, const void* input, ma_uint32 fram
     return;
   }
 
-  PedalEngine* engine = state->engine.load(std::memory_order_seq_cst);
+  PedalEngine* engine = state->engine.load(std::memory_order_acquire);
   if (!engine || !in) {
     std::fill(out, out + frameCount * 2, 0.0f);
     return;
   }
 
   const auto start = std::chrono::steady_clock::now();
+  const float muteTarget = state->outputMuted.load(std::memory_order_relaxed) ? 0.0f : 1.0f;
 
   if (state->transitionPhase == MiniaudioBackendState::TransitionPhase::Normal
       && state->swapRequested.load(std::memory_order_acquire)) {
@@ -244,8 +249,8 @@ void callback(ma_device* device, void* output, const void* input, ma_uint32 fram
       && state->outputAvailable == 0) {
     for (ma_uint32 i = 0; i < frameCount; ++i) {
       state->inputBlock[i] = in[i * state->captureChannels + state->inputChannel];
-      monitorInput(*state, state->inputBlock[i]);
     }
+    monitorInputBlock(*state, state->inputBlock.data(), frameCount);
     engine->processBlock(state->inputBlock.data(), state->leftBlock.data(), state->rightBlock.data(), frameCount);
     for (ma_uint32 i = 0; i < frameCount; ++i) {
       float transitionGain = 1.0f;
@@ -256,7 +261,7 @@ void callback(ma_device* device, void* output, const void* input, ma_uint32 fram
         transitionGain = static_cast<float>(state->transitionFrame + 1)
                          / static_cast<float>(state->transitionFrames);
       }
-      const float muteGain = nextMuteGain(*state);
+      const float muteGain = nextMuteGain(*state, muteTarget);
       const float left = state->leftBlock[i] * transitionGain * muteGain;
       const float right = state->rightBlock[i] * transitionGain * muteGain;
       out[i * 2] = (state->outputChannel == OutputChannel::Right) ? 0.0f : left;
@@ -283,9 +288,11 @@ void callback(ma_device* device, void* output, const void* input, ma_uint32 fram
     return;
   }
 
+  uint64_t captureCounter = state->captureWriteCounter.load(std::memory_order_relaxed);
   for (ma_uint32 i = 0; i < frameCount; ++i) {
     const float captured = in[i * state->captureChannels + state->inputChannel];
-    monitorInput(*state, captured);
+    state->captureMonitor[captureCounter++ & MiniaudioBackendState::captureMonitorMask].store(
+      std::bit_cast<uint32_t>(captured), std::memory_order_relaxed);
     state->inputBlock[state->inputFill++] = captured;
 
     float left = 0.0f;
@@ -308,7 +315,7 @@ void callback(ma_device* device, void* output, const void* input, ma_uint32 fram
       transitionGain = static_cast<float>(state->transitionFrame + 1)
                        / static_cast<float>(state->transitionFrames);
     }
-    const float muteGain = nextMuteGain(*state);
+    const float muteGain = nextMuteGain(*state, muteTarget);
     left *= transitionGain * muteGain;
     right *= transitionGain * muteGain;
     out[i * 2] = (state->outputChannel == OutputChannel::Right) ? 0.0f : left;
@@ -346,6 +353,7 @@ void callback(ma_device* device, void* output, const void* input, ma_uint32 fram
       state->outputAvailable = state->blockSize;
     }
   }
+  state->captureWriteCounter.store(captureCounter, std::memory_order_release);
   recordCallbackTiming(*state, start, frameCount);
 }
 
@@ -533,6 +541,8 @@ bool MiniaudioBackend::start(PedalEngine& engine, const RealtimeOptions& options
   cfg.playback.channels = 2;
   cfg.sampleRate = options.sampleRate;
   cfg.periodSizeInFrames = options.blockSize;
+  // Every callback path writes all stereo output samples explicitly.
+  cfg.noPreSilencedOutputBuffer = MA_TRUE;
   cfg.dataCallback = callback;
   cfg.notificationCallback = deviceNotification;
   cfg.pUserData = state_.get();
@@ -543,7 +553,19 @@ bool MiniaudioBackend::start(PedalEngine& engine, const RealtimeOptions& options
     cfg.playback.pDeviceID = &playback[playbackIndex].id;
   }
 
+#if defined(__linux__)
+  // Request double-buffered ALSA periods (2x quantum) for lower hardware
+  // round-trip latency, falling back to miniaudio's 3-period default if the
+  // interface/driver rejects 2 periods.
+  cfg.periods = 2;
+  auto initialized = ma_device_init(&state_->context, &cfg, &state_->device);
+  if (initialized != MA_SUCCESS) {
+    cfg.periods = 3;
+    initialized = ma_device_init(&state_->context, &cfg, &state_->device);
+  }
+#else
   const auto initialized = ma_device_init(&state_->context, &cfg, &state_->device);
+#endif
   if (initialized != MA_SUCCESS) {
     lastError_ = std::string("Cannot open the selected interface: ") + ma_result_description(initialized)
       + ". Check audio-input permission, channels, and the interface's 48 kHz setting.";
@@ -617,9 +639,11 @@ bool MiniaudioBackend::start(PedalEngine& engine, const RealtimeOptions& options
   std::cerr << "Realtime started: client " << options.sampleRate << " Hz, block " << options.blockSize
             << ", input channel " << options.inputChannel
             << ", native capture " << state_->device.capture.internalSampleRate << " Hz/"
-            << state_->device.capture.internalPeriodSizeInFrames
+            << state_->device.capture.internalPeriodSizeInFrames << "x"
+            << state_->device.capture.internalPeriods
             << ", playback " << state_->device.playback.internalSampleRate << " Hz/"
-            << state_->device.playback.internalPeriodSizeInFrames << "\n";
+            << state_->device.playback.internalPeriodSizeInFrames << "x"
+            << state_->device.playback.internalPeriods << "\n";
   return true;
 }
 

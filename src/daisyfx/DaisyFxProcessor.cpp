@@ -215,9 +215,6 @@ struct DaisyFxProcessor::Impl {
   std::array<pedal::StereoFrame, 2> reverbWetFrames{};
   size_t reverbWetFrameIndex = 0;
   size_t reverbWetFrameCount = 0;
-  static constexpr size_t kReverbLatencyFrames = 31;
-  std::array<StereoSample, kReverbLatencyFrames> reverbDryDelay{};
-  size_t reverbDryDelayIndex = 0;
   size_t samplesUntilPrepare = 48;
   float smoothedMix = 0.0f;
   float smoothedLevel = 1.0f;
@@ -354,30 +351,24 @@ struct DaisyFxProcessor::Impl {
     reverbWetFrames = {};
     reverbWetFrameIndex = 0;
     reverbWetFrameCount = 0;
-    reverbDryDelay = {};
-    reverbDryDelayIndex = 0;
     controlSmoothingSeeded = false;
     seedOutputSmoothing();
     // Recompute control-rate coefficients before the first post-reset sample.
     samplesUntilPrepare = 0;
   }
 
-  StereoSample delayReverbDry(StereoSample input)
-  {
-    const auto output = reverbDryDelay[reverbDryDelayIndex];
-    reverbDryDelay[reverbDryDelayIndex] = input;
-    reverbDryDelayIndex = (reverbDryDelayIndex + 1U) % kReverbLatencyFrames;
-    return output;
-  }
-
-  pedal::StereoFrame processReverbWet(StereoSample input)
+  pedal::StereoFrame processReverbWet(StereoSample input, float outputGain)
   {
     if (nativeRateReverb()) {
       const auto internal = reverb->Process({input.left, input.right}, reverbParams);
-      const float outputGain = reverbOutputGain(reverbId);
       return {finiteWet(internal.left) * outputGain, finiteWet(internal.right) * outputGain};
     }
 
+    return processRateAdaptedReverbWet(input, outputGain);
+  }
+
+  pedal::StereoFrame processRateAdaptedReverbWet(StereoSample input, float outputGain)
+  {
     pedal::StereoFrame output{};
     if (reverbWetFrameCount != 0U) {
       output = reverbWetFrames[reverbWetFrameIndex++];
@@ -390,7 +381,6 @@ struct DaisyFxProcessor::Impl {
     const bool hasRight = reverbDecimatorR.Push(input.right, decimatedRight);
     if (hasLeft && hasRight) {
       const auto internal = reverb->Process({decimatedLeft, decimatedRight}, reverbParams);
-      const float outputGain = reverbOutputGain(reverbId);
       const auto left = reverbInterpolatorL.Process(finiteWet(internal.left) * outputGain);
       const auto right = reverbInterpolatorR.Process(finiteWet(internal.right) * outputGain);
       reverbWetFrames[0] = {left[0], right[0]};
@@ -566,14 +556,153 @@ StereoSample DaisyFxProcessor::process(StereoSample input)
 void DaisyFxProcessor::processBlock(const float* left, const float* right,
                                     float* outputLeft, float* outputRight, std::size_t frames)
 {
-  if (impl_ && impl_->pog) {
+  if (frames == 0) return;
+  if (!impl_) {
+    if (outputLeft != left) std::copy(left, left + frames, outputLeft);
+    if (outputRight != right) std::copy(right, right + frames, outputRight);
+    return;
+  }
+  if (impl_->pog) {
     impl_->pog->processBlock(left, right, outputLeft, outputRight, frames);
     return;
   }
-  for (std::size_t i = 0; i < frames; ++i) {
-    const auto output = process({left[i], right[i]});
-    outputLeft[i] = output.left; outputRight[i] = output.right;
+
+  constexpr float step = 1.0f / (kOutputSmoothingSeconds * kHostedDaisySampleRate);
+  std::size_t offset = 0;
+
+  if (impl_->mod) {
+    auto* mod = impl_->mod.get();
+    const bool ownsDry = mod->OwnsDryMix();
+    const bool unityLevel = impl_->modId == pedal::ModModeId::LadderSweep;
+    float smoothedMix = impl_->smoothedMix;
+    float smoothedLevel = impl_->smoothedLevel;
+    while (offset < frames) {
+      if (impl_->samplesUntilPrepare == 0) {
+        impl_->prepare();
+      }
+      const std::size_t chunk = std::min(frames - offset, impl_->samplesUntilPrepare);
+      impl_->samplesUntilPrepare -= chunk;
+      const float targetMix = impl_->modParams.mix;
+      const float targetLevel = unityLevel ? 1.0f : impl_->modParams.level;
+      if (ownsDry) {
+        auto params = impl_->modParams;
+        for (std::size_t i = offset, end = offset + chunk; i < end; ++i) {
+          const float inL = left[i];
+          const float inR = right[i];
+          smoothedMix += step * (targetMix - smoothedMix);
+          smoothedLevel += step * (targetLevel - smoothedLevel);
+          params.mix = smoothedMix;
+          const auto mixed = mod->Process({inL, inR}, params);
+          outputLeft[i] = finiteWet(mixed.left) * smoothedLevel;
+          outputRight[i] = finiteWet(mixed.right) * smoothedLevel;
+        }
+      } else {
+        const auto& params = impl_->modParams;
+        for (std::size_t i = offset, end = offset + chunk; i < end; ++i) {
+          const float inL = left[i];
+          const float inR = right[i];
+          smoothedMix += step * (targetMix - smoothedMix);
+          smoothedLevel += step * (targetLevel - smoothedLevel);
+          const auto wet = mod->Process({inL, inR}, params);
+          const float dryGain = (1.0f - smoothedMix) * smoothedLevel;
+          const float wetGain = smoothedMix * smoothedLevel;
+          outputLeft[i] = inL * dryGain + finiteWet(wet.left) * wetGain;
+          outputRight[i] = inR * dryGain + finiteWet(wet.right) * wetGain;
+        }
+      }
+      offset += chunk;
+    }
+    impl_->smoothedMix = smoothedMix;
+    impl_->smoothedLevel = smoothedLevel;
+    return;
   }
+
+  if (impl_->delay) {
+    auto* delay = impl_->delay.get();
+    float smoothedMix = impl_->smoothedMix;
+    while (offset < frames) {
+      if (impl_->samplesUntilPrepare == 0) {
+        impl_->prepare();
+      }
+      const std::size_t chunk = std::min(frames - offset, impl_->samplesUntilPrepare);
+      impl_->samplesUntilPrepare -= chunk;
+      const auto& params = impl_->delayParams;
+      const float targetMix = params.mix;
+      const float width = params.width;
+      if (width < 1.0f) {
+        for (std::size_t i = offset, end = offset + chunk; i < end; ++i) {
+          const float inL = left[i];
+          const float inR = right[i];
+          smoothedMix += step * (targetMix - smoothedMix);
+          auto wet = delay->Process({inL, inR}, params);
+          const float mid = 0.5f * (wet.left + wet.right);
+          const float side = 0.5f * (wet.left - wet.right) * width;
+          wet.left = mid + side;
+          wet.right = mid - side;
+          const float dry = std::min(1.0f, 2.0f * (1.0f - smoothedMix));
+          outputLeft[i] = inL * dry + finiteWet(wet.left) * smoothedMix;
+          outputRight[i] = inR * dry + finiteWet(wet.right) * smoothedMix;
+        }
+      } else {
+        for (std::size_t i = offset, end = offset + chunk; i < end; ++i) {
+          const float inL = left[i];
+          const float inR = right[i];
+          smoothedMix += step * (targetMix - smoothedMix);
+          const auto wet = delay->Process({inL, inR}, params);
+          const float dry = std::min(1.0f, 2.0f * (1.0f - smoothedMix));
+          outputLeft[i] = inL * dry + finiteWet(wet.left) * smoothedMix;
+          outputRight[i] = inR * dry + finiteWet(wet.right) * smoothedMix;
+        }
+      }
+      offset += chunk;
+    }
+    impl_->smoothedMix = smoothedMix;
+    return;
+  }
+
+  if (impl_->reverb) {
+    auto* reverb = impl_->reverb.get();
+    const float outputGain = reverbOutputGain(impl_->reverbId);
+    const bool nativeRate = impl_->nativeRateReverb();
+    float smoothedMix = impl_->smoothedMix;
+    while (offset < frames) {
+      if (impl_->samplesUntilPrepare == 0) {
+        impl_->prepare();
+      }
+      const std::size_t chunk = std::min(frames - offset, impl_->samplesUntilPrepare);
+      impl_->samplesUntilPrepare -= chunk;
+      const auto& params = impl_->reverbParams;
+      const float targetMix = params.mix;
+      if (nativeRate) {
+        for (std::size_t i = offset, end = offset + chunk; i < end; ++i) {
+          const float inL = left[i];
+          const float inR = right[i];
+          smoothedMix += step * (targetMix - smoothedMix);
+          const auto internal = reverb->Process({inL, inR}, params);
+          const float wetGain = outputGain * smoothedMix;
+          const float dryGain = std::min(1.0f, 2.0f * (1.0f - smoothedMix));
+          outputLeft[i] = inL * dryGain + finiteWet(internal.left) * wetGain;
+          outputRight[i] = inR * dryGain + finiteWet(internal.right) * wetGain;
+        }
+      } else {
+        for (std::size_t i = offset, end = offset + chunk; i < end; ++i) {
+          const float inL = left[i];
+          const float inR = right[i];
+          smoothedMix += step * (targetMix - smoothedMix);
+          const auto wet = impl_->processRateAdaptedReverbWet({inL, inR}, outputGain);
+          const float dryGain = std::min(1.0f, 2.0f * (1.0f - smoothedMix));
+          outputLeft[i] = inL * dryGain + finiteWet(wet.left) * smoothedMix;
+          outputRight[i] = inR * dryGain + finiteWet(wet.right) * smoothedMix;
+        }
+      }
+      offset += chunk;
+    }
+    impl_->smoothedMix = smoothedMix;
+    return;
+  }
+
+  if (outputLeft != left) std::copy(left, left + frames, outputLeft);
+  if (outputRight != right) std::copy(right, right + frames, outputRight);
 }
 
 bool DaisyFxProcessor::isPog3() const noexcept { return impl_ && impl_->pog; }
@@ -653,10 +782,11 @@ DaisyFxFrame DaisyFxProcessor::processFrame(StereoSample input)
     }, contribution};
   }
   if (impl_->reverb) {
-    // Plate runs natively at the host rate. The remaining reverbs use the
-    // latency-matched 48 <-> 24 kHz FIR boundary.
-    const auto dry = impl_->nativeRateReverb() ? input : impl_->delayReverbDry(input);
-    const auto wet = impl_->processReverbWet(input);
+    // Pass dry straight through with zero serial latency, matching Plate and
+    // IrReverbProcessor: the 31-frame (0.65 ms) 48 <-> 24 kHz halfband
+    // round-trip sits on the wet reverb return only, where it reads as
+    // sub-millisecond pre-delay rather than dry-path latency.
+    const auto wet = impl_->processReverbWet(input, reverbOutputGain(impl_->reverbId));
     const StereoSample contribution{
       finiteWet(wet.left) * impl_->smoothedMix,
       finiteWet(wet.right) * impl_->smoothedMix,
@@ -665,8 +795,8 @@ DaisyFxFrame DaisyFxProcessor::processFrame(StereoSample input)
     // a reverb does not attenuate the dry guitar by 2.5-6 dB at typical mixes.
     const float dryGain = std::min(1.0f, 2.0f * (1.0f - impl_->smoothedMix));
     return {{
-      dry.left * dryGain + contribution.left,
-      dry.right * dryGain + contribution.right,
+      input.left * dryGain + contribution.left,
+      input.right * dryGain + contribution.right,
     }, contribution};
   }
   return {input, {}};
@@ -677,8 +807,7 @@ size_t DaisyFxProcessor::latencyFrames() const noexcept
   if (impl_ && impl_->pog) return impl_->pog->latencyFrames();
   if (impl_ && impl_->kind == Impl::Kind::Mod && impl_->modId == pedal::ModModeId::PhaserPh2)
     return pedal::Ph2Mode::kLatencyFrames;
-  return impl_ && impl_->kind == Impl::Kind::Reverb && !impl_->nativeRateReverb()
-    ? Impl::kReverbLatencyFrames : 0;
+  return 0;
 }
 
 size_t DaisyFxProcessor::tailFrames() const noexcept

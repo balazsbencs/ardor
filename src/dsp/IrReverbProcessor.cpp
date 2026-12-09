@@ -371,6 +371,112 @@ StereoSample IrReverbProcessor::process(StereoSample input)
   return processFrame(input).mixed;
 }
 
+void IrReverbProcessor::processBlock(const float* inLeft, const float* inRight,
+                                     float* outLeft, float* outRight, std::size_t frames)
+{
+  if (frames == 0) return;
+  refreshLiveParameters();
+  if (!loaded_) {
+    if (outLeft != inLeft) std::copy(inLeft, inLeft + frames, outLeft);
+    if (outRight != inRight) std::copy(inRight, inRight + frames, outRight);
+    return;
+  }
+
+  beginKernelTransition();
+
+  const std::size_t preMask = preMask_;
+  float* preLeft = preLeft_.data();
+  float* preRight = preRight_.data();
+  const bool lowCutNeeded = lowCutActive_ || lowCutMix_ > 0.0f;
+  const bool highCutNeeded = highCutActive_ || highCutMix_ > 0.0f;
+  const float lowCutTargetMix = lowCutActive_ ? 1.0f : 0.0f;
+  const float highCutTargetMix = highCutActive_ ? 1.0f : 0.0f;
+
+  for (std::size_t i = 0; i < frames; ++i) {
+    const float inL = inLeft[i];
+    const float inR = inRight[i];
+
+    preLeft[preWrite_] = inL;
+    preRight[preWrite_] = inR;
+    const std::size_t currentRead = (preWrite_ - preDelayCurrent_) & preMask;
+    float sendL = preLeft[currentRead];
+    float sendR = preRight[currentRead];
+    if (preDelayFadeRemaining_ > 0) {
+      const std::size_t targetRead = (preWrite_ - preDelayTarget_) & preMask;
+      const float blend = float(kPreDelayFadeFrames - preDelayFadeRemaining_ + 1)
+                        / float(kPreDelayFadeFrames);
+      sendL += blend * (preLeft[targetRead] - sendL);
+      sendR += blend * (preRight[targetRead] - sendR);
+      if (--preDelayFadeRemaining_ == 0) {
+        preDelayCurrent_ = preDelayTarget_;
+        if (preDelaySamples_ != preDelayCurrent_) {
+          preDelayTarget_ = preDelaySamples_;
+          preDelayFadeRemaining_ = kPreDelayFadeFrames;
+        }
+      }
+    }
+    preWrite_ = (preWrite_ + 1) & preMask;
+
+    const auto l = left_.processFrame(sendL, activeKernel_ ? &activeKernel_->left : nullptr,
+                                      nextKernel_ ? &nextKernel_->left : nullptr);
+    const auto r = right_.processFrame(sendR, activeKernel_ ? &activeKernel_->right : nullptr,
+                                       nextKernel_ ? &nextKernel_->right : nullptr);
+    float wetL = l.current;
+    float wetR = r.current;
+    if (nextKernel_) {
+      if (kernelWarmupRemaining_ > 0) {
+        --kernelWarmupRemaining_;
+      } else {
+        const float blend = static_cast<float>(++kernelFadeFrame_) / kKernelFadeFrames;
+        wetL += blend * (l.next - wetL);
+        wetR += blend * (r.next - wetR);
+        if (kernelFadeFrame_ == kKernelFadeFrames) {
+          finishKernelTransition();
+          beginKernelTransition();
+        }
+      }
+    }
+
+    if (!std::isfinite(wetL)) wetL = 0.0f;
+    if (!std::isfinite(wetR)) wetR = 0.0f;
+
+    if (lowCutNeeded) {
+      lowCutMix_ += std::clamp(lowCutTargetMix - lowCutMix_, -kFilterBypassStep, kFilterBypassStep);
+      if (lowCutActive_ || lowCutMix_ > 0.0f) {
+        lowCutL_.slewToward(lowCutTarget_, kFilterCoeffSmoothing);
+        lowCutR_.set(lowCutL_.c);
+        const float highPassedL = lowCutL_.process(wetL);
+        const float highPassedR = lowCutR_.process(wetR);
+        wetL += lowCutMix_ * (highPassedL - wetL);
+        wetR += lowCutMix_ * (highPassedR - wetR);
+      }
+    }
+    if (highCutNeeded) {
+      highCutMix_ += std::clamp(highCutTargetMix - highCutMix_, -kFilterBypassStep, kFilterBypassStep);
+      if (highCutActive_ || highCutMix_ > 0.0f) {
+        highCutL_.slewToward(highCutTarget_, kFilterCoeffSmoothing);
+        highCutR_.set(highCutL_.c);
+        const float lowPassedL = highCutL_.process(wetL);
+        const float lowPassedR = highCutR_.process(wetR);
+        wetL += highCutMix_ * (lowPassedL - wetL);
+        wetR += highCutMix_ * (lowPassedR - wetR);
+      }
+    }
+
+    mix_ += kMixSmoothing * (mixTarget_ - mix_);
+    level_ += kMixSmoothing * (levelTarget_ - level_);
+
+    if (!std::isfinite(wetL)) wetL = 0.0f;
+    if (!std::isfinite(wetR)) wetR = 0.0f;
+
+    const float dry = std::min(1.0f, 2.0f * (1.0f - mix_));
+    const float dryGain = dry * level_;
+    const float wetGain = mix_ * level_;
+    outLeft[i] = inL * dryGain + wetL * wetGain;
+    outRight[i] = inR * dryGain + wetR * wetGain;
+  }
+}
+
 IrReverbFrame IrReverbProcessor::processFrame(StereoSample input)
 {
   refreshLiveParameters();

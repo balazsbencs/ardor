@@ -78,8 +78,8 @@ std::vector<Fixture> fixtures()
   for (const auto& descriptor : daisyFxCatalog()) {
     const auto params = defaultDaisyFxParams(descriptor);
     const auto type = descriptor.blockType;
-    const auto latency = type == "reverb" ? (descriptor.mode == "plate" ? 0U : 31U)
-      : descriptor.mode == "phaser_ph2" ? 15U : 0U;
+    // Reverbs pass dry straight through (zero serial latency, matching IrReverbProcessor).
+    const auto latency = descriptor.mode == "phaser_ph2" ? 15U : 0U;
     result.push_back({type + "/" + descriptor.mode, latency, params,
       [params, type, latency](RuntimeChain& chain) {
         DaisyFxProcessor p;
@@ -356,7 +356,7 @@ void mixEndpoints(const std::vector<Fixture>& all)
   }
   RuntimeChain chain;
   std::vector<std::string> names{"rat", "big_cheese", "tape", "wah", "mod/phaser_ph2", "reverb/cloud"};
-  std::size_t expectedLatency = 197;
+  std::size_t expectedLatency = 166;
 #ifdef ARDOR_WDW_HAS_CONSOLE_EQ
   names.push_back("console_eq");
   expectedLatency += 15;
@@ -443,7 +443,7 @@ void halfbandContracts()
     response[i] = {output, output};
   }
   const auto m = measure(response);
-  require(m.peakFrame == 31, "reverb adapter peak must match declared 31-frame latency");
+  require(m.peakFrame == 31, "reverb wet-path halfband adapter peak must be 31 frames");
   require(m.onset && *m.onset < 31, "reverb adapter has pre-ringing");
   std::cerr << "reverb neutral adapter onset=" << *m.onset << " peak=" << m.peakFrame << '\n';
 }
@@ -537,17 +537,18 @@ void builderContracts()
       if (scenario == 0) { append(dry, "rat", "distortion", {{"mode", "rat"}}); d = 26; }
       if (scenario == 1) {
         append(dry, "rat", "distortion", {{"mode", "rat"}}); d = 26;
-        append(wet, "cloud", "reverb", {{"mode", "cloud"}}); w = 31;
+        append(wet, "ph2-a", "mod", {{"mode", "phaser_ph2"}});
+        append(wet, "ph2-b", "mod", {{"mode", "phaser_ph2"}});
+        append(wet, "cloud", "reverb", {{"mode", "cloud"}}); w = 30;
       }
       if (scenario == 2) {
 #ifdef ARDOR_WDW_HAS_CONSOLE_EQ
         append(dry, "eq", "eq", {{"mode", "console_1073"}}); d = 15;
         append(wet, "ph2", "mod", {{"mode", "phaser_ph2"}}); w = 15;
 #else
-        append(dry, "wah-1", "wah", {{"mode", "gcb95"}});
-        append(dry, "wah-2", "wah", {{"mode", "gcb95"}}); d = 46;
-        append(wet, "ph2", "mod", {{"mode", "phaser_ph2"}});
-        append(wet, "cloud", "reverb", {{"mode", "cloud"}}); w = 46;
+        append(dry, "ph2-d", "mod", {{"mode", "phaser_ph2"}}); d = 15;
+        append(wet, "ph2-w", "mod", {{"mode", "phaser_ph2"}});
+        append(wet, "cloud", "reverb", {{"mode", "cloud"}}); w = 15;
 #endif
       }
       if (scenario == 3) {
@@ -561,7 +562,7 @@ void builderContracts()
 #endif
         append(wet, "ph2", "mod", {{"mode", "phaser_ph2"}});
         append(wet, "room", "reverb", {{"mode", "room"}});
-        append(wet, "cloud", "reverb", {{"mode", "cloud"}}); w = 77;
+        append(wet, "cloud", "reverb", {{"mode", "cloud"}}); w = 15;
       }
       if (scenario == 4) {
         append(dry, "absent-tape", "distortion", {{"mode", "tape"}}, false, ChainBlockStatus::Disabled);

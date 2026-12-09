@@ -959,8 +959,11 @@ void RuntimeChain::processBlock(const float* input, float* left, float* right, s
       break;
     }
     case Block::Kind::IrReverb:
-      // The processor buffers internally to its own partition size, so a
-      // per-sample loop here costs nothing extra and keeps both paths identical.
+      if (!renderLetRing) {
+        block.irReverb->processBlock(currentLeft, currentRight, nextLeft, nextRight, frames);
+        currentIsStereo = true;
+        break;
+      }
       for (size_t i = 0; i < frames; ++i) {
         if (renderLetRing && block.tailFramesRemaining > 0) {
           const StereoSample dry{currentLeft[i], currentRight[i]};

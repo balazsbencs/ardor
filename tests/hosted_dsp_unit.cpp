@@ -207,7 +207,7 @@ void verifyHalfbandResamplers()
       peakFrame = frame;
     }
   }
-  require(peakFrame == 31U, "halfband adapter latency must match the dry delay");
+  require(peakFrame == 31U, "halfband wet-path adapter round-trip peak must be 31 frames");
 }
 
 void verifyFastSineAccuracy()
@@ -825,33 +825,60 @@ void verifyReverbReset()
 
 void verifyReverbLatency()
 {
-  const auto* descriptor = ardor::findDaisyFxDescriptor("reverb", "room");
-  require(descriptor != nullptr, "room reverb descriptor exists");
-
-  auto params = ardor::defaultDaisyFxParams(*descriptor);
-  params["mix"] = 0.0f;
-  ardor::DaisyFxProcessor processor;
-  std::string error;
-  require(processor.configure("reverb", params, 48000.0f, error), error);
-  require(processor.latencyFrames() == 31U, "reverb boundary reports its fixed latency");
-
-  for (std::size_t sample = 0; sample <= processor.latencyFrames(); ++sample) {
-    const auto output = processor.process({sample == 0 ? 1.0f : 0.0f, 0.0f});
-    const float expected = sample == processor.latencyFrames() ? 1.0f : 0.0f;
-    require(output.left == expected && output.right == 0.0f,
-            "dry reverb path must match the resampler latency exactly");
+  // Both rate-adapted reverbs and native-rate Plate pass dry straight through
+  // with zero host-visible latency, matching IrReverbProcessor: the 31-frame
+  // (0.65 ms) halfband round-trip sits on the wet return only.
+  for (const char* mode : {"room", "plate"}) {
+    const auto* descriptor = ardor::findDaisyFxDescriptor("reverb", mode);
+    require(descriptor != nullptr, std::string(mode) + " reverb descriptor exists");
+    auto params = ardor::defaultDaisyFxParams(*descriptor);
+    params["mix"] = 0.0f;
+    ardor::DaisyFxProcessor processor;
+    std::string error;
+    require(processor.configure("reverb", params, 48000.0f, error), error);
+    require(processor.latencyFrames() == 0U,
+            std::string(mode) + " reverb must report zero dry-path latency");
+    const auto immediate = processor.process({1.0f, -0.5f});
+    require(immediate.left == 1.0f && immediate.right == -0.5f,
+            std::string(mode) + " reverb dry path must not be delayed");
   }
 
+  // Verify DaisyFxProcessor::processBlock matches per-sample process() across
+  // control-rate boundaries (48 and 96 frames) for mod, delay, and reverb modes.
+  for (const auto& [type, mode] : std::vector<std::pair<std::string, std::string>>{
+         {"mod", "chorus"}, {"mod", "phaser_ph2"},
+         {"delay", "digital"}, {"delay", "dual"},
+         {"reverb", "plate"}, {"reverb", "room"}}) {
+    const auto* descriptor = ardor::findDaisyFxDescriptor(type, mode);
+    require(descriptor != nullptr, "descriptor exists for processBlock parity");
+    auto params = ardor::defaultDaisyFxParams(*descriptor);
+    if (type == "delay") params["width"] = 0.6f;
+    ardor::DaisyFxProcessor sampleProc, blockProc;
+    std::string error;
+    require(sampleProc.configure(type, params, 48000.0f, error), error);
+    require(blockProc.configure(type, params, 48000.0f, error), error);
 
-  const auto* plateDescriptor = ardor::findDaisyFxDescriptor("reverb", "plate");
-  require(plateDescriptor != nullptr, "plate reverb descriptor exists");
-  auto plateParams = ardor::defaultDaisyFxParams(*plateDescriptor);
-  plateParams["mix"] = 0.0f;
-  require(processor.configure("reverb", plateParams, 48000.0f, error), error);
-  require(processor.latencyFrames() == 0U, "native-rate plate must report zero adapter latency");
-  const auto immediate = processor.process({1.0f, -0.5f});
-  require(immediate.left == 1.0f && immediate.right == -0.5f,
-          "native-rate plate dry path must not be delayed");
+    constexpr std::size_t kTotal = 256;
+    std::vector<float> inL(kTotal), inR(kTotal), blockL(kTotal), blockR(kTotal);
+    for (std::size_t i = 0; i < kTotal; ++i) {
+      inL[i] = 0.35f * std::sin(0.07f * static_cast<float>(i));
+      inR[i] = 0.35f * std::cos(0.09f * static_cast<float>(i));
+    }
+    for (std::size_t off = 0; off < kTotal; off += 64) {
+      if (off == 64) {
+        sampleProc.setParameterTarget("mix", 0.7f);
+        blockProc.setParameterTarget("mix", 0.7f);
+      }
+      blockProc.processBlock(inL.data() + off, inR.data() + off,
+                             blockL.data() + off, blockR.data() + off, 64);
+      for (std::size_t i = 0; i < 64; ++i) {
+        const auto s = sampleProc.process({inL[off + i], inR[off + i]});
+        require(std::fabs(s.left - blockL[off + i]) <= 1e-6f
+             && std::fabs(s.right - blockR[off + i]) <= 1e-6f,
+                type + "/" + mode + " processBlock must match per-sample process");
+      }
+    }
+  }
 }
 
 void verifyOutputMixSmoothing()
