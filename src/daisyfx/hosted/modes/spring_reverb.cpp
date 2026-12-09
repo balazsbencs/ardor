@@ -212,10 +212,15 @@ StereoFrame SpringReverb::Process(StereoFrame input, const ParamSet& params) {
         for (int st = 0; st < 5; ++st) {
             feedback_path = ap_[sp][st].Process(feedback_path, kApG[st]);
         }
-        // Last stage is modulated for organic pitch wobble
-        const float lfo_val   = spring_lfo_[sp].Process();
-        const float mod_delay = static_cast<float>(ap_delays[5]) + lfo_val * mod_depth_;
-        feedback_path = ap_[sp][5].ProcessMod(feedback_path, kApG[5], mod_delay);
+        // Last stage is modulated for organic pitch wobble; skip the 16-tap
+        // band-limited reader when modulation depth is zero.
+        const float lfo_val = spring_lfo_[sp].Process();
+        if (mod_depth_ > 0.0f) {
+            const float mod_delay = static_cast<float>(ap_delays[5]) + lfo_val * mod_depth_;
+            feedback_path = ap_[sp][5].ProcessMod(feedback_path, kApG[5], mod_delay);
+        } else {
+            feedback_path = ap_[sp][5].Process(feedback_path, kApG[5]);
+        }
         comb_[sp].WriteRaw(feedback_path);
         const float pickup = resonator * comb_makeup_[sp];
         pickup_state_[sp] += pickup_coefficient_ * (pickup - pickup_state_[sp]);

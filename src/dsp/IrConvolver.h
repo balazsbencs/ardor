@@ -2,8 +2,8 @@
 
 #include "dsp/RealtimeFft.h"
 
-#include <cstddef>
 #include <complex>
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -20,6 +20,11 @@ public:
   uint64_t blockSizeMismatchCount() const noexcept;
 
 private:
+  struct SplitSpectrum {
+    std::vector<float> re;
+    std::vector<float> im;
+  };
+
   void preparePartitions(size_t frames);
 
   std::vector<float> impulse_;
@@ -32,10 +37,11 @@ private:
   size_t frequencyBins_ = 0;
   size_t writeIndex_ = 0;
   std::vector<float> overlap_;
-  std::vector<std::complex<float>> scratch_;
-  std::vector<std::complex<float>> sum_;
-  std::vector<std::vector<std::complex<float>>> impulsePartitions_;
-  std::vector<std::vector<std::complex<float>>> inputPartitions_;
+  std::vector<float> timeScratch_;
+  std::vector<std::complex<float>> freqScratch_;
+  SplitSpectrum sum_;
+  std::vector<SplitSpectrum> impulsePartitions_;
+  std::vector<SplitSpectrum> inputPartitions_;
   RealtimeFft fft_;
 };
 

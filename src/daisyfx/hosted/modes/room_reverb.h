@@ -49,6 +49,7 @@ private:
     Fdn fdn_;
     ToneFilter tone_[2];
     float early_mix_ = 0.4f;
+    float last_size_scale_ = -1.0f;
 };
 
 } // namespace pedal

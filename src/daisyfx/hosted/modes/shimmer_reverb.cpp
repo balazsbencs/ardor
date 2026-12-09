@@ -65,6 +65,7 @@ void ShimmerReverb::Init() {
     tone_[0].Init(REVERB_SAMPLE_RATE, ToneGain::Loudness);
     tone_[1].Init(REVERB_SAMPLE_RATE, ToneGain::Loudness);
     hold_           = false;
+    shimmer_idle_   = true;
     pitch_fb_l_     = 0.0f;
     pitch_fb_r_     = 0.0f;
 }
@@ -80,6 +81,7 @@ void ShimmerReverb::Reset() {
     tone_[0].Init(REVERB_SAMPLE_RATE, ToneGain::Loudness);
     tone_[1].Init(REVERB_SAMPLE_RATE, ToneGain::Loudness);
     hold_           = false;
+    shimmer_idle_   = true;
     pitch_fb_l_     = 0.0f;
     pitch_fb_r_     = 0.0f;
 }
@@ -126,6 +128,23 @@ StereoFrame ShimmerReverb::Process(StereoFrame input, const ParamSet& params) {
     fdn_in.right = diffused.right + return_gain * pitch_fb_r_;
 
     const StereoFrame late = fdn_.Process(fdn_in);
+
+    // Skip both pitch shifters (and their grain-restart correlation searches)
+    // whenever shimmer is silent or held; reset on re-entry to avoid stale audio.
+    if (shimmer_amount <= 0.0f && return_gain <= 0.0f) {
+        shimmer_idle_ = true;
+        pitch_fb_l_ = 0.0f;
+        pitch_fb_r_ = 0.0f;
+        return StereoFrame{
+            tone_[0].Process(late.left),
+            tone_[1].Process(late.right)
+        };
+    }
+    if (shimmer_idle_) {
+        shimmer_idle_ = false;
+        pitch_shifter_[0].Reset();
+        pitch_shifter_[1].Reset();
+    }
 
     // Pitch-shift FDN output for the next sample's feedback.
     // Feed Left channel output to shifter 0, and Right channel output to shifter 1.

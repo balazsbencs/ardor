@@ -35,6 +35,7 @@ void FilterDelay::Init() {
     output_limit_r_.Init(SAMPLE_RATE);
     svf_l_.Reset();
     svf_r_.Reset();
+    static_g_applied_ = false;
     (void)filterGTable();
     dc_fb_l_.Init(SAMPLE_RATE, DcBlocker::FEEDBACK_LOOP_CUTOFF_HZ);
     dc_fb_r_.Init(SAMPLE_RATE, DcBlocker::FEEDBACK_LOOP_CUTOFF_HZ);
@@ -51,6 +52,7 @@ void FilterDelay::Reset() {
     output_limit_r_.Reset();
     svf_l_.Reset();
     svf_r_.Reset();
+    static_g_applied_ = false;
     time_transition_.Reset();
     filter_transition_.Reset();
     fb_lim_l_.Reset();
@@ -77,6 +79,16 @@ void FilterDelay::Prepare(const ParamSet& params) {
     filter_transition_.SetTarget(static_cast<float>(type));
 
     sweep_depth_indices_ = params.mod_dep * 128.0f;
+    if (sweep_depth_indices_ <= 0.0f) {
+        if (!static_g_applied_) {
+            const float center_g = filterGTable()[128];
+            svf_l_.SetG(center_g);
+            svf_r_.SetG(center_g);
+            static_g_applied_ = true;
+        }
+    } else {
+        static_g_applied_ = false;
+    }
 
 }
 
@@ -90,17 +102,19 @@ StereoFrame FilterDelay::Process(StereoFrame input, const ParamSet& params) {
 
     // Out-of-phase cutoff modulation per-sample to eliminate zipper noise (Bug 9).
     // g bounds are precomputed in Prepare() so no tanf() call is needed here.
-    const auto tableG = [](float index) {
-        if (index < 0.0f) index = 0.0f;
-        if (index > 256.0f) index = 256.0f;
-        const size_t lower = static_cast<size_t>(index);
-        if (lower >= 256U) return filterGTable()[256];
-        const float fraction = index - static_cast<float>(lower);
-        return filterGTable()[lower] + fraction *
-               (filterGTable()[lower + 1U] - filterGTable()[lower]);
-    };
-    svf_l_.SetG(tableG(128.0f + lfo_val * sweep_depth_indices_));
-    svf_r_.SetG(tableG(128.0f - lfo_val * sweep_depth_indices_));
+    if (sweep_depth_indices_ > 0.0f) {
+        const auto tableG = [](float index) {
+            if (index < 0.0f) index = 0.0f;
+            if (index > 256.0f) index = 256.0f;
+            const size_t lower = static_cast<size_t>(index);
+            if (lower >= 256U) return filterGTable()[256];
+            const float fraction = index - static_cast<float>(lower);
+            return filterGTable()[lower] + fraction *
+                   (filterGTable()[lower + 1U] - filterGTable()[lower]);
+        };
+        svf_l_.SetG(tableG(128.0f + lfo_val * sweep_depth_indices_));
+        svf_r_.SetG(tableG(128.0f - lfo_val * sweep_depth_indices_));
+    }
 
     const float spread = spread_.Update(kStereoOffsetSamples, params.width);
     const bool fractional = spread_.Fractional();

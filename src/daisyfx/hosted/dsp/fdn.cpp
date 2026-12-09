@@ -23,6 +23,7 @@ static constexpr float kRightOutputSigns[8] = { 1,  1, -1, -1, -1, -1,  1,  1 };
 void Fdn::Init(const Config& cfg) {
     n_lines_     = cfg.n_lines < 1 ? 1 : (cfg.n_lines > MAX_LINES ? MAX_LINES : cfg.n_lines);
     sample_rate_ = cfg.sample_rate > 0.0f ? cfg.sample_rate : 48000.0f;
+    input_gain_  = 0.5f / std::sqrt(static_cast<float>(n_lines_));
     hold_ = false;
 
     for (int i = 0; i < n_lines_; ++i) {
@@ -247,7 +248,7 @@ StereoFrame Fdn::Process(StereoFrame input) {
     }
 
     // Distribute input and write back with feedback.
-    const float input_gain = 0.5f / std::sqrt(static_cast<float>(n_lines_));
+    const float input_gain = input_gain_;
     const float mid = 0.5f * (input.left + input.right);
     const float side = 0.5f * (input.left - input.right);
     for (int i = 0; i < n_lines_; ++i) {

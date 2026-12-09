@@ -67,11 +67,13 @@ NonUniformConvolver::Frame NonUniformConvolver::processFrame(
   if constexpr (TAIL_ALIGNMENT_FRAMES == 0) {
     return {early.current + tail.current, early.next + tail.next};
   } else {
+    static_assert((TAIL_ALIGNMENT_FRAMES & (TAIL_ALIGNMENT_FRAMES - 1)) == 0,
+                  "TAIL_ALIGNMENT_FRAMES must be a power of two");
     const float alignedTail = tailDelay_[tailDelayPosition_];
     const float nextAlignedTail = nextTailDelay_[tailDelayPosition_];
     tailDelay_[tailDelayPosition_] = tail.current;
     nextTailDelay_[tailDelayPosition_] = tail.next;
-    tailDelayPosition_ = (tailDelayPosition_ + 1) % tailDelay_.size();
+    tailDelayPosition_ = (tailDelayPosition_ + 1) & (TAIL_ALIGNMENT_FRAMES - 1);
     return {early.current + alignedTail, early.next + nextAlignedTail};
   }
 }

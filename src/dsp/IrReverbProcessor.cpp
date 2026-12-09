@@ -151,11 +151,13 @@ bool IrReverbProcessor::load(std::vector<float> left, std::vector<float> right,
   left_.load(std::move(left));
   right_.load(std::move(right));
 
-  // Room for the largest pre-delay the control offers, plus a guard sample.
+  // Power-of-two capacity lets the per-sample circular index use a bitmask
+  // instead of an integer modulo.
   const std::size_t preDelayCapacity =
-      static_cast<std::size_t>(0.5f * sampleRate_) + 2;
+      nextPowerOfTwo(static_cast<std::size_t>(0.5f * sampleRate_) + 2);
   preLeft_.assign(preDelayCapacity, 0.0f);
   preRight_.assign(preDelayCapacity, 0.0f);
+  preMask_ = preDelayCapacity - 1;
   preWrite_ = 0;
   preDelaySamples_ = preDelayCurrent_ = preDelayTarget_ = 0;
   preDelayFadeRemaining_ = 0;
@@ -368,7 +370,7 @@ IrReverbFrame IrReverbProcessor::processFrame(StereoSample input)
   preLeft_[preWrite_] = input.left;
   preRight_[preWrite_] = input.right;
   const auto readTap = [this](std::size_t delay) {
-    return (preWrite_ + preLeft_.size() - delay) % preLeft_.size();
+    return (preWrite_ - delay) & preMask_;
   };
   const std::size_t currentRead = readTap(preDelayCurrent_);
   float sendL = preLeft_[currentRead];
@@ -387,7 +389,7 @@ IrReverbFrame IrReverbProcessor::processFrame(StereoSample input)
       }
     }
   }
-  preWrite_ = (preWrite_ + 1) % preLeft_.size();
+  preWrite_ = (preWrite_ + 1) & preMask_;
 
   // The convolver buffers internally and spreads its own work, so this is a
   // plain per-sample call from here.

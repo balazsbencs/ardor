@@ -102,6 +102,7 @@ void RoomReverb::Reset() {
     tone_[0].Reset();
     tone_[1].Reset();
     early_mix_ = 0.4f;
+    last_size_scale_ = -1.0f;
 }
 
 void RoomReverb::Prepare(const ParamSet& params) {
@@ -124,16 +125,19 @@ void RoomReverb::Prepare(const ParamSet& params) {
     // useful and preserving the former 40/60 balance at the centre setting.
     early_mix_ = 0.60f - params.param1 * 0.40f;
 
-    ErTap taps_l[8];
-    ErTap taps_r[8];
-    for (int i = 0; i < 8; ++i) {
-        taps_l[i] = kErTaps[i];
-        taps_r[i] = kErTapsMirrored[i];
-        taps_l[i].delay_samples = static_cast<uint16_t>(std::lround(kErTaps[i].delay_samples * size_scale));
-        taps_r[i].delay_samples = static_cast<uint16_t>(std::lround(kErTapsMirrored[i].delay_samples * size_scale));
+    if (size_scale != last_size_scale_) {
+        last_size_scale_ = size_scale;
+        ErTap taps_l[8];
+        ErTap taps_r[8];
+        for (int i = 0; i < 8; ++i) {
+            taps_l[i] = kErTaps[i];
+            taps_r[i] = kErTapsMirrored[i];
+            taps_l[i].delay_samples = static_cast<uint16_t>(std::lround(kErTaps[i].delay_samples * size_scale));
+            taps_r[i].delay_samples = static_cast<uint16_t>(std::lround(kErTapsMirrored[i].delay_samples * size_scale));
+        }
+        er_l_.SetTaps(taps_l, 8);
+        er_r_.SetTaps(taps_r, 8);
     }
-    er_l_.SetTaps(taps_l, 8);
-    er_r_.SetTaps(taps_r, 8);
     fdn_.PrepareBlock();
 }
 

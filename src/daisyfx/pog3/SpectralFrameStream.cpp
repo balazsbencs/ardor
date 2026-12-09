@@ -1,4 +1,5 @@
 #include "daisyfx/pog3/SpectralFrameStream.h"
+#include "dsp/RealtimeFft.h"
 
 #include <algorithm>
 #include <cassert>
@@ -12,12 +13,10 @@
 namespace ardor::pog3 {
 
 namespace {
-// FFTW's planner and destruction mutate global state. This mutex is used only
-// during preparation/destruction; execution never acquires it. Other FFTW
-// users added to Ardor must use the same serialization policy.
+// Share the global FFTW planner mutex with RealtimeFft so planning and plan
+// destruction across POG3 and convolution stay strictly serialized.
 std::mutex& fftwPlannerMutex() {
-  static std::mutex mutex;
-  return mutex;
+  return ardor::fftwPlannerMutex();
 }
 } // namespace
 

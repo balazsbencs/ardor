@@ -33,6 +33,7 @@ public:
     void Init(float sample_rate = SAMPLE_RATE) {
         sample_rate_ = sample_rate;
         for (auto& b : bands_) b = {};
+        dirty_ = true;
         SetVowel(0);
         ComputeCoeffs();
     }
@@ -43,26 +44,48 @@ public:
 
     void SetVowel(int index) {
         if (index < 0 || index >= VOWELS) index = 0;
-        vowel_position_ = static_cast<float>(index);
+        const float next = static_cast<float>(index);
+        if (next != vowel_position_) {
+            vowel_position_ = next;
+            dirty_ = true;
+        }
     }
 
     // Continuous position for an automated vowel morph. Integer positions
     // retain the original formant presets used by other effects.
     void SetVowelPosition(float position) {
         if (!std::isfinite(position)) return;
-        vowel_position_ = std::clamp(position, 0.0f, float(VOWELS - 1));
+        const float next = std::clamp(position, 0.0f, float(VOWELS - 1));
+        if (next != vowel_position_) {
+            vowel_position_ = next;
+            dirty_ = true;
+        }
     }
 
     // Q: Mild=2, Medium=5, High=10
-    void SetResonance(float Q) { Q_ = Q; }
+    void SetResonance(float Q) {
+        if (Q != Q_) {
+            Q_ = Q;
+            dirty_ = true;
+        }
+    }
 
     // Opt-in: weight the bands by a sung vowel's formant levels and skip the
     // 1/BANDS normalisation, leaving the overall level to the caller. Off by
     // default, so Chorale Reverb keeps the response its output trim was
     // fitted to.
-    void SetNaturalLevels(bool natural) { natural_ = natural; }
+    void SetNaturalLevels(bool natural) {
+        if (natural != natural_) {
+            natural_ = natural;
+            dirty_ = true;
+        }
+    }
 
-    void Prepare() { ComputeCoeffs(); }
+    void Prepare() {
+        if (!dirty_) return;
+        ComputeCoeffs();
+        dirty_ = false;
+    }
 
     float Process(float input) {
         float out = 0.0f;
@@ -109,6 +132,7 @@ private:
     float  vowel_position_ = 0.0f;
     float  Q_           = 5.0f;
     bool   natural_     = false;
+    bool   dirty_       = true;
 };
 
 } // namespace pedal

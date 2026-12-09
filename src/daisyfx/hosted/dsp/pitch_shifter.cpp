@@ -12,6 +12,7 @@ void PitchShifter::Init(float* buf, size_t buf_size, float sample_rate,
     grain_size_  = grain_size > 16 ? grain_size : 16;
     buf_      = buf;
     buf_size_ = buf_size > 0 ? buf_size : grain_size_ * 2;
+    buf_mask_ = (buf_size_ & (buf_size_ - 1)) == 0 ? (buf_size_ - 1) : 0;
     if (grain_size_ > buf_size_ / 2) grain_size_ = buf_size_ / 2;
     if (buf_) std::memset(buf_, 0, buf_size_ * sizeof(float));
     write_pos_ = 0;
@@ -21,6 +22,7 @@ void PitchShifter::Init(float* buf, size_t buf_size, float sample_rate,
         grain_phase_[g] = offset;
     }
     ratio_     = 1.0f;
+    has_last_semitones_ = false;
     aa_[0].Reset();
     aa_[1].Reset();
     UpdateAntiAlias();
@@ -48,6 +50,9 @@ float PitchShifter::clampRatio(float ratio) const {
 }
 
 void PitchShifter::SetShift(float semitones) {
+    if (has_last_semitones_ && semitones == last_semitones_) return;
+    last_semitones_ = semitones;
+    has_last_semitones_ = std::isfinite(semitones);
     ratio_ = clampRatio(std::pow(2.0f, semitones / 12.0f));
     UpdateAntiAlias();
 }
@@ -73,6 +78,9 @@ void PitchShifter::UpdateAntiAlias() {
 }
 
 float PitchShifter::At(long index) const {
+    if (buf_mask_ != 0) {
+        return buf_[static_cast<size_t>(index) & buf_mask_];
+    }
     const long size = static_cast<long>(buf_size_);
     long i = index % size;
     if (i < 0) i += size;

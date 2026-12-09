@@ -29,6 +29,9 @@ private:
     float    sr_counter_   = 0.0f;
     float    decimate_     = 1.0f;
     float    bit_scale_    = 65536.0f;
+    float    inv_bit_scale_ = 1.0f / 65536.0f;
+    float    aa_k_         = 1.0f;
+    float    aa_fade_      = 0.0f;
     int      bits_         = 16;
 
     float    aa_lp_l_      = 0.0f;

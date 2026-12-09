@@ -76,19 +76,17 @@ public:
         // caller of the shared curve leaves its input near unity, where the
         // same measurement reads -70 dBc and none of this is worth paying for.
         // This one is, so it takes the anti-aliased form.
+        if (drive_amount <= 0.0f) {
+            saturator_.Reset();
+            return lp2_;
+        }
         const float drive = 1.0f + drive_amount * drive_amount * 7.0f;
         const float x = lp2_ * drive + noise + whine;
         const float sat = saturator_.Process(x);
-        // Compensate the input gain so Drive changes harmonic density and
-        // compression rather than redefining loop gain or output loudness.
-        //
-        // Blend in from a clean path over the first 10 % of Drive, so Drive at
-        // zero is clean: the curve alone bent a 0.6 tone to -32 dBc of third
-        // harmonic. Chorus dBucket runs at a fixed 0.15, where the blend is
-        // complete and its sound is unchanged.
-        const float clean = lp2_ + (noise + whine) / drive;
+        const float inv_drive = 1.0f / drive;
+        const float clean = lp2_ + (noise + whine) * inv_drive;
         const float blend = drive_amount * 10.0f > 1.0f ? 1.0f : drive_amount * 10.0f;
-        return clean + blend * (sat / drive - clean);
+        return clean + blend * (sat * inv_drive - clean);
     }
 
     /// Apply HF shelf boost to the delay-line output.

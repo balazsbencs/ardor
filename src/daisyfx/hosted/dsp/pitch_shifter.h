@@ -27,7 +27,10 @@ public:
     // Audio rate: sets the ratio directly with no transcendental calls, for
     // ramping between control updates. The anti-alias filter is left where
     // SetShift() put it, which is correct across one control block.
-    void  SetRatioFast(float ratio) { ratio_ = clampRatio(ratio); }
+    void  SetRatioFast(float ratio) {
+        ratio_ = clampRatio(ratio);
+        has_last_semitones_ = false;
+    }
 
     float Ratio() const { return ratio_; }
     float Process(float input);
@@ -61,11 +64,14 @@ private:
 
     float*  buf_         = nullptr;
     size_t  buf_size_    = 0;
+    size_t  buf_mask_    = 0;
     size_t  write_pos_   = 0;
     size_t  grain_size_  = GRAIN_SIZE;
     float   read_pos_[GRAINS] = {};
     float   grain_phase_[GRAINS] = {};
     float   ratio_       = 1.0f;
+    float   last_semitones_ = 0.0f;
+    bool    has_last_semitones_ = false;
     float   sample_rate_ = 48000.0f;
 
     struct AntiAliasBiquad {

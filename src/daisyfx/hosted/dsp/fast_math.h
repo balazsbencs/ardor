@@ -165,20 +165,23 @@ public:
         }
 
         const double x = input;
+        if (peak_ <= knee) {
+            // Below the knee, peak_ >= |input|, so soft_limit_above is identity
+            // and the antiderivative is simply 0.5*x^2.
+            previous_ = x;
+            previous_integral_ = 0.5 * x * x;
+            return input;
+        }
         const double integral = Integral(x, knee);
         const double delta = x - previous_;
         const float plain = soft_limit_above(input, knee);
-        float output = plain;
-        if (peak_ > knee) {
-            const float mix = std::fmin((peak_ - knee) / (1.0f - knee), 1.0f);
-            const float antialiased = std::abs(delta) > 1.0e-5
-                ? static_cast<float>((integral - previous_integral_) / delta)
-                : soft_limit_above(static_cast<float>(0.5 * (x + previous_)), knee);
-            output += mix * (antialiased - plain);
-        }
+        const float mix = std::fmin((peak_ - knee) / (1.0f - knee), 1.0f);
+        const float antialiased = std::abs(delta) > 1.0e-5
+            ? static_cast<float>((integral - previous_integral_) / delta)
+            : soft_limit_above(static_cast<float>(0.5 * (x + previous_)), knee);
         previous_ = x;
         previous_integral_ = integral;
-        return output;
+        return plain + mix * (antialiased - plain);
     }
 
 private:
