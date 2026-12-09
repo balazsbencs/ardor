@@ -5,6 +5,31 @@
 
 namespace ardor {
 
+namespace {
+
+void macSplitSpectrum(const float* __restrict hr, const float* __restrict hi,
+                      const float* __restrict xr, const float* __restrict xi,
+                      float* __restrict ar, float* __restrict ai,
+                      std::size_t bins) noexcept
+{
+  for (std::size_t bin = 0; bin < bins; ++bin) {
+    const float hre = hr[bin];
+    const float him = hi[bin];
+    const float xre = xr[bin];
+    const float xim = xi[bin];
+    ar[bin] += hre * xre - him * xim;
+    ai[bin] += hre * xim + him * xre;
+  }
+}
+
+void zeroSplitSpectrum(ScheduledConvolver::SplitSpectrum& spectrum) noexcept
+{
+  std::fill(spectrum.re.begin(), spectrum.re.end(), 0.0f);
+  std::fill(spectrum.im.begin(), spectrum.im.end(), 0.0f);
+}
+
+} // namespace
+
 void ScheduledConvolver::load(std::vector<float> impulse, std::size_t partitionFrames)
 {
   impulse_ = std::move(impulse);
@@ -18,15 +43,22 @@ void ScheduledConvolver::load(std::vector<float> impulse, std::size_t partitionF
       : (impulse_.size() + partition_ - 1) / partition_;
 
   impulseSpectra_ = prepareImpulse(impulse_);
-  scratch_.assign(fftSize_, {});
+  timeScratch_.assign(fftSize_, 0.0f);
+  freqScratch_.assign(frequencyBins_, {});
 
-  inputSpectra_.assign(std::max<std::size_t>(partitionCount_, 1),
-                       std::vector<std::complex<float>>(frequencyBins_));
-  accumulator_.assign(frequencyBins_, {});
+  const std::size_t historySlots = std::max<std::size_t>(partitionCount_, 1);
+  inputSpectra_.resize(historySlots);
+  for (auto& slot : inputSpectra_) {
+    slot.re.assign(frequencyBins_, 0.0f);
+    slot.im.assign(frequencyBins_, 0.0f);
+  }
+  accumulator_.re.assign(frequencyBins_, 0.0f);
+  accumulator_.im.assign(frequencyBins_, 0.0f);
+  nextAccumulator_.re.assign(frequencyBins_, 0.0f);
+  nextAccumulator_.im.assign(frequencyBins_, 0.0f);
   overlap_.assign(partition_, 0.0f);
   inBuffer_.assign(partition_, 0.0f);
   outBuffer_.assign(partition_, 0.0f);
-  nextAccumulator_.assign(frequencyBins_, {});
   nextOverlap_.assign(partition_, 0.0f);
   nextOutBuffer_.assign(partition_, 0.0f);
   reset();
@@ -35,13 +67,13 @@ void ScheduledConvolver::load(std::vector<float> impulse, std::size_t partitionF
 void ScheduledConvolver::reset()
 {
   for (auto& spectrum : inputSpectra_) {
-    std::fill(spectrum.begin(), spectrum.end(), std::complex<float>{});
+    zeroSplitSpectrum(spectrum);
   }
-  std::fill(accumulator_.begin(), accumulator_.end(), std::complex<float>{});
+  zeroSplitSpectrum(accumulator_);
+  zeroSplitSpectrum(nextAccumulator_);
   std::fill(overlap_.begin(), overlap_.end(), 0.0f);
   std::fill(inBuffer_.begin(), inBuffer_.end(), 0.0f);
   std::fill(outBuffer_.begin(), outBuffer_.end(), 0.0f);
-  std::fill(nextAccumulator_.begin(), nextAccumulator_.end(), std::complex<float>{});
   std::fill(nextOverlap_.begin(), nextOverlap_.end(), 0.0f);
   std::fill(nextOutBuffer_.begin(), nextOutBuffer_.end(), 0.0f);
   transitioning_ = nullptr;
@@ -55,51 +87,60 @@ ScheduledConvolver::PreparedImpulse ScheduledConvolver::prepareImpulse(
 {
   if (impulse.size() != impulse_.size())
     throw std::invalid_argument("live convolution kernel must preserve impulse length");
-  PreparedImpulse spectra(partitionCount_, std::vector<std::complex<float>>(frequencyBins_));
-  std::vector<std::complex<float>> workspace(fftSize_);
+  PreparedImpulse spectra(partitionCount_);
+  std::vector<float> timeWorkspace(fftSize_, 0.0f);
+  std::vector<std::complex<float>> freqWorkspace(frequencyBins_);
+  // Bake the inverse-FFT 1/N normalization into H[p] once at prepare time so
+  // render() needs no post-IFFT scaling pass.
+  const float invFftSize = 1.0f / static_cast<float>(fftSize_);
   for (std::size_t p = 0; p < partitionCount_; ++p) {
-    std::fill(workspace.begin(), workspace.end(), std::complex<float>{});
+    std::fill(timeWorkspace.begin(), timeWorkspace.end(), 0.0f);
     const std::size_t start = p * partition_;
     const std::size_t count = std::min(partition_, impulse.size() - start);
-    for (std::size_t i = 0; i < count; ++i) workspace[i] = impulse[start + i];
-    fft_.transform(workspace, false);
-    std::copy_n(workspace.begin(), frequencyBins_, spectra[p].begin());
+    std::copy_n(impulse.data() + start, count, timeWorkspace.data());
+    fft_.forwardReal(timeWorkspace.data(), freqWorkspace.data());
+    auto& dest = spectra[p];
+    dest.re.resize(frequencyBins_);
+    dest.im.resize(frequencyBins_);
+    for (std::size_t bin = 0; bin < frequencyBins_; ++bin) {
+      dest.re[bin] = freqWorkspace[bin].real() * invFftSize;
+      dest.im[bin] = freqWorkspace[bin].imag() * invFftSize;
+    }
   }
   return spectra;
 }
 
 void ScheduledConvolver::finishTransition() noexcept
 {
-  accumulator_.swap(nextAccumulator_);
+  accumulator_.re.swap(nextAccumulator_.re);
+  accumulator_.im.swap(nextAccumulator_.im);
   overlap_.swap(nextOverlap_);
   outBuffer_.swap(nextOutBuffer_);
   transitioning_ = nullptr;
 }
 
 void ScheduledConvolver::accumulate(std::size_t p,
-    const std::vector<std::complex<float>>& x,
+    const SplitSpectrum& x,
     const PreparedImpulse& current, const PreparedImpulse* next)
 {
   const auto& h = current[p];
-  for (std::size_t bin = 0; bin < frequencyBins_; ++bin)
-    accumulator_[bin] += h[bin] * x[bin];
+  macSplitSpectrum(h.re.data(), h.im.data(), x.re.data(), x.im.data(),
+                   accumulator_.re.data(), accumulator_.im.data(), frequencyBins_);
   if (next) {
     const auto& hn = (*next)[p];
-    for (std::size_t bin = 0; bin < frequencyBins_; ++bin)
-      nextAccumulator_[bin] += hn[bin] * x[bin];
+    macSplitSpectrum(hn.re.data(), hn.im.data(), x.re.data(), x.im.data(),
+                     nextAccumulator_.re.data(), nextAccumulator_.im.data(), frequencyBins_);
   }
 }
 
 void ScheduledConvolver::beginPeriod()
 {
-  // Everything except the H[0] term is accumulated during the period. The
-  // cursor walks p = 1 .. partitionCount_-1; schedulePending_ meters them out
-  // so the last one lands just before the boundary.
   scheduleCursor_ = 1;
   schedulePending_ = 0;
-  std::fill(accumulator_.begin(), accumulator_.end(), std::complex<float>{});
-  if (transitioning_)
-    std::fill(nextAccumulator_.begin(), nextAccumulator_.end(), std::complex<float>{});
+  zeroSplitSpectrum(accumulator_);
+  if (transitioning_) {
+    zeroSplitSpectrum(nextAccumulator_);
+  }
 }
 
 void ScheduledConvolver::advanceSchedule(const PreparedImpulse& current,
@@ -107,18 +148,16 @@ void ScheduledConvolver::advanceSchedule(const PreparedImpulse& current,
 {
   if (partitionCount_ <= 1) return;
 
-  // Integer rate control: add (count-1) work units per sample and spend one
-  // multiply pass for every `partition_` units accrued. Over a full period that
-  // is exactly count-1 passes, evenly spaced, with no division per sample.
+  const std::size_t historyCount = inputSpectra_.size();
   schedulePending_ += partitionCount_ - 1;
   while (schedulePending_ >= partition_ && scheduleCursor_ < partitionCount_) {
     schedulePending_ -= partition_;
 
     const std::size_t p = scheduleCursor_++;
-    // X[n-p]: newestInput_ holds X[n-1] at this point in the period, because
-    // the block that closes this period has not been stored yet.
-    const std::size_t slot =
-        (newestInput_ + inputSpectra_.size() - (p - 1)) % inputSpectra_.size();
+    const std::size_t back = p - 1;
+    const std::size_t slot = newestInput_ >= back
+        ? newestInput_ - back
+        : newestInput_ + historyCount - back;
     accumulate(p, inputSpectra_[slot], current, next);
   }
 }
@@ -126,26 +165,27 @@ void ScheduledConvolver::advanceSchedule(const PreparedImpulse& current,
 void ScheduledConvolver::closeBlock(const PreparedImpulse& current,
                                      const PreparedImpulse* next)
 {
-  // Store the block that just closed, then add the only term that needed it.
-  std::fill(scratch_.begin(), scratch_.end(), std::complex<float>{});
-  for (std::size_t i = 0; i < partition_; ++i) {
-    scratch_[i] = inBuffer_[i];
+  std::copy_n(inBuffer_.data(), partition_, timeScratch_.data());
+  std::fill(timeScratch_.begin() + static_cast<std::ptrdiff_t>(partition_),
+            timeScratch_.end(), 0.0f);
+  fft_.forwardReal(timeScratch_.data(), freqScratch_.data());
+
+  const std::size_t historyCount = inputSpectra_.size();
+  ++newestInput_;
+  if (newestInput_ == historyCount) newestInput_ = 0;
+  auto& newest = inputSpectra_[newestInput_];
+  for (std::size_t bin = 0; bin < frequencyBins_; ++bin) {
+    newest.re[bin] = freqScratch_[bin].real();
+    newest.im[bin] = freqScratch_[bin].imag();
   }
-  fft_.transform(scratch_, false);
 
-  newestInput_ = (newestInput_ + 1) % inputSpectra_.size();
-  std::copy(scratch_.begin(), scratch_.begin() + static_cast<std::ptrdiff_t>(frequencyBins_),
-            inputSpectra_[newestInput_].begin());
+  if (partitionCount_ > 0) accumulate(0, newest, current, next);
 
-  if (partitionCount_ > 0) accumulate(0, scratch_, current, next);
-
-  // Any passes the schedule did not reach — possible when the impulse has more
-  // partitions than the period has samples — are settled here so the result is
-  // always complete.
   while (scheduleCursor_ < partitionCount_) {
     const std::size_t p = scheduleCursor_++;
-    const std::size_t slot =
-        (newestInput_ + inputSpectra_.size() - p) % inputSpectra_.size();
+    const std::size_t slot = newestInput_ >= p
+        ? newestInput_ - p
+        : newestInput_ + historyCount - p;
     accumulate(p, inputSpectra_[slot], current, next);
   }
 
@@ -154,18 +194,21 @@ void ScheduledConvolver::closeBlock(const PreparedImpulse& current,
   beginPeriod();
 }
 
-void ScheduledConvolver::render(std::vector<std::complex<float>>& accumulator,
+void ScheduledConvolver::render(const SplitSpectrum& accumulator,
                                std::vector<float>& overlap, std::vector<float>& output)
 {
-  std::copy(accumulator.begin(), accumulator.end(), scratch_.begin());
-  scratch_[0] = {scratch_[0].real(), 0.0f};
-  scratch_[fftSize_ / 2] = {scratch_[fftSize_ / 2].real(), 0.0f};
-  for (std::size_t bin = 1; bin < fftSize_ / 2; ++bin)
-    scratch_[fftSize_ - bin] = std::conj(scratch_[bin]);
-  fft_.transform(scratch_, true);
+  const float* re = accumulator.re.data();
+  const float* im = accumulator.im.data();
+  freqScratch_[0] = {re[0], 0.0f};
+  for (std::size_t bin = 1; bin + 1 < frequencyBins_; ++bin) {
+    freqScratch_[bin] = {re[bin], im[bin]};
+  }
+  freqScratch_[frequencyBins_ - 1] = {re[frequencyBins_ - 1], 0.0f};
+
+  fft_.inverseReal(freqScratch_.data(), timeScratch_.data());
   for (std::size_t i = 0; i < partition_; ++i) {
-    output[i] = scratch_[i].real() + overlap[i];
-    overlap[i] = scratch_[i + partition_].real();
+    output[i] = timeScratch_[i] + overlap[i];
+    overlap[i] = timeScratch_[i + partition_];
   }
 }
 
@@ -179,7 +222,7 @@ ScheduledConvolver::Frame ScheduledConvolver::processFrame(
 {
   if (impulse_.empty() || partition_ == 0) return {input, input};
   if (next != transitioning_) {
-    std::fill(nextAccumulator_.begin(), nextAccumulator_.end(), std::complex<float>{});
+    zeroSplitSpectrum(nextAccumulator_);
     std::fill(nextOverlap_.begin(), nextOverlap_.end(), 0.0f);
     std::fill(nextOutBuffer_.begin(), nextOutBuffer_.end(), 0.0f);
     transitioning_ = next;

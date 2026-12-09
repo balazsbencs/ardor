@@ -91,7 +91,11 @@ set(ARDOR_DAISYFX_HOSTED_DIR src/daisyfx/hosted)
 # Buildroot supplies -O2 even for Release. PH-2's nested nonlinear solvers need
 # the additional inlining from -O3 to retain Pi audio deadline headroom. Keep
 # ordinary IEEE floating-point rules: this does not enable fast-math.
-set_property(SOURCE ${ARDOR_DAISYFX_HOSTED_DIR}/modes/ph2_mode.cpp APPEND PROPERTY
+set_property(SOURCE
+  ${ARDOR_DAISYFX_HOSTED_DIR}/modes/ph2_mode.cpp
+  ${ARDOR_DAISYFX_HOSTED_DIR}/dsp/delay_line_sdram.cpp
+  ${ARDOR_DAISYFX_HOSTED_DIR}/dsp/fdn.cpp
+  APPEND PROPERTY
   COMPILE_OPTIONS "$<$<AND:$<CONFIG:Release>,$<CXX_COMPILER_ID:GNU,Clang>>:-O3>")
 add_library(ardor_daisyfx_runtime
   ${ARDOR_DAISYFX_HOSTED_DIR}/params/mod_param_set.cpp
@@ -156,8 +160,11 @@ target_compile_features(ardor_daisyfx_runtime PUBLIC cxx_std_20)
 add_library(ardor_realtime_fft src/dsp/RealtimeFft.cpp)
 target_include_directories(ardor_realtime_fft PUBLIC src)
 target_compile_features(ardor_realtime_fft PUBLIC cxx_std_20)
+set_property(SOURCE src/dsp/RealtimeFft.cpp APPEND PROPERTY
+  COMPILE_OPTIONS "$<$<AND:$<CONFIG:Release>,$<CXX_COMPILER_ID:GNU,Clang>>:-O3>")
 
-# Single-precision FFTW is a GPL-2.0-or-later dependency of the POG3 DSP.
+# Single-precision FFTW is a GPL-2.0-or-later dependency of the POG3 DSP and
+# convolution engine.
 # Use the platform package (Buildroot: fftw-single); never link worker-thread
 # or OpenMP FFT libraries into this real-time path. Explicit cache paths also
 # support SDKs and cross sysroots without fetching/building a host library.
@@ -168,6 +175,7 @@ set_target_properties(ardor_fftw_single PROPERTIES
   IMPORTED_LOCATION "${ARDOR_FFTW_LIBRARY}"
   INTERFACE_INCLUDE_DIRECTORIES "${ARDOR_FFTW_INCLUDE_DIR}"
 )
+target_link_libraries(ardor_realtime_fft PRIVATE ardor_fftw_single)
 find_package(Threads REQUIRED)
 
 add_library(ardor_parallel_stereo src/dsp/ParallelStereoStageExecutor.cpp)
@@ -303,6 +311,12 @@ add_library(ardor_looper
 )
 target_include_directories(ardor_looper PUBLIC src)
 target_compile_features(ardor_looper PUBLIC cxx_std_20)
+
+set_property(SOURCE
+  src/dsp/ScheduledConvolver.cpp
+  src/dsp/IrConvolver.cpp
+  APPEND PROPERTY
+  COMPILE_OPTIONS "$<$<AND:$<CONFIG:Release>,$<CXX_COMPILER_ID:GNU,Clang>>:-O3>")
 
 add_library(ardor_dsp OBJECT
   src/dsp/SceneTransition.cpp

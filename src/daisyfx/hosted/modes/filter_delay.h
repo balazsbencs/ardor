@@ -36,6 +36,7 @@ private:
     DelayTapTransition filter_transition_;
     float     sweep_depth_indices_ = 0.0f;
     float     q_ = 0.5f;
+    bool      static_g_applied_ = false;
 
     float          filter_buf_l_[MAX_DELAY_SAMPLES];
     float          filter_buf_r_[MAX_DELAY_SAMPLES];

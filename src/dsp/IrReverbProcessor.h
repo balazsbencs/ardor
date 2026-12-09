@@ -110,6 +110,7 @@ private:
   // the additional delay the user asks for.
   std::vector<float> preLeft_;
   std::vector<float> preRight_;
+  std::size_t preMask_ = 0;
   std::size_t preWrite_ = 0;
   std::size_t preDelaySamples_ = 0;
   std::size_t preDelayCurrent_ = 0;

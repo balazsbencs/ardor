@@ -27,6 +27,14 @@ public:
     float ReadAtResampled(float delay_samples, float playback_rate) const;
     float ReadLinear(float delay_samples) const;  // read arbitrary tap (linear, 2 reads)
     float ReadNearest(float delay_samples) const; // read arbitrary tap (nearest, 1 read)
+    // Exact integer tap read with no float conversion or interpolation.
+    float ReadInt(size_t delay_samples) const {
+        if (delay_samples < 1U) delay_samples = 1U;
+        if (delay_samples >= size_) delay_samples = size_ - 1U;
+        size_t idx = write_ + delay_samples;
+        if (idx >= size_) idx -= size_;
+        return buf_[idx];
+    }
 
 private:
     float*  buf_   = nullptr;

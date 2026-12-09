@@ -83,6 +83,7 @@ private:
     float          modulated_delay_step_[MAX_LINES]{};
     float          damp_[MAX_LINES]{};            // per-line one-pole coefficients
     float          mod_depth_   = 0.0f;
+    float          input_gain_  = 0.25f;
     float          last_decay_s_ = -1.0f;
     float          last_size_ = 1.0f;
     float          last_rt60_lf_s_ = -1.0f;

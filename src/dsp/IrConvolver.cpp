@@ -9,6 +9,21 @@ namespace ardor {
 
 namespace {
 
+void macSplit(const float* __restrict hr, const float* __restrict hi,
+              const float* __restrict xr, const float* __restrict xi,
+              float* __restrict sr, float* __restrict si,
+              size_t bins) noexcept
+{
+  for (size_t i = 0; i < bins; ++i) {
+    const float hre = hr[i];
+    const float him = hi[i];
+    const float xre = xr[i];
+    const float xim = xi[i];
+    sr[i] += hre * xre - him * xim;
+    si[i] += hre * xim + him * xre;
+  }
+}
+
 } // namespace
 
 void IrConvolver::loadImpulse(std::vector<float> impulse)
@@ -22,8 +37,10 @@ void IrConvolver::loadImpulse(std::vector<float> impulse)
   frequencyBins_ = 0;
   writeIndex_ = 0;
   overlap_.clear();
-  scratch_.clear();
-  sum_.clear();
+  timeScratch_.clear();
+  freqScratch_.clear();
+  sum_.re.clear();
+  sum_.im.clear();
   impulsePartitions_.clear();
   inputPartitions_.clear();
 }
@@ -43,7 +60,8 @@ void IrConvolver::reset()
   writeIndex_ = 0;
   std::fill(overlap_.begin(), overlap_.end(), 0.0f);
   for (auto& partition : inputPartitions_) {
-    std::fill(partition.begin(), partition.end(), std::complex<float>{});
+    std::fill(partition.re.begin(), partition.re.end(), 0.0f);
+    std::fill(partition.im.begin(), partition.im.end(), 0.0f);
   }
 }
 
@@ -86,22 +104,30 @@ void IrConvolver::preparePartitions(size_t frames)
 
   const size_t partitionCount = (impulse_.size() + frames - 1) / frames;
   overlap_.assign(frames, 0.0f);
-  scratch_.assign(fftSize_, {});
-  sum_.assign(frequencyBins_, {});
-  impulsePartitions_.assign(partitionCount, std::vector<std::complex<float>>(frequencyBins_));
-  inputPartitions_.assign(partitionCount, std::vector<std::complex<float>>(frequencyBins_));
+  timeScratch_.assign(fftSize_, 0.0f);
+  freqScratch_.assign(frequencyBins_, {});
+  sum_.re.assign(frequencyBins_, 0.0f);
+  sum_.im.assign(frequencyBins_, 0.0f);
+  impulsePartitions_.resize(partitionCount);
+  inputPartitions_.resize(partitionCount);
 
+  const float invFftSize = 1.0f / static_cast<float>(fftSize_);
   for (size_t p = 0; p < partitionCount; ++p) {
     auto& partition = impulsePartitions_[p];
-    std::fill(scratch_.begin(), scratch_.end(), std::complex<float>{});
+    partition.re.resize(frequencyBins_);
+    partition.im.resize(frequencyBins_);
+    inputPartitions_[p].re.assign(frequencyBins_, 0.0f);
+    inputPartitions_[p].im.assign(frequencyBins_, 0.0f);
+
+    std::fill(timeScratch_.begin(), timeScratch_.end(), 0.0f);
     const size_t start = p * frames;
     const size_t count = std::min(frames, impulse_.size() - start);
-    for (size_t i = 0; i < count; ++i) {
-      scratch_[i] = impulse_[start + i];
+    std::copy_n(impulse_.data() + start, count, timeScratch_.data());
+    fft_.forwardReal(timeScratch_.data(), freqScratch_.data());
+    for (size_t i = 0; i < frequencyBins_; ++i) {
+      partition.re[i] = freqScratch_[i].real() * invFftSize;
+      partition.im[i] = freqScratch_[i].imag() * invFftSize;
     }
-    fft_.transform(scratch_, false);
-    std::copy(scratch_.begin(), scratch_.begin() + static_cast<std::ptrdiff_t>(frequencyBins_),
-              partition.begin());
   }
 }
 
@@ -116,53 +142,50 @@ void IrConvolver::processBlock(const float* input, float* output, size_t frames)
     if (blockSize_ == 0) {
       preparePartitions(frames);
     } else {
-      // Partitioned overlap-add state cannot be combined correctly with the
-      // direct-convolution history. Never turn a malformed realtime quantum
-      // into an unbounded O(IR length) fallback; the adapter must supply the
-      // prepared size, so contain this contract violation as silence instead.
       ++blockSizeMismatchCount_;
       std::fill(output, output + frames, 0.0f);
       return;
     }
   }
 
-  std::fill(scratch_.begin(), scratch_.end(), std::complex<float>{});
-  for (size_t i = 0; i < frames; ++i) {
-    scratch_[i] = input[i];
+  std::copy_n(input, frames, timeScratch_.data());
+  std::fill(timeScratch_.begin() + static_cast<std::ptrdiff_t>(frames),
+            timeScratch_.end(), 0.0f);
+  fft_.forwardReal(timeScratch_.data(), freqScratch_.data());
+
+  auto& newest = inputPartitions_[writeIndex_];
+  for (size_t i = 0; i < frequencyBins_; ++i) {
+    newest.re[i] = freqScratch_[i].real();
+    newest.im[i] = freqScratch_[i].imag();
   }
-  fft_.transform(scratch_, false);
 
-  // Both vectors are allocated during preparePartitions(). Copy into the
-  // existing slot so the realtime path never relies on vector assignment
-  // capacity behavior.
-  std::copy(scratch_.begin(), scratch_.begin() + static_cast<std::ptrdiff_t>(frequencyBins_),
-            inputPartitions_[writeIndex_].begin());
-
-  std::fill(sum_.begin(), sum_.end(), std::complex<float>{});
+  std::fill(sum_.re.begin(), sum_.re.end(), 0.0f);
+  std::fill(sum_.im.begin(), sum_.im.end(), 0.0f);
   const size_t partitionCount = impulsePartitions_.size();
   for (size_t p = 0; p < partitionCount; ++p) {
-    const size_t inputIndex = (writeIndex_ + partitionCount - p) % partitionCount;
+    const size_t inputIndex = writeIndex_ >= p
+        ? writeIndex_ - p
+        : writeIndex_ + partitionCount - p;
     const auto& x = inputPartitions_[inputIndex];
     const auto& h = impulsePartitions_[p];
-    for (size_t i = 0; i < frequencyBins_; ++i) {
-      sum_[i] += x[i] * h[i];
-    }
+    macSplit(h.re.data(), h.im.data(), x.re.data(), x.im.data(),
+             sum_.re.data(), sum_.im.data(), frequencyBins_);
   }
 
-  std::copy(sum_.begin(), sum_.end(), scratch_.begin());
-  scratch_[0] = {scratch_[0].real(), 0.0f};
-  scratch_[fftSize_ / 2] = {scratch_[fftSize_ / 2].real(), 0.0f};
-  for (size_t bin = 1; bin < fftSize_ / 2; ++bin) {
-    scratch_[fftSize_ - bin] = std::conj(scratch_[bin]);
+  freqScratch_[0] = {sum_.re[0], 0.0f};
+  for (size_t bin = 1; bin + 1 < frequencyBins_; ++bin) {
+    freqScratch_[bin] = {sum_.re[bin], sum_.im[bin]};
   }
-  fft_.transform(scratch_, true);
+  freqScratch_[frequencyBins_ - 1] = {sum_.re[frequencyBins_ - 1], 0.0f};
+  fft_.inverseReal(freqScratch_.data(), timeScratch_.data());
 
   for (size_t i = 0; i < frames; ++i) {
-    output[i] = scratch_[i].real() + overlap_[i];
-    overlap_[i] = scratch_[i + frames].real();
+    output[i] = timeScratch_[i] + overlap_[i];
+    overlap_[i] = timeScratch_[i + frames];
   }
 
-  writeIndex_ = (writeIndex_ + 1) % partitionCount;
+  ++writeIndex_;
+  if (writeIndex_ == partitionCount) writeIndex_ = 0;
 }
 
 } // namespace ardor

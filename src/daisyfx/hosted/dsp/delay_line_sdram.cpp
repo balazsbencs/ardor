@@ -175,15 +175,43 @@ float DelayLineSdram::ReadAtHighQuality(float delay_samples) const {
 
     const auto& coefficients = highQualityTable()[phase];
     const size_t first = int_part - static_cast<size_t>(kSincLeft);
+    const size_t start = wrap_idx(write_, first, size_);
     float output = 0.0f;
-    for (size_t tap = 0; tap < kSincTaps; ++tap) {
-        output += coefficients[tap] * buf_[wrap_idx(write_, first + tap, size_)];
+    const float* __restrict c = coefficients.data();
+    if (start + kSincTaps <= size_) {
+        const float* __restrict p = buf_ + start;
+        // Four independent accumulators allow SIMD vectorization under strict
+        // IEEE-754 ordering (no -ffast-math required).
+        float s0 = 0.0f, s1 = 0.0f, s2 = 0.0f, s3 = 0.0f;
+        for (size_t tap = 0; tap < kSincTaps; tap += 4U) {
+            s0 += c[tap]      * p[tap];
+            s1 += c[tap + 1U] * p[tap + 1U];
+            s2 += c[tap + 2U] * p[tap + 2U];
+            s3 += c[tap + 3U] * p[tap + 3U];
+        }
+        output = (s0 + s1) + (s2 + s3);
+    } else {
+        const size_t first_part = size_ - start;
+        const float* __restrict p0 = buf_ + start;
+        for (size_t tap = 0; tap < first_part; ++tap) {
+            output += c[tap] * p0[tap];
+        }
+        const float* __restrict p1 = buf_;
+        for (size_t tap = first_part; tap < kSincTaps; ++tap) {
+            output += c[tap] * p1[tap - first_part];
+        }
     }
     return output;
 }
 
 float DelayLineSdram::ReadAtResampled(float delay_samples, float playback_rate) const {
-    if (playback_rate <= 1.0f || size_ <= kResampleTaps) {
+    // Below 1.04x playback speed, any aliasing lies above ~23 kHz (already in
+    // the 16-tap Blackman-sinc transition band). Keeping normal LFO modulation
+    // (<= 1.039x) on the 16-tap reader avoids running both the 32-tap and
+    // 16-tap kernels on every upward modulation half-cycle.
+    static constexpr float kResampleStartRate = 1.04f;
+    static constexpr float kResampleFadeSpan  = 0.05f;
+    if (playback_rate <= kResampleStartRate || size_ <= kResampleTaps) {
         return ReadAtHighQuality(delay_samples);
     }
     if (delay_samples < 15.0f) delay_samples = 15.0f;
@@ -198,17 +226,47 @@ float DelayLineSdram::ReadAtResampled(float delay_samples, float playback_rate) 
     const size_t upper = lower < 8 ? lower + 1 : lower;
     const float blend = band_position - lower;
     const auto& table = resampleTable();
-    float output = 0.0f;
-    const size_t first = sample - 15U;
-    for (size_t tap = 0; tap < kResampleTaps; ++tap) {
-        const float coefficient = table[lower][phase][tap] + blend *
-            (table[upper][phase][tap] - table[lower][phase][tap]);
-        output += coefficient * buf_[wrap_idx(write_, first + tap, size_)];
+    const float* __restrict c_lo = table[lower][phase].data();
+    const float* __restrict c_hi = table[upper][phase].data();
+    const size_t start = wrap_idx(write_, sample - 15U, size_);
+    float sum_lo = 0.0f;
+    float sum_hi = 0.0f;
+    if (start + kResampleTaps <= size_) {
+        const float* __restrict p = buf_ + start;
+        float lo0 = 0.0f, lo1 = 0.0f, lo2 = 0.0f, lo3 = 0.0f;
+        float hi0 = 0.0f, hi1 = 0.0f, hi2 = 0.0f, hi3 = 0.0f;
+        for (size_t tap = 0; tap < kResampleTaps; tap += 4U) {
+            const float v0 = p[tap];
+            const float v1 = p[tap + 1U];
+            const float v2 = p[tap + 2U];
+            const float v3 = p[tap + 3U];
+            lo0 += c_lo[tap]      * v0; hi0 += c_hi[tap]      * v0;
+            lo1 += c_lo[tap + 1U] * v1; hi1 += c_hi[tap + 1U] * v1;
+            lo2 += c_lo[tap + 2U] * v2; hi2 += c_hi[tap + 2U] * v2;
+            lo3 += c_lo[tap + 3U] * v3; hi3 += c_hi[tap + 3U] * v3;
+        }
+        sum_lo = (lo0 + lo1) + (lo2 + lo3);
+        sum_hi = (hi0 + hi1) + (hi2 + hi3);
+    } else {
+        const size_t first_part = size_ - start;
+        const float* __restrict p0 = buf_ + start;
+        for (size_t tap = 0; tap < first_part; ++tap) {
+            const float v = p0[tap];
+            sum_lo += c_lo[tap] * v;
+            sum_hi += c_hi[tap] * v;
+        }
+        const float* __restrict p1 = buf_;
+        for (size_t tap = first_part; tap < kResampleTaps; ++tap) {
+            const float v = p1[tap - first_part];
+            sum_lo += c_lo[tap] * v;
+            sum_hi += c_hi[tap] * v;
+        }
     }
-    // Fade in the wider kernel to avoid a spectral step as the tap starts
-    // moving faster than the write head.
-    if (playback_rate < 1.05f) {
-        const float fade = (playback_rate - 1.0f) / 0.05f;
+    float output = sum_lo + blend * (sum_hi - sum_lo);
+    // Fade in the wider kernel to avoid a spectral step as the tap moves
+    // noticeably faster than the write head.
+    if (playback_rate < kResampleStartRate + kResampleFadeSpan) {
+        const float fade = (playback_rate - kResampleStartRate) / kResampleFadeSpan;
         const float original = ReadAtHighQuality(delay_samples);
         output = original + fade * (output - original);
     }

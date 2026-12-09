@@ -19,7 +19,10 @@ void LofiDelay::Init() {
     sr_counter_   = 0.0f;
     bits_         = 16;
     bit_scale_    = 32768.0f;
+    inv_bit_scale_ = 1.0f / 32768.0f;
     decimate_     = 1.0f;
+    aa_k_         = 1.0f;
+    aa_fade_      = 0.0f;
     aa_lp_l_ = aa_lp_r_ = 0.0f;
     time_transition_.Reset();
     dc_fb_l_.Init(SAMPLE_RATE, DcBlocker::FEEDBACK_LOOP_CUTOFF_HZ);
@@ -40,7 +43,10 @@ void LofiDelay::Reset() {
     sr_counter_   = 0.0f;
     bits_         = 16;
     bit_scale_    = 32768.0f;
+    inv_bit_scale_ = 1.0f / 32768.0f;
     decimate_     = 1.0f;
+    aa_k_         = 1.0f;
+    aa_fade_      = 0.0f;
     aa_lp_l_ = aa_lp_r_ = 0.0f;
     time_transition_.Reset();
     fb_lim_l_.Reset();
@@ -54,9 +60,19 @@ void LofiDelay::Prepare(const ParamSet& params) {
     bits_ = 16 - static_cast<int>(params.grit * 12.0f);
     if (bits_ < 1) bits_ = 1;
     bit_scale_ = static_cast<float>(1 << (bits_ - 1));
+    inv_bit_scale_ = 1.0f / bit_scale_;
 
     // grit=0: decimation factor=1 (passthrough), grit=1: factor=16
     decimate_ = 1.0f + params.grit * 15.0f;
+
+    if (params.grit > 0.00001f) {
+        const float cutoff = SAMPLE_RATE * (0.42f - 0.36f * params.filter) / decimate_;
+        aa_k_ = 1.0f - expf(-6.2831853f * cutoff * INV_SAMPLE_RATE);
+        aa_fade_ = fminf(params.grit * 8.0f, 1.0f);
+    } else {
+        aa_k_ = 1.0f;
+        aa_fade_ = 0.0f;
+    }
 
     time_transition_.SetTarget(params.time * SAMPLE_RATE);
 }
@@ -94,18 +110,13 @@ StereoFrame LofiDelay::Process(StereoFrame input, const ParamSet& params) {
     if (params.grit > 0.00001f) {
         // Anti-alias before sample-rate reduction. At Crush=0 the entire
         // degradation stage is a bit-exact bypass.
-        // Higher Anti-alias means a lower pre-decimation cutoff. The old
-        // coefficient clamped to 1 through much of the useful Crush range.
-        const float cutoff = SAMPLE_RATE * (0.42f - 0.36f * params.filter) / decimate_;
-        const float aa_k = 1.0f - expf(-6.2831853f * cutoff * INV_SAMPLE_RATE);
-        aa_lp_l_ += aa_k * (wet_l - aa_lp_l_);
-        aa_lp_r_ += aa_k * (wet_r - aa_lp_r_);
-        const float fade = fminf(params.grit * 8.0f, 1.0f);
-        wet_l += fade * (aa_lp_l_ - wet_l);
-        wet_r += fade * (aa_lp_r_ - wet_r);
+        aa_lp_l_ += aa_k_ * (wet_l - aa_lp_l_);
+        aa_lp_r_ += aa_k_ * (wet_r - aa_lp_r_);
+        wet_l += aa_fade_ * (aa_lp_l_ - wet_l);
+        wet_r += aa_fade_ * (aa_lp_r_ - wet_r);
 
-        wet_l = roundf(wet_l * bit_scale_) / bit_scale_;
-        wet_r = roundf(wet_r * bit_scale_) / bit_scale_;
+        wet_l = roundf(wet_l * bit_scale_) * inv_bit_scale_;
+        wet_r = roundf(wet_r * bit_scale_) * inv_bit_scale_;
         sr_counter_ += 1.0f;
         if (sr_counter_ >= decimate_) {
             sr_counter_ -= decimate_;
