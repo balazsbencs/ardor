@@ -15,9 +15,10 @@ describe("activeRevisionMatchesDraft", () => {
     expect(activeRevisionMatchesDraft(device, { bank: 2, slot: 1 }, false, true)).toBe(true);
   });
 
-  it("requires a generation for presets with a scene set", () => {
+  it("requires a generation only for presets with a scene set", () => {
     const withoutGeneration = { ...device, active: { bank: 2, slot: 1, storedRevisionMatches: true } };
     expect(activeRevisionMatchesDraft(withoutGeneration, { bank: 2, slot: 1 }, false, true)).toBe(false);
+    expect(activeRevisionMatchesDraft(withoutGeneration, { bank: 2, slot: 1 }, false, false)).toBe(true);
   });
 
   it.each([true, false])("rejects dirty, stale, and different-slot documents (hasSceneSet=%s)", (hasSceneSet) => {
