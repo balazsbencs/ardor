@@ -420,16 +420,41 @@ int main()
   auto namState = ardor::makeDemoUiState();
   ardor::selectBlock(namState, 0);
   const auto namControls = ardor::parameterPage(namState, 0);
+  const auto namInputGain = std::find_if(namControls.begin(), namControls.end(), [](const auto& control) {
+    return control.key == "inputGainDb";
+  });
+  const auto namOutputGain = std::find_if(namControls.begin(), namControls.end(), [](const auto& control) {
+    return control.key == "outputGainDb";
+  });
+  const auto namOutputMode = std::find_if(namControls.begin(), namControls.end(), [](const auto& control) {
+    return control.key == "outputMode";
+  });
   const auto namInput = std::find_if(namControls.begin(), namControls.end(), [](const auto& control) {
     return control.key == "inputMode";
   });
   const auto namNano = std::find_if(namControls.begin(), namControls.end(), [](const auto& control) {
     return control.key == "useNano";
   });
-  if (require(namControls.size() == 2 && namInput != namControls.end()
+  if (require(namControls.size() == 5 && namInputGain != namControls.end() && namOutputGain != namControls.end()
+                && namOutputMode != namControls.end() && namOutputMode->kind == ardor::ParameterControlKind::Choice
+                && namOutputMode->formatted == "Normalized"
+                && namInput != namControls.end()
                 && namInput->kind == ardor::ParameterControlKind::Choice
                 && namInput->formatted == "L+R Average",
-              "NAM page should expose sum-default input routing")) return 1;
+              "NAM page should expose gain, output mode, and sum-default input routing")) return 1;
+  auto namGainState = namState;
+  if (require(ardor::applyParameterDelta(namGainState, *namInputGain, 3),
+              "NAM input gain should apply")) return 1;
+  if (require(namGainState.bank.presets[namGainState.activePreset].blocks[0].params.value("inputGainDb", 0.0f) == 3.0f,
+              "NAM input gain should persist its value")) return 1;
+  if (require(ardor::applyParameterDelta(namGainState, *namOutputGain, -4),
+              "NAM output gain should apply")) return 1;
+  if (require(namGainState.bank.presets[namGainState.activePreset].blocks[0].params.value("outputGainDb", 0.0f) == -4.0f,
+              "NAM output gain should persist its value")) return 1;
+  if (require(ardor::applyParameterDelta(namGainState, *namOutputMode, 2),
+              "NAM output mode should apply")) return 1;
+  if (require(namGainState.bank.presets[namGainState.activePreset].blocks[0].params.value("outputMode", "") == "calibrated",
+              "NAM output mode should persist its string value")) return 1;
   auto namInputState = namState;
   if (require(ardor::applyParameterDelta(namInputState, *namInput, 1),
               "NAM input routing should apply")) return 1;
@@ -1077,8 +1102,8 @@ int main()
     ardor::LvglUi modelUi;
     modelUi.selectBlock(modelState, 0);
     modelUi.build(lv_screen_active(), modelState);
-    if (require(ardor::parameterPage(modelState, 0).size() == 2,
-                "snapshot amp should cache its two-control panel")) return 1;
+    if (require(ardor::parameterPage(modelState, 0).size() == 5,
+                "snapshot amp should cache its five-control panel")) return 1;
 
     ardor::UiAsset model{"Bassman controls", "models/bassman.nam", "amps", "nam"};
     model.modelParameterSpecs = nlohmann::json::array({
@@ -1108,7 +1133,7 @@ int main()
     lv_obj_update_layout(lv_screen_active());
     if (require(findSliderLabel(lv_screen_active(), "GAIN")
                   && findSliderLabel(lv_screen_active(), "MODE")
-                  && ardor::parameterPage(modelState, 0).size() == 3,
+                  && ardor::parameterPage(modelState, 0).size() == 6,
                 "parametric amp should replace the cached snapshot control layout")) return 1;
 
     // Equal control counts are not enough either: another NAM can replace

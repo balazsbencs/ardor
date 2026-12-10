@@ -8,7 +8,8 @@ it("picks the device card pairs", () => {
   expect(mainControls(getEffectDefinition("delay:tape")).map(({ key }) => key)).toEqual(["time", "repeats"]);
   expect(mainControls(getEffectDefinition("reverb:shimmer")).map(({ key }) => key)).toEqual(["decay", "mix"]);
   expect(mainControls(getEffectDefinition("mod:chorus")).map(({ key }) => key)).toEqual(["speed", "depth"]);
-  expect(mainControls(getEffectDefinition("nam"))).toEqual([]);
+  expect(mainControls(getEffectDefinition("nam")).map(({ key }) => key)).toEqual(["inputGainDb", "outputGainDb"]);
+  expect(mainControls(getEffectDefinition("namPedal")).map(({ key }) => key)).toEqual(["inputGainDb", "outputGainDb"]);
 });
 
 it("gives NAM its Source and Nano text values and other blocks none", () => {

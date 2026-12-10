@@ -54,6 +54,21 @@ int main()
   if (!require(!store.saveAudioBlockSize(16, error) && !error.empty(),
                "unsupported audio block sizes should be rejected")) return 1;
 
+  if (!require(!store.load().inputReferenceLevelDbU.has_value(),
+               "input reference level should be unset by default")) return 1;
+  error.clear();
+  if (!require(!store.saveInputReferenceLevelDbU(100.0f, error) && !error.empty(),
+               "out-of-range input reference level should be rejected")) return 1;
+  error.clear();
+  if (!require(store.saveInputReferenceLevelDbU(12.2f, error), error.c_str())) return 1;
+  const auto calibrated = store.load();
+  if (!require(calibrated.inputReferenceLevelDbU.has_value()
+                && *calibrated.inputReferenceLevelDbU == 12.2f,
+               "input reference level should persist")) return 1;
+  if (!require(store.saveInputReferenceLevelDbU(std::nullopt, error), error.c_str())) return 1;
+  if (!require(!store.load().inputReferenceLevelDbU.has_value(),
+               "clearing input reference level should remove it")) return 1;
+
   std::ifstream wifi(root / "wifi" / "wpa_supplicant.conf");
   const std::string body((std::istreambuf_iterator<char>(wifi)), std::istreambuf_iterator<char>());
   if (!require(body.find("pedal-secret") != std::string::npos,

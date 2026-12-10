@@ -144,7 +144,20 @@ std::vector<ParameterControl> controlsForBlock(const UiBlock& block)
     }
     const auto inputMode = block.params.value("inputMode", std::string{"sum"});
     const std::size_t inputModeIndex = inputMode == "left" ? 1 : inputMode == "right" ? 2 : 0;
+    const auto outputMode = block.params.value("outputMode", std::string{"normalized"});
+    const std::size_t outputModeIndex = outputMode == "raw" ? 1 : outputMode == "calibrated" ? 2 : 0;
+    const auto numericParam = [&](const char* key, float fallback) {
+      const auto it = block.params.find(key);
+      return (it != block.params.end() && it->is_number() && std::isfinite(it->get<float>()))
+        ? it->get<float>() : fallback;
+    };
     std::vector<ParameterControl> result{
+      control("inputGainDb", "Input", -24.0f, 24.0f, 1.0f,
+              numericParam("inputGainDb", 0.0f), formatDb),
+      control("outputGainDb", "Output", -60.0f, 12.0f, 1.0f,
+              numericParam("outputGainDb", 0.0f), formatDb),
+      choiceControl("outputMode", "Output mode", {"Normalized", "Raw", "Calibrated"},
+                    outputModeIndex, ParameterControlKind::Choice),
       choiceControl("inputMode", "Input source", {"L+R Average", "Left / Mono", "Right"},
                     inputModeIndex, ParameterControlKind::Choice),
       choiceControl("useNano", "Model size", {"Standard", "Nano"}, useNano ? 1 : 0,
@@ -540,6 +553,9 @@ bool applyParameterDelta(UiState& state, const ParameterControl& control, int de
     if (control.key == "inputMode") {
       constexpr const char* kInputModes[] = {"sum", "left", "right"};
       setSelectedBlockParamValue(state, control.key, kInputModes[std::min<std::size_t>(selected, 2)]);
+    } else if (control.key == "outputMode") {
+      constexpr const char* kOutputModes[] = {"normalized", "raw", "calibrated"};
+      setSelectedBlockParamValue(state, control.key, kOutputModes[std::min<std::size_t>(selected, 2)]);
     } else if (control.key == "join") {
       setSelectedBlockParamValue(state, control.key, selected == 0 ? "stereo" : "monoSum");
     } else if (control.key == "speed") {

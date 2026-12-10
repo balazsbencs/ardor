@@ -182,6 +182,19 @@ int main()
     }
   }
 
+  auto namGains = makePreset();
+  namGains.blocks.insert(namGains.blocks.begin(),
+    {"amp", "nam", true, "models/amp.nam", {{"inputGainDb", 0.0f}, {"outputGainDb", 0.0f}}});
+  for (std::size_t scene = 0; scene < namGains.sceneSet->scenes.size(); ++scene) {
+    namGains.sceneSet->scenes[scene].targets.push_back(
+      {ardor::PresetSceneTargetType::Parameter, "amp", "inputGainDb", "", -6.0f + 4.0f * scene});
+    namGains.sceneSet->scenes[scene].targets.push_back(
+      {ardor::PresetSceneTargetType::Parameter, "amp", "outputGainDb", "", -3.0f * scene});
+  }
+  require(ardor::buildScenePlan(namGains, plan, error), "NAM gain scene targets must build: " + error);
+  namGains.sceneSet->scenes[0].targets.back().value = 24.0f;
+  require(!ardor::buildScenePlan(namGains, plan, error), "NAM outputGainDb above +12 dB must be rejected");
+
   std::cout << "scene plan smoke passed\n";
   return 0;
 }

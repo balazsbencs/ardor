@@ -292,7 +292,7 @@ func sceneParameterRange(block map[string]any, parameter string) ([2]float32, bo
 	blockType, _ := block["type"].(string)
 	params, _ := block["params"].(map[string]any)
 	mode, _ := params["mode"].(string)
-	if blockType == "cab" || blockType == "irreverb" || blockType == "stereo" {
+	if blockType == "cab" || blockType == "irreverb" || blockType == "stereo" || blockType == "nam" || blockType == "namPedal" {
 		mode = ""
 	}
 	result, ok := sceneParameterRanges[blockType][mode][parameter]

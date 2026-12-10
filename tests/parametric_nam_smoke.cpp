@@ -285,6 +285,10 @@ int main() {
   ardor::RuntimeChain chain;
   require(ardor::prepareRuntimeChain(chain,ardor::buildChainPlan(preset,root).blocks,options,error),"pedal+amp lane applies: "+error);
   require(engine.setNamParameter("od", "Drive", 8) && chain.setNamParameter("od", "Tone", 4), "serial controls reach the live pedal");
+  require(engine.setNamBlockParameter("od", "inputGainDb", 6.0f)
+    && engine.setNamBlockParameter("amp", "outputGainDb", -3.0f)
+    && !engine.setNamBlockParameter("amp", "unknown", 0.0f),
+    "serial NAM block input/output gain controls reach live blocks");
   require(!engine.setNamParameter("amp", "Drive", 8) && !chain.setNamParameter("missing", "Drive", 8), "snapshot and missing blocks reject learned controls");
   ardor::Preset dual;
   dual.version = 2;
@@ -293,7 +297,9 @@ int main() {
   dual.blocks[0].lanes[1] = {{"right-od", "namPedal", true, "models/overdrive.nam", nlohmann::json::object()}};
   require(ardor::applyPreset(engine, dual, root, options, error), "live Dual Rig prepares: " + error);
   require(engine.setNamParameter("left-od", "Drive", 8)
-    && engine.setNamParameter("right-od", "Tone", 4), "live controls reach both Dual Rig children");
+    && engine.setNamParameter("right-od", "Tone", 4)
+    && engine.setNamBlockParameter("left-od", "inputGainDb", -3.0f)
+    && engine.setNamBlockParameter("right-od", "outputGainDb", -6.0f), "live controls reach both Dual Rig children");
   std::filesystem::copy_file(source/"tests/fixtures/hyperwavenet/hyperwavenet.nam",root/"models/hyper.nam");
   auto ui=ardor::makeDemoUiState();ardor::loadAssetsFromDataRoot(ui,root);ardor::replaceActivePreset(ui,preset);
   const auto asset=std::find_if(ui.assets.begin(),ui.assets.end(),[](const auto& a){return a.path=="models/overdrive.nam";});
@@ -356,7 +362,9 @@ int main() {
     require(ardor::applyPreset(engine,stored,root,options,error),"WDW neural pedal applies: "+error);
     const auto pedalId = stored.wdw ? (lane == 0 ? stored.wdw->dry.blocks[0].id : stored.wdw->wet.blocks[0].id)
       : stored.blocks[0].lanes[lane][0].id;
-    require(engine.setNamParameter(pedalId, "Drive", 8), "live controls reach each WDW lane");
+    require(engine.setNamParameter(pedalId, "Drive", 8)
+      && engine.setNamBlockParameter(pedalId, "inputGainDb", 3.0f)
+      && engine.setNamBlockParameter(pedalId, "outputGainDb", -6.0f), "live controls reach each WDW lane");
   }
   auto hyperUi=ui;
   ardor::Preset hyperPreset;

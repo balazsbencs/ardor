@@ -745,6 +745,9 @@ bool applyPresetParameterValue(
   if (block->type == "cab") {
     return engine.setCabParameter(block->id, parameter, value);
   }
+  if (block->type == "nam" || block->type == "namPedal") {
+    return engine.setNamBlockParameter(block->id, parameter, value);
+  }
   return false;
 }
 
@@ -904,6 +907,24 @@ int main(int argc, char** argv)
     if (args.realtime) {
       std::signal(SIGINT, handleSignal);
       std::signal(SIGTERM, handleSignal);
+    }
+
+    if (!args.inputReferenceLevelDbU.has_value()) {
+      std::ifstream settingsFile(args.dataRoot / "settings" / "global.json");
+      if (settingsFile) {
+        try {
+          const auto settingsJson = nlohmann::json::parse(settingsFile);
+          if (settingsJson.is_object() && settingsJson.contains("inputReferenceLevelDbU")
+              && settingsJson["inputReferenceLevelDbU"].is_number()) {
+            const float refDbU = settingsJson["inputReferenceLevelDbU"].get<float>();
+            if (std::isfinite(refDbU) && refDbU >= -30.0f && refDbU <= 40.0f) {
+              args.inputReferenceLevelDbU = refDbU;
+            }
+          }
+        } catch (...) {
+          // Ignore malformed optional settings document on startup.
+        }
+      }
     }
 
     ardor::EngineLoadOptions loadOptions{
@@ -1273,6 +1294,7 @@ int main(int argc, char** argv)
             // path: promoting the first touch to a structural preview blocks
             // the rest of a slider drag while that preview is pending.
             if ((key.starts_with("model:") && liveEngine->setNamParameter(blockId, key.substr(6), value))
+                || liveEngine->setNamBlockParameter(blockId, key, value)
                 || liveEngine->setConsoleEqParameter(blockId, key, value)
                 || liveEngine->setTransientShaperParameter(blockId, key, value)
                 || liveEngine->setDistortionParameter(blockId, key, value)

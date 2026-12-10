@@ -17,8 +17,14 @@ public:
   Container(const nlohmann::json& document, const LeafFactory& leafFactory) : DSP(1, 1, 48000) {
     const bool flat = document.at("architecture") == "ParametricSlimmableContainer";
     const auto metadata = document.value("metadata", nlohmann::json::object());
-    const double parentGain = metadata.contains("loudness") && metadata.at("loudness").is_number()
-      ? std::pow(10.0, (-18.0 - metadata.at("loudness").get<double>()) / 20.0) : 1.0;
+    auto loudnessGain = [](double loudnessDb) -> double {
+      if (!std::isfinite(loudnessDb)) throw std::runtime_error("Invalid NAM loudness");
+      if (loudnessDb < -120.0 || loudnessDb > 60.0) return 1.0;
+      const double deltaDb = std::clamp(-18.0 - loudnessDb, -60.0, 60.0);
+      return std::pow(10.0, deltaDb / 20.0);
+    };
+    const double parentGain = metadata.is_object() && metadata.contains("loudness") && metadata.at("loudness").is_number()
+      ? loudnessGain(metadata.at("loudness").get<double>()) : 1.0;
     for (const auto& entry : document.at("config").at("submodels")) {
       boundaries_.push_back(entry.at("max_value").get<double>());
       if (flat) {
@@ -32,9 +38,9 @@ public:
       }
       const bool concat = !flat && entry.at("model").at("architecture") == "ConcatWaveNet";
       const auto& child = *models_.back();
-      const double childGain = child.HasLoudness() ? std::pow(10.0, (-18.0 - child.GetLoudness()) / 20.0) : 1.0;
+      const double childGain = child.HasLoudness() ? loudnessGain(child.GetLoudness()) : 1.0;
       const float gain = concat ? static_cast<float>(childGain / parentGain) : 1.0f;
-      if (!std::isfinite(gain)) throw std::runtime_error("Invalid NAM tier loudness normalization");
+      if (!std::isfinite(gain) || gain <= 0.0f) throw std::runtime_error("Invalid NAM tier loudness normalization");
       gains_.push_back(gain);
     }
     active_ = models_.size() - 1;
@@ -55,14 +61,15 @@ public:
   }
   void process(NAM_SAMPLE** in, NAM_SAMPLE** out, int frames) override {
     models_[active_]->process(in, out, frames);
+    const float tierGain = gains_[active_];
     int sample = 0;
     if (volume_) {
       for (; sample < frames && volumeRamp_.IsRamping(); ++sample) {
-        out[0][sample] *= volumeRamp_.Current()[0];
+        out[0][sample] *= volumeRamp_.Current()[0] * tierGain;
         volumeRamp_.Advance(1);
       }
     }
-    const float gain = volume_ ? volumeRamp_.Current()[0] : gains_[active_];
+    const float gain = (volume_ ? volumeRamp_.Current()[0] : 1.0f) * tierGain;
     if (gain != 1.0f) for (; sample < frames; ++sample) out[0][sample] *= gain;
   }
   void prewarm() override { models_[active_]->prewarm(); }
@@ -178,15 +185,22 @@ std::unique_ptr<DSP> create(const nlohmann::json& document, const LeafFactory& l
   if (model->NumInputChannels() != 1 || model->NumOutputChannels() != 1)
     throw std::runtime_error("Parametric NAM tiers require mono audio input and output");
   const auto metadata = document.value("metadata", nlohmann::json::object());
-  if (metadata.contains("loudness") && metadata["loudness"].is_number()) {
-    const double value = metadata["loudness"].get<double>();
-    if (!std::isfinite(value)) throw std::runtime_error("Invalid NAM loudness");
-    model->SetLoudness(value);
-  }
-  if (metadata.contains("input_level_dbu") && metadata["input_level_dbu"].is_number()) {
-    const double value = metadata["input_level_dbu"].get<double>();
-    if (!std::isfinite(value)) throw std::runtime_error("Invalid NAM input calibration");
-    model->SetInputLevel(value);
+  if (metadata.is_object()) {
+    if (metadata.contains("loudness") && metadata["loudness"].is_number()) {
+      const double value = metadata["loudness"].get<double>();
+      if (!std::isfinite(value)) throw std::runtime_error("Invalid NAM loudness");
+      model->SetLoudness(value);
+    }
+    if (metadata.contains("input_level_dbu") && metadata["input_level_dbu"].is_number()) {
+      const double value = metadata["input_level_dbu"].get<double>();
+      if (!std::isfinite(value)) throw std::runtime_error("Invalid NAM input calibration");
+      model->SetInputLevel(value);
+    }
+    if (metadata.contains("output_level_dbu") && metadata["output_level_dbu"].is_number()) {
+      const double value = metadata["output_level_dbu"].get<double>();
+      if (!std::isfinite(value)) throw std::runtime_error("Invalid NAM output calibration");
+      model->SetOutputLevel(value);
+    }
   }
   return model;
 }

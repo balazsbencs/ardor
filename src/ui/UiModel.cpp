@@ -282,9 +282,11 @@ nlohmann::json paramsWithKnownDefaults(const std::string& type, const nlohmann::
   if (const auto* descriptor = findDaisyFxDescriptor(type, params.value("mode", ""))) {
     defaults = defaultDaisyFxParams(*descriptor);
   } else if (type == "namPedal") {
-    defaults = {{"inputMode", "sum"}};
+    defaults = {{"inputMode", "sum"}, {"outputMode", "normalized"}, {"inputGainDb", 0.0f}, {"outputGainDb", 0.0f}};
   } else if (type == "nam" && !params.contains("quality")) {
-    defaults = {{"inputMode", "sum"}, {"useNano", false}};
+    defaults = {{"inputMode", "sum"}, {"outputMode", "normalized"}, {"useNano", false}, {"inputGainDb", 0.0f}, {"outputGainDb", 0.0f}};
+  } else if (type == "nam") {
+    defaults = {{"inputMode", "sum"}, {"outputMode", "normalized"}, {"inputGainDb", 0.0f}, {"outputGainDb", 0.0f}};
   } else if (type == "dualAmp") {
     defaults = {
       {"inputMode", "sum"},
@@ -2162,7 +2164,16 @@ bool setSelectedBlockParam(UiState& state, const std::string& key, float value)
     }
     return false;
   }
-  if (block.type == "cab") {
+  if (block.type == "nam" || block.type == "namPedal") {
+    if (!std::isfinite(value)) return false;
+    if (key == "inputGainDb") {
+      value = clampFloat(value, -24.0f, 24.0f);
+    } else if (key == "outputGainDb") {
+      value = clampFloat(value, -60.0f, 12.0f);
+    } else {
+      return false;
+    }
+  } else if (block.type == "cab") {
     if (key == "levelDb") {
       value = clampFloat(value, -60.0f, 12.0f);
     } else if (key == "mix") {
@@ -2262,6 +2273,8 @@ void setSelectedBlockParamValue(UiState& state, const std::string& key, nlohmann
     && key == "useNano" && value.is_boolean();
   const bool namInputValue = (block.type == "nam" || block.type == "namPedal") && key == "inputMode" && value.is_string()
     && (value == "sum" || value == "left" || value == "right");
+  const bool namOutputModeValue = (block.type == "nam" || block.type == "namPedal") && key == "outputMode" && value.is_string()
+    && (value == "normalized" || value == "raw" || value == "calibrated");
   const bool dualAmpInputValue = block.type == "dualAmp" && key == "inputMode" && value.is_string()
     && (value == "sum" || value == "left" || value == "right");
   const bool dualAmpToggleValue = block.type == "dualAmp" && value.is_boolean()
@@ -2277,7 +2290,7 @@ void setSelectedBlockParamValue(UiState& state, const std::string& key, nlohmann
   const bool wdwToggleValue = block.type == "dualRig"
     && block.params.value("routing", std::string{}) == "wdw"
     && value.is_boolean() && (key == "dryEnabled" || key == "wetEnabled");
-  if (!compressorValue && !tapeSpeedValue && !namNanoValue && !namInputValue
+  if (!compressorValue && !tapeSpeedValue && !namNanoValue && !namInputValue && !namOutputModeValue
       && !dualAmpInputValue && !dualAmpToggleValue
       && !dualRigInputValue && !dualRigJoinValue && !dualRigToggleValue && !wdwToggleValue) {
     return;

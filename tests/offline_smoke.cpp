@@ -330,6 +330,24 @@ int main()
   if (require(!ardor::applyChainPlan(badNamEngine, badNamInputMode, {48000, 64, 8192}, badNamError))) return 1;
   if (require(badNamError.find("sum, left, or right") != std::string::npos)) return 1;
 
+  ardor::ChainPlan badNamOutputMode;
+  badNamOutputMode.blocks.push_back({"nam-1", "nam", ardor::ChainBlockStatus::Ready,
+                                     "missing.nam", nlohmann::json{{"outputMode", "loud"}}});
+  if (require(!ardor::applyChainPlan(badNamEngine, badNamOutputMode, {48000, 64, 8192}, badNamError))) return 1;
+  if (require(badNamError.find("normalized, raw, or calibrated") != std::string::npos)) return 1;
+
+  ardor::ChainPlan badNamInputGain;
+  badNamInputGain.blocks.push_back({"nam-1", "nam", ardor::ChainBlockStatus::Ready,
+                                    "missing.nam", nlohmann::json{{"inputGainDb", 30.0f}}});
+  if (require(!ardor::applyChainPlan(badNamEngine, badNamInputGain, {48000, 64, 8192}, badNamError))) return 1;
+  if (require(badNamError.find("out of range") != std::string::npos)) return 1;
+
+  ardor::ChainPlan badNamOutputGain;
+  badNamOutputGain.blocks.push_back({"nam-1", "nam", ardor::ChainBlockStatus::Ready,
+                                     "missing.nam", nlohmann::json{{"outputGainDb", "loud"}}});
+  if (require(!ardor::applyChainPlan(badNamEngine, badNamOutputGain, {48000, 64, 8192}, badNamError))) return 1;
+  if (require(badNamError.find("must be a number") != std::string::npos)) return 1;
+
   ardor::PedalEngine loadedEngine;
   std::string loadError;
   if (require(ardor::applyChainPlan(loadedEngine, cabOnly, {48000, 64, 8192}, loadError))) return 1;

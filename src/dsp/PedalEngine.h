@@ -31,7 +31,9 @@ public:
                std::string id = "nam", float slimmableSize = 1.0f,
                NamInputMode inputMode = NamInputMode::Sum,
                std::optional<float> inputReferenceLevelDbU = std::nullopt,
-              const nlohmann::json& modelParameters = nlohmann::json::object());
+               const nlohmann::json& modelParameters = nlohmann::json::object(),
+               float inputGainDb = 0.0f, float outputGainDb = 0.0f,
+               NamOutputMode outputMode = NamOutputMode::Normalized);
   bool addDualAmp(std::string id, DualAmpLaneConfig left, DualAmpLaneConfig right,
                   NamInputMode inputMode, double sampleRate, int maxBlockSize,
                   bool requestParallel, int workerCpu, std::string& error);
@@ -69,6 +71,7 @@ public:
                                  const EqPassFilterParams& params);
   bool setDaisyParameter(const std::string& id, const std::string& key, float normalized);
   bool setNamParameter(const std::string& id, const std::string& name, float value);
+  bool setNamBlockParameter(const std::string& id, const std::string& key, float value);
   std::optional<NamBackend> namBackend(const std::string& id) const { return chain_.namBackend(id); }
   bool setCompressorParameter(const std::string& id, const std::string& key, float value);
   // 0.0 if `id` does not name a live compressor block.

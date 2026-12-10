@@ -99,7 +99,10 @@ std::optional<ParameterCapability> fixedCapability(const PresetBlock& block,
   const auto linear = SceneTransitionLaw::Linear;
   const auto db = SceneTransitionLaw::Decibels;
   const auto log = SceneTransitionLaw::LogFrequency;
-  if (block.type == "cab") {
+  if (block.type == "nam" || block.type == "namPedal") {
+    if (key == "inputGainDb") return ParameterCapability{SceneRuntimeTargetKind::NamParameter, db, -24, 24, InputGainDb};
+    if (key == "outputGainDb") return ParameterCapability{SceneRuntimeTargetKind::NamParameter, db, -60, 12, OutputGainDb};
+  } else if (block.type == "cab") {
     if (key == "mix") return ParameterCapability{SceneRuntimeTargetKind::CabParameter, linear, 0, 1, Mix};
     if (key == "levelDb") return ParameterCapability{SceneRuntimeTargetKind::CabParameter, db, -60, 12, LevelDb};
   } else if (block.type == "irreverb") {

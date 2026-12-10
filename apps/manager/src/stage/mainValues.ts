@@ -8,6 +8,7 @@ const MAIN: Record<string, [string, string]> = {
   "distortion:big_cheese": ["fuzz", "tone"], "distortion:tape": ["drive", "saturation"],
   cab: ["levelDb", "mix"], dualRig: ["leftLevelDb", "rightLevelDb"], "wah:gcb95": ["position", "level"],
   "stereo:widener": ["width", "bassMonoHz"], irreverb: ["mix", "levelDb"],
+  nam: ["inputGainDb", "outputGainDb"], namPedal: ["inputGainDb", "outputGainDb"],
 };
 const BY_CATEGORY: Partial<Record<EffectDefinition["category"], [string, string]>> = {
   modulation: ["speed", "depth"], delay: ["time", "repeats"], reverb: ["decay", "mix"],

@@ -30,6 +30,7 @@ enum class SceneRuntimeTargetKind : std::uint8_t {
   WahParameter,
   WdwLaneParameter,
   ConsoleEqParameter,
+  NamParameter,
   Inactive,
 };
 
@@ -82,6 +83,7 @@ enum SceneRuntimeParameter : std::uint16_t {
   Pan,
   Enabled,
   LowDb, LowFreq, MidDb, MidFreq, HighDb, HighPass, Polarity, Character,
+  OutputGainDb,
 };
 
 struct SceneRuntimeAddress {

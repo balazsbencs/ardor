@@ -65,7 +65,8 @@ bool setParameter(PedalEngine& engine, const PreviewControl& control, float valu
     return true;
   }
   if (key.starts_with("model:")) return engine.setNamParameter(id, key.substr(6), value);
-  return engine.setDaisyParameter(id, key, value)
+  return engine.setNamBlockParameter(id, key, value)
+    || engine.setDaisyParameter(id, key, value)
     || engine.setConsoleEqParameter(id, key, value)
     || engine.setCompressorParameter(id, key, value)
     || engine.setNoiseGateParameter(id, key, value)
@@ -123,6 +124,10 @@ PreviewPreset::PreviewPreset(const Preset& baseline, const std::filesystem::path
         {block.id, target.parameter, (*bounds)[0], (*bounds)[1]}, target.value);
     }
     if (block.type == "nam" || block.type == "namPedal") {
+      add(path + "/params/inputGainDb", {block.id, "inputGainDb", -24, 24},
+          block.params.value("inputGainDb", Json(0.0)));
+      add(path + "/params/outputGainDb", {block.id, "outputGainDb", -60, 12},
+          block.params.value("outputGainDb", Json(0.0)));
       // Read only the already-selected model, once per session on the control thread.
       if (block.asset.empty() || !isValidBlockAssetPath(block.asset)) return;
       std::ifstream input(dataRoot / block.asset);
