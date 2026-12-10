@@ -12,12 +12,17 @@ const device: DeviceStatus = {
 
 describe("activeRevisionMatchesDraft", () => {
   it("restores recall eligibility from acknowledged device state after reconnect", () => {
-    expect(activeRevisionMatchesDraft(device, { bank: 2, slot: 1 }, false)).toBe(true);
+    expect(activeRevisionMatchesDraft(device, { bank: 2, slot: 1 }, false, true)).toBe(true);
   });
 
-  it("rejects dirty, stale, and different-slot documents", () => {
-    expect(activeRevisionMatchesDraft(device, { bank: 2, slot: 1 }, true)).toBe(false);
-    expect(activeRevisionMatchesDraft({ ...device, active: { ...device.active!, storedRevisionMatches: false } }, { bank: 2, slot: 1 }, false)).toBe(false);
-    expect(activeRevisionMatchesDraft(device, { bank: 2, slot: 2 }, false)).toBe(false);
+  it("requires a generation for presets with a scene set", () => {
+    const withoutGeneration = { ...device, active: { bank: 2, slot: 1, storedRevisionMatches: true } };
+    expect(activeRevisionMatchesDraft(withoutGeneration, { bank: 2, slot: 1 }, false, true)).toBe(false);
+  });
+
+  it.each([true, false])("rejects dirty, stale, and different-slot documents (hasSceneSet=%s)", (hasSceneSet) => {
+    expect(activeRevisionMatchesDraft(device, { bank: 2, slot: 1 }, true, hasSceneSet)).toBe(false);
+    expect(activeRevisionMatchesDraft({ ...device, active: { ...device.active!, storedRevisionMatches: false } }, { bank: 2, slot: 1 }, false, hasSceneSet)).toBe(false);
+    expect(activeRevisionMatchesDraft(device, { bank: 2, slot: 2 }, false, hasSceneSet)).toBe(false);
   });
 });
