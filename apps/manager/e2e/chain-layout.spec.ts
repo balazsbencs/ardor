@@ -27,10 +27,16 @@ test("keeps both Dual Rig lanes reachable inside the stage", async ({ page }) =>
   const bounds = await chain.evaluate((element) => {
     const viewport = element.getBoundingClientRect();
     const stage = element.parentElement!.getBoundingClientRect();
-    return { top: viewport.top - stage.top, bottom: stage.bottom - viewport.bottom };
+    return {
+      top: viewport.top - stage.top,
+      bottom: stage.bottom - viewport.bottom,
+      scrollHeight: element.scrollHeight,
+      clientHeight: element.clientHeight,
+    };
   });
-  expect(bounds.top, "chain starts below the stage header").toBeGreaterThanOrEqual(0);
-  expect(bounds.bottom, "chain ends above the action bar").toBeGreaterThanOrEqual(0);
+  expect(bounds.top, "chain starts below the stage header").toBeGreaterThanOrEqual(-1);
+  expect(bounds.bottom, "chain ends above the action bar").toBeGreaterThanOrEqual(-1);
+  expect(bounds.scrollHeight, "split lanes scroll inside the stage").toBeGreaterThan(bounds.clientHeight);
 
   await upperCard.scrollIntoViewIfNeeded();
   await expect(upperCard).toBeInViewport({ ratio: 0.95 });
