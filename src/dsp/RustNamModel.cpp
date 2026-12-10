@@ -1,10 +1,13 @@
 #include "RustNamModel.h"
 #include "NAM/dsp.h"
+#include "NAM/slimmable.h"
 #include <algorithm>
 #include <cstdint>
 #include <cmath>
 #include <limits>
+#include <mutex>
 #include <stdexcept>
+#include <vector>
 
 extern "C" {
 struct ArdorRustNam;
@@ -76,13 +79,26 @@ private:
   bool failed_=false;
   void latchFault() { failed_=true; if(fault_) fault_->store(true,std::memory_order_relaxed); }
 };
+void applyMetadata(nam::DSP& dsp, const nlohmann::json& document) {
+  if (!document.contains("metadata") || !document["metadata"].is_object()) return;
+  const auto& metadata = document["metadata"];
+  if (metadata.contains("loudness") && metadata["loudness"].is_number())
+    dsp.SetLoudness(metadata["loudness"].get<double>());
+  if (metadata.contains("input_level_dbu") && metadata["input_level_dbu"].is_number())
+    dsp.SetInputLevel(metadata["input_level_dbu"].get<double>());
+  if (metadata.contains("output_level_dbu") && metadata["output_level_dbu"].is_number())
+    dsp.SetOutputLevel(metadata["output_level_dbu"].get<double>());
+}
+double expectedSampleRate(const nlohmann::json& document) {
+  if (document.contains("sample_rate") && document["sample_rate"].is_number())
+    return document["sample_rate"].get<double>();
+  return -1.0;
+}
 class RustNamModel final : public nam::DSP {
 public:
   RustNamModel(ArdorRustNam* handle, const nlohmann::json& document, std::atomic<bool>* fault)
-    : nam::DSP(1, 1, document.value("sample_rate", -1.0)), handle_(handle), fault_(fault) {
-    const auto metadata = document.value("metadata", nlohmann::json::object());
-    if (metadata.contains("loudness") && metadata["loudness"].is_number()) SetLoudness(metadata["loudness"].get<double>());
-    if (metadata.contains("input_level_dbu") && metadata["input_level_dbu"].is_number()) SetInputLevel(metadata["input_level_dbu"].get<double>());
+    : nam::DSP(1, 1, expectedSampleRate(document)), handle_(handle), fault_(fault) {
+    applyMetadata(*this, document);
   }
   ~RustNamModel() override { ardor_nam_rs_destroy(handle_); }
   void process(NAM_SAMPLE** input, NAM_SAMPLE** output, int frames) override {
@@ -109,9 +125,95 @@ private:
   std::atomic<bool>* fault_;
   bool failed_=false;
 };
+struct RustSubmodel {
+  double maxValue;
+  std::unique_ptr<nam::DSP> model;
+};
+class RustSlimmableContainer final : public nam::DSP, public nam::SlimmableModel {
+public:
+  RustSlimmableContainer(std::vector<RustSubmodel> submodels, const nlohmann::json& document)
+    : nam::DSP(1, 1, expectedSampleRate(document)), submodels_(std::move(submodels)) {
+    applyMetadata(*this, document);
+    activeIndex_.store(submodels_.size() - 1, std::memory_order_relaxed);
+  }
+  void process(NAM_SAMPLE** input, NAM_SAMPLE** output, int frames) override {
+    const size_t idx = activeIndex_.load(std::memory_order_acquire);
+    submodels_[idx].model->process(input, output, frames);
+  }
+  void prewarm() override {
+    const size_t idx = activeIndex_.load(std::memory_order_acquire);
+    submodels_[idx].model->prewarm();
+  }
+  int GetPrewarmSamples() override {
+    const size_t idx = activeIndex_.load(std::memory_order_acquire);
+    return submodels_[idx].model->GetPrewarmSamples();
+  }
+  void SetPrewarmOnReset(bool value) override {
+    nam::DSP::SetPrewarmOnReset(value);
+    for (auto& sm : submodels_) sm.model->SetPrewarmOnReset(value);
+  }
+  void Reset(double rate, int maxFrames) override {
+    std::lock_guard<std::mutex> lock(mutex_);
+    mExternalSampleRate = rate;
+    mHaveExternalSampleRate = true;
+    SetMaxBufferSize(maxFrames);
+    prepared_ = true;
+    const size_t idx = activeIndex_.load(std::memory_order_acquire);
+    submodels_[idx].model->Reset(rate, maxFrames);
+  }
+  void SetSlimmableSize(double val) override {
+    size_t idx = submodels_.size() - 1;
+    for (size_t i = 0; i < submodels_.size(); ++i) {
+      if (val < submodels_[i].maxValue) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx == activeIndex_.load(std::memory_order_acquire)) return;
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (idx == activeIndex_.load(std::memory_order_acquire)) return;
+    if (prepared_) {
+      submodels_[idx].model->Reset(mExternalSampleRate, GetMaxBufferSize());
+    }
+    activeIndex_.store(idx, std::memory_order_release);
+  }
+  std::vector<double> GetSlimmableSizeBreakpoints() const override {
+    std::vector<double> breakpoints;
+    breakpoints.reserve(submodels_.size() > 0 ? submodels_.size() - 1 : 0);
+    for (size_t i = 0; i + 1 < submodels_.size(); ++i)
+      breakpoints.push_back(submodels_[i].maxValue);
+    return breakpoints;
+  }
+private:
+  std::vector<RustSubmodel> submodels_;
+  std::atomic<size_t> activeIndex_{0};
+  std::mutex mutex_;
+  bool prepared_ = false;
+};
 }
 std::unique_ptr<nam::DSP> createRustNamModel(const nlohmann::json& document, double sampleRate, int maxBlockSize, std::atomic<bool>* fault) {
   const auto architecture = document.value("architecture", std::string{});
+  if (architecture == "SlimmableContainer") {
+    if (!document.contains("config") || !document["config"].is_object()) return {};
+    const auto& cfg = document["config"];
+    if (!cfg.contains("submodels") || !cfg["submodels"].is_array() || cfg["submodels"].empty()) return {};
+    const double parentRate = expectedSampleRate(document);
+    std::vector<RustSubmodel> submodels;
+    submodels.reserve(cfg["submodels"].size());
+    for (const auto& entry : cfg["submodels"]) {
+      if (!entry.is_object() || !entry.contains("max_value") || !entry["max_value"].is_number()
+          || !entry.contains("model") || !entry["model"].is_object()) return {};
+      const double maxVal = entry["max_value"].get<double>();
+      if (!std::isfinite(maxVal) || (!submodels.empty() && maxVal <= submodels.back().maxValue)) return {};
+      auto child = createRustNamModel(entry["model"], sampleRate, maxBlockSize, fault);
+      if (!child) return {};
+      const double childRate = child->GetExpectedSampleRate();
+      if (childRate > 0.0 && parentRate > 0.0 && std::abs(childRate - parentRate) > 0.5) return {};
+      submodels.push_back({maxVal, std::move(child)});
+    }
+    if (submodels.back().maxValue < 1.0) return {};
+    return std::make_unique<RustSlimmableContainer>(std::move(submodels), document);
+  }
   if (architecture != "WaveNet" && architecture != "LSTM") return {};
   // Channel-slicing and nested condition DSPs retain their established C++ path.
   if (requiresCpp(document.at("config")) || !std::isfinite(sampleRate) || sampleRate < 1

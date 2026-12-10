@@ -9,8 +9,8 @@ qualification and remaining limits. C++ fallback does not qualify as Rust suppor
 
 C++ remains the default, and `ARDOR_ENABLE_RUST_NAM` defaults to OFF. Unsupported
 layouts fall back as whole model trees and report C++; this includes A1 runtime
-HyperWaveNet updates, grouped/projected weight updates, ordinary snapshot
-SlimmableContainers and nested condition DSPs. The prototype adds no manager
+HyperWaveNet updates, grouped/projected weight updates, channel-slicing
+slimmable layers and nested condition DSPs. The prototype adds no manager
 setting and changes no saved presets.
 
 The experimental backend pins upstream NeuralAmpModeler-rs at

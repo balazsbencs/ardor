@@ -104,8 +104,29 @@ int main(int argc, char** argv) try {
   ardor::NamProcessor fallback(ardor::NamBackend::Rust);
   require(fallback.loadDocument(read(std::string(ARDOR_SOURCE_DIR)+"/assets/nam/Ardor-Parametric-Overdrive-Demo.nam"),48000,64), "concat Rust load failed");
   require(fallback.backend()==ardor::NamBackend::Rust, "concat model should use Rust");
-  require(fallback.loadDocument(read(core+"/example_models/slimmable_container.nam"),48000,64), "tiered fallback failed");
-  require(fallback.backend()==ardor::NamBackend::Cpp, "tiered model should use C++");
+  // Snapshot SlimmableContainers (e.g. Tone3000 A2 Nano+Full captures) run on Rust at every tier.
+  const auto a2Container = read(core + "/example_models/A2.nam");
+  for (float tier : {0.0f, 1.0f}) {
+    ardor::NamProcessor cpp(ardor::NamBackend::Cpp), rust(ardor::NamBackend::Rust);
+    require(cpp.loadDocument(a2Container, 48000, 128, tier), "C++ A2 container load failed");
+    require(rust.loadDocument(a2Container, 48000, 128, tier), "Rust A2 container load failed");
+    require(rust.backend() == ardor::NamBackend::Rust, "A2 SlimmableContainer should use Rust");
+    std::vector<float> input(256), a(256), b(256);
+    double error = 0, power = 0;
+    for (int block = 0; block < 20; ++block) {
+      for (size_t i = 0; i < input.size(); ++i)
+        input[i] = 0.2f * std::sin(static_cast<float>(block * input.size() + i) * 0.137f);
+      cpp.processBlock(input.data(), a.data(), input.size());
+      rust.processBlock(input.data(), b.data(), input.size());
+      for (size_t i = 0; i < input.size(); ++i) {
+        const double d = static_cast<double>(a[i]) - b[i];
+        error += d * d; power += static_cast<double>(a[i]) * a[i];
+      }
+    }
+    require(error / std::max(power, 1e-30) < 1e-8, "A2 SlimmableContainer parity failed");
+  }
+  require(fallback.loadDocument(read(core+"/example_models/slimmable_container.nam"),48000,64), "tiered container load failed");
+  require(fallback.backend()==ardor::NamBackend::Rust, "tiered WaveNet/LSTM container should use Rust");
   auto wrongRate=models.front(); wrongRate["sample_rate"]=44100;
   require(!fallback.loadDocument(wrongRate,48000,64) && !fallback.loaded(), "sample rate mismatch accepted");
   require(!fallback.loadDocument(nlohmann::json::object(),48000,64) && !fallback.loaded(), "malformed reload retained model");
