@@ -2,6 +2,12 @@
 
 All notable changes are generated from Conventional Commit messages.
 
+## [0.1.137](https://github.com/balazsbencs/ardor/compare/v0.1.136...v0.1.137) (2026-12-10)
+
+### Performance Improvements
+
+* **dsp:** optimize convolution reverb, delay interpolation, and reverb hot paths ([1d2a20b](https://github.com/balazsbencs/ardor/commit/1d2a20b415d917e1cbc2adad5325dad87269fa92))
+
 ## [0.1.136](https://github.com/balazsbencs/ardor/compare/v0.1.133...v0.1.136) (2026-12-08)
 
 ### Features
