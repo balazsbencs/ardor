@@ -1,3 +1,4 @@
+#include "audio/PreviewSession.h"
 #if defined(ARDOR_HAS_UI) && !defined(ARDOR_UI_BACKEND_FBDEV)
 #define SDL_MAIN_HANDLED
 #endif
@@ -912,6 +913,28 @@ int main(int argc, char** argv)
     // Realtime slot mode: unique_ptr engine enables stop/swap/restart switching
     if (args.realtime && args.presetSlotMode) {
       auto liveEngine = std::make_unique<ardor::PedalEngine>();
+      std::unique_ptr<ardor::PreviewSession> managerPreview;
+      bool managerControlAltered = false;
+      std::vector<ardor::PresetSceneTarget> managerPerformanceTargets;
+      const auto rememberManagerPerformance = [&](ardor::PresetSceneTarget target) {
+        auto existing = std::find_if(managerPerformanceTargets.begin(), managerPerformanceTargets.end(),
+          [&](const auto& item) { return item.target == target.target && item.blockId == target.blockId
+            && item.parameter == target.parameter; });
+        if (existing == managerPerformanceTargets.end()) managerPerformanceTargets.push_back(std::move(target));
+        else *existing = std::move(target);
+      };
+      const auto rememberManagerMidi = [&](const ardor::PresetMidiValue& mapped) {
+        const auto& action = mapped.action;
+        rememberManagerPerformance({
+          action.target == ardor::PresetMidiTargetType::BlockEnabled
+            ? ardor::PresetSceneTargetType::BlockEnabled : ardor::PresetSceneTargetType::Parameter,
+          action.blockId, action.parameter, {},
+          action.target == ardor::PresetMidiTargetType::BlockEnabled
+            ? nlohmann::json(mapped.value >= 0.5f) : nlohmann::json(mapped.value)});
+      };
+      const auto interruptManagerPreview = [&](const std::string& reason) {
+        if (managerPreview) managerPreview->interrupt(reason);
+      };
       ardor::PresetStore store(args.dataRoot);
       ardor::Preset activePreset;
       std::string loadError;
@@ -1005,6 +1028,7 @@ int main(int argc, char** argv)
         return 1;
       }
       DeviceRecoveryController deviceRecovery;
+      managerPreview = std::make_unique<ardor::PreviewSession>(args.dataRoot, loadOptions);
 
       ardor::ControlState controls{args.slot, 80};
       ardor::FootswitchGesture footswitchGesture;
@@ -1174,6 +1198,7 @@ int main(int argc, char** argv)
             }
           },
           [&]() {
+            interruptManagerPreview("The preset was saved from the pedal");
             std::string saveError;
             if (!ardor::previewIsSynchronized(uiState)) {
               ardor::setUiStatus(uiState, "Effect chain is still applying", true);
@@ -1188,6 +1213,8 @@ int main(int argc, char** argv)
             }
           },
           [&](const std::string& blockId, std::size_t bandIndex, const ardor::EqBandParams& params) {
+            interruptManagerPreview("A pedal control changed");
+            managerControlAltered = true;
             if (!liveEngine->setParametricEqBand(blockId, bandIndex, params)) {
               std::cerr << "Unable to update EQ band for block " << blockId << "\n";
               return false;
@@ -1195,6 +1222,8 @@ int main(int argc, char** argv)
             return true;
           },
           [&](const std::string& blockId, const std::string& key, float normalized) {
+            interruptManagerPreview("A pedal control changed");
+            managerControlAltered = true;
             if (!liveEngine->setDaisyParameter(blockId, key, normalized)) {
               std::cerr << "Unable to update Daisy parameter " << blockId << ":" << key << "\n";
               return false;
@@ -1202,6 +1231,8 @@ int main(int argc, char** argv)
             return true;
           },
           [&](const std::string& blockId, const std::string& key, float value) {
+            interruptManagerPreview("A pedal control changed");
+            managerControlAltered = true;
             if (!liveEngine->setCompressorParameter(blockId, key, value)) {
               std::cerr << "Unable to update compressor parameter " << blockId << ":" << key << "\n";
               return false;
@@ -1209,6 +1240,8 @@ int main(int argc, char** argv)
             return true;
           },
           [&](const std::string& blockId, const std::string& key, float value) {
+            interruptManagerPreview("A pedal control changed");
+            managerControlAltered = true;
             if (!liveEngine->setNoiseGateParameter(blockId, key, value)) {
               std::cerr << "Unable to update noise gate parameter " << blockId << ":" << key << "\n";
               return false;
@@ -1216,6 +1249,8 @@ int main(int argc, char** argv)
             return true;
           },
           [&](const std::string& blockId, const std::string& key, float value) {
+            interruptManagerPreview("A pedal control changed");
+            managerControlAltered = true;
             if (!liveEngine->setWahParameter(blockId, key, value)) {
               std::cerr << "Unable to update wah parameter " << blockId << ":" << key << "\n";
               return false;
@@ -1223,6 +1258,8 @@ int main(int argc, char** argv)
             return true;
           },
           [&](const std::string& blockId, const std::string& key, float value) {
+            interruptManagerPreview("A pedal control changed");
+            managerControlAltered = true;
             // Block identifiers are unique, so the first setter that recognises
             // this one is the right owner. Distortion must stay on this live
             // path: promoting the first touch to a structural preview blocks
@@ -1240,10 +1277,14 @@ int main(int argc, char** argv)
             return false;
           },
           [&](float inputGainDb, float outputGainDb) {
+            interruptManagerPreview("A pedal control changed");
+            managerControlAltered = true;
             liveEngine->setInputGain(ardor::dbToGain(inputGainDb));
             liveEngine->setOutputGain(ardor::dbToGain(outputGainDb));
           },
           [&](float levelDb, float mix) {
+            interruptManagerPreview("A pedal control changed");
+            managerControlAltered = true;
             liveEngine->setCabLevel(ardor::dbToGain(levelDb));
             liveEngine->setCabMix(mix);
           },
@@ -1314,6 +1355,8 @@ int main(int argc, char** argv)
             return globalSettings.saveControlInputs(settings, error);
           },
           [&](const std::string& blockId, bool enabled) {
+            interruptManagerPreview("A pedal control changed");
+            managerControlAltered = true;
             if (!liveEngine->setBlockEnabled(blockId, enabled)) return false;
             if (auto* block = findPresetBlock(activePreset, blockId)) {
               block->enabled = enabled;
@@ -1322,6 +1365,8 @@ int main(int argc, char** argv)
           },
           [&](const std::string& blockId, ardor::EqPassFilterKind kind,
               const ardor::EqPassFilterParams& params) {
+            interruptManagerPreview("A pedal control changed");
+            managerControlAltered = true;
             if (!liveEngine->setParametricEqPassFilter(blockId, kind, params)) {
               std::cerr << "Unable to update EQ pass filter for block " << blockId << "\n";
               return false;
@@ -1615,6 +1660,8 @@ int main(int argc, char** argv)
           if (!applyPresetMidiValue(*liveEngine, activePreset, value)) {
             std::cerr << "MIDI scene target is not live-controllable: "
                       << value.action.blockId << ":" << value.action.parameter << "\n";
+          } else {
+            rememberManagerMidi(value);
           }
         }
         expressionPickup.reset();
@@ -1706,6 +1753,7 @@ int main(int argc, char** argv)
       const auto syncSceneDraft = [&]() {
         if (!args.enableUi || !ui || publishedSceneDraft == uiState.sceneDraftRevision
             || !ardor::previewIsSynchronized(uiState)) return;
+        interruptManagerPreview("The pedal scene draft changed");
         publishedSceneDraft = uiState.sceneDraftRevision;
         const auto& draft = uiState.bank.presets[uiState.activePreset];
         if (!draft.sceneSet || !activePreset.sceneSet) return;
@@ -1752,7 +1800,7 @@ int main(int argc, char** argv)
         return {};
       };
       using PublishedSceneStatus = std::tuple<int, int, std::string, std::string, std::uint64_t,
-                                              int, ardor::RuntimeSceneStatus>;
+                                              int, ardor::RuntimeSceneStatus, std::string, bool>;
       std::optional<PublishedSceneStatus> lastPublishedSceneStatus;
       const auto publishSceneStatus = [&](const ardor::SceneTransitionTelemetry& telemetry) {
         if (!runtimePresetAvailable) return;
@@ -1782,11 +1830,12 @@ int main(int argc, char** argv)
         }
         const auto revision = status.recallBlocked.empty() ? activePresetRevision : std::string{};
         PublishedSceneStatus published{activeSelection.bank, activeSelection.slot, activePreset.name,
-                                       revision, generation, current, status};
+                                       revision, generation, current, status, managerPreview->activationId(), managerPreview->active()};
         if (published == lastPublishedSceneStatus) return;
         std::string error;
         if (ardor::writeRuntimeActivePreset(args.dataRoot, activeSelection.bank, activeSelection.slot,
-              activePreset.name, error, generation, sceneId, current, revision, &status)) {
+              activePreset.name, error, generation, sceneId, current, revision, &status,
+              managerPreview->activationId(), managerPreview->available(), managerPreview->active())) {
           lastPublishedSceneStatus = std::move(published);
         } else {
           std::cerr << "Warning: could not publish live scene state: " << error << "\n";
@@ -1804,6 +1853,7 @@ int main(int argc, char** argv)
         pendingSceneRequestId = 0;
       };
       const auto requestSceneSelection = [&](int index, std::string remoteRequestId = {}) {
+        interruptManagerPreview("The audible scene changed");
 #if defined(ARDOR_HAS_UI)
         syncSceneDraft();
 #endif
@@ -1848,6 +1898,7 @@ int main(int argc, char** argv)
         pendingSceneGeneration = request.presetGeneration;
         pendingSceneIdentity = identity;
         if (!preservesSound) {
+          managerPerformanceTargets.clear();
           sceneAltered = false;
           scenePedalOverride = false;
           sceneMidiOverride = false;
@@ -1882,6 +1933,8 @@ int main(int argc, char** argv)
             else ardor::enterPresetMode(uiState);
           });
         ui->setSceneTargetAction([&](std::size_t, float) {
+          interruptManagerPreview("A pedal scene control changed");
+          managerControlAltered = true;
           return liveEngine->scenesPrepared();
         });
         ui->setSceneCaptureAction([&]() {
@@ -2072,11 +2125,14 @@ int main(int argc, char** argv)
           auto activationPreset = *loopReturnPreset;
           if (activationPreset.sceneSet && !loopReturnSceneId.empty())
             activationPreset.sceneSet->defaultSceneId = loopReturnSceneId;
+          interruptManagerPreview("The active preset is changing");
           const auto activation = ardor::prepareAndActivateDraft(
             liveEngine, activationPreset, args.dataRoot, loadOptions,
             static_cast<float>(controls.masterVolume) / 100.0f,
             [&](ardor::PedalEngine& prepared) { return backend.replaceEngine(prepared); });
           if (activation.activated()) {
+            managerControlAltered = false;
+            managerPerformanceTargets.clear();
             activePreset = std::move(*loopReturnPreset);
             activePresetRevision = std::move(loopReturnRevision);
             loopReturnSceneId.clear();
@@ -2139,6 +2195,7 @@ int main(int argc, char** argv)
             if (activationPreset.sceneSet && !loaded.destinationSceneId.empty())
               activationPreset.sceneSet->defaultSceneId = loaded.destinationSceneId;
             const auto previousSceneIdentity = liveEngine->sceneTransitionTelemetry().destinationIdentity;
+            interruptManagerPreview("The active preset is changing");
             const auto activation = ardor::prepareAndActivateLoopSession(
               liveEngine, activationPreset, loaded.pausedSessionView(), args.dataRoot,
               loadOptions, looperMemoryBudget,
@@ -2157,6 +2214,8 @@ int main(int argc, char** argv)
                   if (index >= 0) loopReturnSceneId = activePreset.sceneSet->scenes[index].id;
                 }
               }
+              managerControlAltered = false;
+              managerPerformanceTargets.clear();
               activePreset = std::move(loaded.preset);
               activePresetRevision.clear();
               runtimePresetAvailable = true;
@@ -2231,6 +2290,7 @@ int main(int argc, char** argv)
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
 #endif
         if (backend.deviceStopped()) {
+          interruptManagerPreview("Audio is unavailable");
           const bool startingRecovery = !deviceRecovery.pending();
           const auto recoveryResult = deviceRecovery.service(backend, *liveEngine, options);
 #if defined(ARDOR_HAS_UI)
@@ -2405,18 +2465,22 @@ int main(int argc, char** argv)
             }
             if (presetMidiMapper.handles(message)) {
               for (const auto& value : presetMidiMapper.map(message)) {
+                interruptManagerPreview("A MIDI control changed");
                 if (!applyPresetMidiValue(*liveEngine, activePreset, value)) {
                   std::cerr << "MIDI mapping target is not live-controllable: "
                             << value.action.blockId << ":" << value.action.parameter << "\n";
-                } else if (const auto targetIndex = sceneTargetIndex(
-                             activePreset, value.action.blockId, value.action.parameter,
-                             value.action.target == ardor::PresetMidiTargetType::BlockEnabled
-                               ? ardor::PresetSceneTargetType::BlockEnabled
-                               : ardor::PresetSceneTargetType::Parameter)) {
-                  liveEngine->tryOverrideSceneTarget(*targetIndex, value.value);
-                  sceneAltered = true;
-                  scenePedalOverride = false;
-                  sceneMidiOverride = true;
+                } else {
+                  rememberManagerMidi(value);
+                  if (const auto targetIndex = sceneTargetIndex(
+                        activePreset, value.action.blockId, value.action.parameter,
+                        value.action.target == ardor::PresetMidiTargetType::BlockEnabled
+                          ? ardor::PresetSceneTargetType::BlockEnabled
+                          : ardor::PresetSceneTargetType::Parameter)) {
+                    liveEngine->tryOverrideSceneTarget(*targetIndex, value.value);
+                    sceneAltered = true;
+                    scenePedalOverride = false;
+                    sceneMidiOverride = true;
+                  }
                 }
               }
               continue;
@@ -2460,10 +2524,16 @@ int main(int argc, char** argv)
               }
 #endif
               const bool expressionAccepted = expressionPickup.observe(*position);
+              if (expressionAccepted && activePreset.expression) {
+                interruptManagerPreview("The expression pedal changed");
+              }
               if (expressionAccepted && activePreset.expression.has_value()
                   && applyExpressionPosition(*liveEngine, activePreset, *position)) {
                 expressionTargetWarningPrinted = false;
                 const auto& assignment = *activePreset.expression;
+                rememberManagerPerformance({ardor::PresetSceneTargetType::Parameter,
+                  assignment.blockId, assignment.parameter, {},
+                  ardor::expressionValueAt(assignment, *position)});
                 if (const auto targetIndex = sceneTargetIndex(
                       activePreset, assignment.blockId, assignment.parameter,
                       ardor::PresetSceneTargetType::Parameter)) {
@@ -2543,6 +2613,7 @@ int main(int argc, char** argv)
                 if (ardor::sceneIdentity(scene.id) == identity) previewPreset.sceneSet->defaultSceneId = scene.id;
               }
             }
+            interruptManagerPreview("The active preset is changing");
             const auto activation = ardor::prepareAndActivateDraft(
               liveEngine, previewPreset, args.dataRoot,
               loadOptions, static_cast<float>(controls.masterVolume) / 100.0f,
@@ -2567,6 +2638,8 @@ int main(int argc, char** argv)
               std::cerr << "Slow live chain preview: " << totalMs << "ms operation='" << operation << "'\n";
             }
             if (activation.activated()) {
+              managerControlAltered = false;
+              managerPerformanceTargets.clear();
               runtime.changePreset();
               liveEngine->setEffectsBypassed(runtime.effectsBypassed());
               if (previewPreset.sceneSet) previewPreset.sceneSet->defaultSceneId = authoredDefault;
@@ -2622,6 +2695,27 @@ int main(int argc, char** argv)
               }
             }
           }
+        }
+#endif
+        std::string previewBlocked = remoteRecallBlock();
+        if (previewBlocked.empty() && (!runtimePresetAvailable || managerControlAltered))
+          previewBlocked = "Reload the preset to resolve pedal performance edits";
+        if (previewBlocked.empty() && looperController.sessionLocked())
+          previewBlocked = "Close the loop session before previewing";
+        const auto previewScene = liveEngine->sceneTransitionTelemetry();
+        if (previewBlocked.empty() && (previewScene.transitioning || pendingSceneRequestId != 0))
+          previewBlocked = "Wait for the scene recall to finish";
+        const auto revisionBeforePreview = activePresetRevision;
+        managerPreview->poll(*liveEngine, activePreset, activePresetRevision,
+          activeSelection.bank, activeSelection.slot,
+          static_cast<std::size_t>(std::max(0, sceneIndexForIdentity(previewScene.currentIdentity))),
+          previewBlocked, managerPerformanceTargets);
+        if (activePresetRevision != revisionBeforePreview)
+          managerPerformanceTargets = managerPreview->performanceTargets();
+#if defined(ARDOR_HAS_UI)
+        if (args.enableUi && ui && activePresetRevision != revisionBeforePreview) {
+          ardor::replaceActivePreset(uiState, activePreset);
+          uiState.bank.presets[uiState.activePreset].storedRevision = activePresetRevision;
         }
 #endif
         if (now >= nextSceneTelemetryPoll) {
@@ -2768,6 +2862,7 @@ int main(int argc, char** argv)
             }
             activationPreset.sceneSet->defaultSceneId = applySceneId;
           }
+          interruptManagerPreview("The active preset is changing");
           const auto activation = ardor::prepareAndActivatePreset(
             liveEngine, activeSelection, activationPreset, {targetBank, nextSlot}, args.dataRoot,
             loadOptions, static_cast<float>(controls.masterVolume) / 100.0f,
@@ -2806,6 +2901,8 @@ int main(int argc, char** argv)
                                replaceResultName(activation.replacementResult));
             return 1;
           }
+          managerControlAltered = false;
+          managerPerformanceTargets.clear();
           runtime.changePreset();
           liveEngine->setEffectsBypassed(runtime.effectsBypassed());
           activePreset = std::move(targetPreset);

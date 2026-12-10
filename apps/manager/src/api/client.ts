@@ -1,3 +1,4 @@
+import { PreviewConnection } from "./preview";
 import type { ModelLibraryEdit } from "./types";
 import type {
   ApplyPresetResponse,
@@ -40,6 +41,10 @@ export class ArdorApiClient implements ManagerTransport {
     this.token = config.token;
     this.fetchImpl = config.fetchImpl ?? globalThis.fetch.bind(globalThis);
     this.timeoutMs = config.timeoutMs ?? 10_000;
+  }
+
+  openPreview(): Promise<PreviewConnection> {
+    return PreviewConnection.connect(this.baseUrl, this.token);
   }
 
   getDevice(): Promise<DeviceStatus> {

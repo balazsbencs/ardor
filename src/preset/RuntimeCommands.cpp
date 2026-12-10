@@ -143,12 +143,16 @@ bool writeRuntimeActivePreset(const std::filesystem::path& dataRoot,
                               int bank, int slot, const std::string& name,
                               std::string& error, std::uint64_t generation,
                               const std::string& liveSceneId, int liveSceneIndex,
-                              const std::string& revision, const RuntimeSceneStatus* scenes)
+                              const std::string& revision, const RuntimeSceneStatus* scenes,
+                              const std::string& activationId, bool previewAvailable, bool previewActive)
 {
   const auto path = dataRoot / "runtime" / "active-preset.json";
   nlohmann::json state{
     {"bank", bank}, {"slot", slot}, {"name", name},
   };
+  state["activationId"] = activationId;
+  state["liveParameterPreview"] = previewAvailable;
+  state["previewActive"] = previewActive;
   if (generation != 0) state["generation"] = generation;
   if (!liveSceneId.empty()) state["liveSceneId"] = liveSceneId;
   if (liveSceneIndex >= 0) state["liveSceneIndex"] = liveSceneIndex;

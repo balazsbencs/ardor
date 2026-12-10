@@ -457,6 +457,9 @@ if(NOT ARDOR_UI_BACKEND STREQUAL "none")
 endif()
 
 add_library(ardor_audio
+  src/audio/PreviewSession.cpp
+  src/audio/LivePreview.cpp
+  src/audio/PreviewPreset.cpp
   src/audio/MiniaudioBackend.cpp
   src/audio/EngineLoader.cpp
   src/audio/WdwRoutingBuilder.cpp
@@ -1049,4 +1052,10 @@ if(ARDOR_BUILD_POG3_HEADROOM_PROBE)
   add_executable(pedal-pog3-audition EXCLUDE_FROM_ALL tests/pog3_device_audition.cpp)
   target_include_directories(pedal-pog3-audition PRIVATE ${ALSA_INCLUDE_DIRS} ${ARDOR_FFTW_INCLUDE_DIR})
   target_link_libraries(pedal-pog3-audition PRIVATE ardor_pog3 ${ALSA_LIBRARIES} Threads::Threads)
+endif()
+
+if(UNIX)
+  add_executable(pedal-live-preview-smoke tests/live_preview_smoke.cpp)
+  target_link_libraries(pedal-live-preview-smoke PRIVATE ardor_audio)
+  add_test(NAME pedal-live-preview-smoke COMMAND pedal-live-preview-smoke)
 endif()

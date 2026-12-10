@@ -70,6 +70,11 @@ export function EditRail({ drawer, focused, onOpen, addBlocked, onAdd, onDone }:
         </div>
       )}
       <span className="rail__push" />
+      {editor.preview.available && <Button variant="secondary"
+        disabled={editor.saving || editor.preview.status === "Starting preview"}
+        aria-pressed={editor.preview.active} onClick={() => void editor.preview.toggle()}>
+        {editor.preview.active ? "Stop preview" : "Live Preview"}
+      </Button>}
       <LiveState />
       {drawer !== "none" && <Button variant="primary" className="rail__done" onClick={onDone}>Done</Button>}
     </nav>

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -302,11 +302,13 @@ describe("StageWorkspace unsaved-changes guard", () => {
     const { editor } = renderWithEditor(stage());
     const dialog = await editName();
     await userEvent.click(within(dialog).getByRole("button", { name: "Discard" }));
+    await waitFor(() => {
+      expect(editor().editor.location).toEqual({ bank: 0, slot: 1 });
+      expect(editor().present.name).toBe("Other");
+      expect(editor().dirty).toBe(false);
+    });
     expect(session.selectLocation).toHaveBeenCalledWith({ bank: 0, slot: 1 });
     expect(session.saveCurrent).not.toHaveBeenCalled();
-    expect(editor().editor.location).toEqual({ bank: 0, slot: 1 });
-    expect(editor().present.name).toBe("Other");
-    expect(editor().dirty).toBe(false);
   });
 });
 
