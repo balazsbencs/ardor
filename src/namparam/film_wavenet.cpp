@@ -26,7 +26,8 @@ public:
   static constexpr int kMaxParams = 16;
 
   ParametricA2FastModel(std::vector<float> weights, double expected_sample_rate,
-                        int num_params, std::vector<ParamSpec> param_defs);
+                        int num_params, std::vector<ParamSpec> param_defs,
+                        std::unique_ptr<DSP> inference, ModulationSetter setter);
   ~ParametricA2FastModel() override = default;
 
   void SetParams(std::span<const float> values) override;
@@ -123,6 +124,8 @@ private:
   float _dc_y_prev = 0.0f;
 
   int _prewarm_samples = 0;
+  std::unique_ptr<DSP> _inference;
+  ModulationSetter _set_modulation;
 
   void _load_weights(std::vector<float>& weights);
   // Rebuild _film_gamma/_film_beta for all layers from _values. Audio thread only.
@@ -142,11 +145,14 @@ template <int Channels>
 ParametricA2FastModel<Channels>::ParametricA2FastModel(std::vector<float> weights,
                                                         double expected_sample_rate,
                                                         int num_params,
-                                                        std::vector<ParamSpec> param_defs)
+                                                        std::vector<ParamSpec> param_defs,
+                                                        std::unique_ptr<DSP> inference, ModulationSetter setter)
 : DSP(/*in_channels=*/1, /*out_channels=*/1, expected_sample_rate)
 , _num_params(num_params)
 , _param_defs(std::move(param_defs))
 , _values(num_params)
+, _inference(std::move(inference))
+, _set_modulation(std::move(setter))
 {
   for (int i = 0; i < kNumLayers; i++)
   {
@@ -287,6 +293,11 @@ void ParametricA2FastModel<Channels>::SetMaxBufferSize(int maxBufferSize)
 {
   DSP::SetMaxBufferSize(maxBufferSize);
 
+  if (_inference) {
+    _head_out.assign(static_cast<size_t>(maxBufferSize), 0.0f);
+    return;
+  }
+
   // Reset sizes reusable work/ring storage. Smoothing uses actual frames in process().
   _layer_in.assign(static_cast<size_t>(Channels) * maxBufferSize, 0.0f);
   _head_sum.assign(static_cast<size_t>(Channels) * maxBufferSize, 0.0f);
@@ -329,7 +340,11 @@ void ParametricA2FastModel<Channels>::Reset(double sampleRate, int maxBufferSize
   _dc_x_prev = 0.0f;
   _dc_y_prev = 0.0f;
   std::copy(_values.begin(), _values.end(), _knob_smoothed.begin());
-  DSP::Reset(sampleRate, maxBufferSize); // calls SetMaxBufferSize then prewarm()
+  if (_inference) {
+    _inference->SetPrewarmOnReset(false);
+    _inference->Reset(sampleRate, maxBufferSize);
+  }
+  DSP::Reset(sampleRate, maxBufferSize); // prewarm through the existing control path
 }
 
 // --- Ring write (identical to A2FastModel) ---
@@ -1434,6 +1449,18 @@ void ParametricA2FastModel<Channels>::process(NAM_SAMPLE** input, NAM_SAMPLE** o
   const NAM_SAMPLE* in0 = input[0];
   NAM_SAMPLE* out0 = output[0];
 
+  float* head_out = _head_out.data();
+  if (_inference) {
+    std::array<float, kNumLayers * Channels> gamma, beta;
+    for (int li=0; li<kNumLayers; ++li) {
+      std::copy(_film_gamma[li].begin(),_film_gamma[li].end(),gamma.begin()+li*Channels);
+      std::copy(_film_beta[li].begin(),_film_beta[li].end(),beta.begin()+li*Channels);
+    }
+    if (_set_modulation(*_inference,gamma,beta)) {
+      NAM_SAMPLE* inner_output[] = {head_out};
+      _inference->process(input,inner_output,num_frames);
+    } else std::fill_n(head_out,num_frames,0.0f);
+  } else {
   // Rechannel + float cond copy.
   float* cond = _cond.data();
   for (int f = 0; f < num_frames; f++)
@@ -1455,8 +1482,9 @@ void ParametricA2FastModel<Channels>::process(NAM_SAMPLE** input, NAM_SAMPLE** o
     _layer_forward(li, cond, num_frames);
 
   // Head: reads _head_sum (skip accumulator) via _head_ring_write.
-  float* head_out = _head_out.data();
   _head_forward(head_out, num_frames);
+
+  }
 
   // DC blocker: first-order IIR HP, fc ≈ 20 Hz. Matches ParametricWaveNet::process().
   float xp = _dc_x_prev, yp = _dc_y_prev;
@@ -1481,12 +1509,14 @@ struct ParametricA2FastConfig : public ModelConfig
   int channels = 0;
   int num_params = 0;
   std::vector<ParamSpec> param_defs;
+  std::unique_ptr<DSP> inference;
+  ModulationSetter setter;
 
   template <int C>
   std::unique_ptr<DSP> _make(std::vector<float>&& weights, double sampleRate)
   {
     return std::make_unique<ParametricA2FastModel<C>>(std::move(weights), sampleRate,
-                                                      num_params, param_defs);
+                                                      num_params, param_defs, std::move(inference), std::move(setter));
   }
 
   std::unique_ptr<DSP> create(std::vector<float> weights, double sampleRate) override
@@ -1511,12 +1541,16 @@ struct ParametricA2FastConfig : public ModelConfig
 };
 
 } // namespace
-std::unique_ptr<DSP> create(const nlohmann::json& document) {
+std::unique_ptr<DSP> create(const nlohmann::json& document, std::unique_ptr<DSP> inference, ModulationSetter setter) {
   const auto& config = document.at("config");
   auto parsed = ParametricA2FastConfig{};
   parsed.channels = config.at("layers").get<int>();
   parsed.param_defs = parse_param_specs({{"params", config.at("parametric").at("parameters")}}, "ParametricWaveNet");
   parsed.num_params = static_cast<int>(parsed.param_defs.size());
+  if (inference && (!setter || inference->NumInputChannels()!=1 || inference->NumOutputChannels()!=1))
+    throw std::runtime_error("Invalid FiLM inference replacement");
+  parsed.inference = std::move(inference);
+  parsed.setter = std::move(setter);
   auto weights = document.at("weights").get<std::vector<float>>();
   if (!std::all_of(weights.begin(), weights.end(), [](float v) {return std::isfinite(v);}))
     throw std::runtime_error("FiLM weights must be finite");

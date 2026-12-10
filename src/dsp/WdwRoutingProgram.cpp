@@ -540,6 +540,19 @@ std::size_t WdwRoutingProgram::alignmentDelayFrames(std::size_t lane) const noex
   return 0;
 }
 
+std::string WdwRoutingProgram::firstBackendFaultBlockId() const
+{
+  if (dryContext_ && dryContext_->chain) {
+    const std::string id = dryContext_->chain->firstBackendFaultBlockId();
+    if (!id.empty()) return "dry/" + id;
+  }
+  if (wetContext_ && wetContext_->chain) {
+    const std::string id = wetContext_->chain->firstBackendFaultBlockId();
+    if (!id.empty()) return "wet/" + id;
+  }
+  return {};
+}
+
 std::string WdwRoutingProgram::firstNonFiniteBlockId() const
 {
   if (dryContext_ && dryContext_->chain) {

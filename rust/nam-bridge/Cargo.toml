@@ -1,0 +1,21 @@
+[package]
+name = "ardor-nam-bridge"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+neural_amp_modeler_rs = { package = "NeuralAmpModeler-rs", git = "https://github.com/fabiohl/NeuralAmpModeler-rs", rev = "c412eaaaa7bfb989b32a2660719526a53eb13d5d", default-features = false }
+
+[dev-dependencies]
+serde_json = "1.0"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "unwind"

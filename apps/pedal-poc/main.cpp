@@ -19,6 +19,7 @@
 #include "control/LinuxInput.h"
 #endif
 #include "audio/WavIo.h"
+#include "dsp/NamProcessor.h"
 #include "dsp/PedalEngine.h"
 #include "dsp/Tuner.h"
 #include "preset/ChainPlan.h"
@@ -891,6 +892,13 @@ int main(int argc, char** argv)
 
     if (args.devices) {
       return printDevices(args.alsaExclusive);
+    }
+
+    if (ardor::NamProcessor::rustBackendAvailable()) {
+      const char* envBackend = std::getenv("ARDOR_NAM_BACKEND");
+      const bool forceCpp = envBackend != nullptr && std::string_view(envBackend) == "cpp";
+      ardor::NamProcessor::setDefaultBackend(forceCpp ? ardor::NamBackend::Cpp : ardor::NamBackend::Rust);
+      std::cerr << "NAM backend: " << (forceCpp ? "cpp (override)" : "rust (fallback: cpp)") << "\n";
     }
 
     if (args.realtime) {

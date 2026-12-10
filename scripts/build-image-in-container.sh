@@ -72,6 +72,21 @@ actual_version=$(sed -n 's/^export BR2_VERSION := //p' /buildroot/Makefile)
 [ "$actual_version" = "$BUILDROOT_VERSION" ] ||
   die "Buildroot source is $actual_version, expected $BUILDROOT_VERSION"
 
+ARDOR_ENABLE_RUST_NAM="${ARDOR_ENABLE_RUST_NAM:-ON}"
+export ARDOR_ENABLE_RUST_NAM
+if [ "$ARDOR_ENABLE_RUST_NAM" = "ON" ]; then
+  export CARGO_HOME=/buildroot/.rust/cargo
+  export RUSTUP_HOME=/buildroot/.rust/rustup
+  export PATH="$CARGO_HOME/bin:$PATH"
+  if [ ! -x "$CARGO_HOME/bin/cargo" ]; then
+    mkdir -p "$CARGO_HOME" "$RUSTUP_HOME"
+    curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | \
+      sh -s -- -y --profile minimal --default-toolchain stable --target aarch64-unknown-linux-gnu
+  else
+    rustup target add aarch64-unknown-linux-gnu >/dev/null
+  fi
+fi
+
 external=/ardor/buildroot/external
 generator="$external/board/ardor-pedal/setup-defconfig.sh"
 "$generator" --check "$external"

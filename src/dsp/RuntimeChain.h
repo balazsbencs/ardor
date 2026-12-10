@@ -30,11 +30,16 @@ namespace ardor {
 
 class IrConvolver;
 class NamProcessor;
+enum class NamBackend;
 struct DualRigLaneConfig;
 struct DualAmpLaneConfig;
 
 class RuntimeChain {
 public:
+  // Current latched inference failures; resets preserve faults until reload.
+  uint64_t backendFaultCount() const noexcept;
+  std::string firstBackendFaultBlockId() const;
+
   RuntimeChain();
   ~RuntimeChain();
   RuntimeChain(const RuntimeChain&) = delete;
@@ -81,6 +86,8 @@ public:
                                  const EqPassFilterParams& params);
   bool setDaisyParameter(const std::string& id, const std::string& key, float normalized);
   bool setNamParameter(const std::string& id, const std::string& name, float value);
+  // Control-thread diagnostics for a direct serial NAM block (no nested lanes).
+  std::optional<NamBackend> namBackend(const std::string& id) const;
   bool setCompressorParameter(const std::string& id, const std::string& key, float value);
   // Returns false (leaving outDb untouched) if `id` does not name a live
   // compressor block anywhere in the chain, including nested Dual Rig lanes.

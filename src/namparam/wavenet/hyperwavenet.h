@@ -3,6 +3,7 @@
 #pragma once
 
 #include <memory>
+#include <functional>
 #include <optional>
 #include <span>
 #include <vector>
@@ -47,12 +48,18 @@ public:
 
   void process(NAM_SAMPLE** input, NAM_SAMPLE** output, int num_frames) override;
   int GetPrewarmSamples() override;
+  // Control-thread only, before Reset: retain this model's hypernetwork/dirty
+  // semantics while replacing inference with a prepared DSP.
+  using WeightSetter = std::function<bool(DSP&, std::span<const float>)>;
+  void SetInference(std::unique_ptr<DSP> inference, WeightSetter setter);
   bool usesFastA2() const noexcept { return static_cast<bool>(_fast_a2); }
 protected:
   void SetMaxBufferSize(int maxBufferSize) override;
 
 private:
   std::unique_ptr<MutableA2> _fast_a2;
+  std::unique_ptr<DSP> _inference;
+  WeightSetter _set_weights;
   bool _update_convolutions = true;
   std::vector<ParamSpec> _param_specs;
   std::vector<float> _params;

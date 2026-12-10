@@ -169,3 +169,38 @@ jobs:
 
       - name: Run LVGL UI smoke test
         run: ctest --test-dir build-ui-ci --output-on-failure -R '^pedal-lvgl-ui-smoke$'
+
+  rust-nam:
+    name: Rust NAM backend
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Use GitHub mirror for Eigen
+        run: git config --global url."https://github.com/eigen-mirror/eigen.git".insteadOf https://gitlab.com/libeigen/eigen
+
+      - name: Install FFTW development files and Rust toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libfftw3-dev
+          rustup update stable
+          rustup default stable
+          rustc --version
+          cargo --version
+
+      - name: Configure headless build with Rust NAM
+        run: |
+          cmake -S . -B build-rust-nam-ci \
+            -DARDOR_UI_BACKEND=none \
+            -DARDOR_ENABLE_RUST_NAM=ON \
+            -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build pedal and Rust NAM smoke tests
+        run: |
+          cmake --build build-rust-nam-ci --parallel 2 --target \
+            pedal-poc pedal-nam-backend-smoke pedal-nam-rust-parametric-smoke
+
+      - name: Run Rust NAM parity and heap audit tests
+        run: |
+          ctest --test-dir build-rust-nam-ci --output-on-failure \
+            -R '^pedal-nam-(backend|rust-parametric)-smoke$'

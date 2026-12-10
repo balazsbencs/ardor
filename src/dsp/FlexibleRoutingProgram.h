@@ -125,6 +125,8 @@ public:
   std::uint64_t directWaitNanoseconds() const noexcept;
   std::uint64_t directWaitMaximumNanoseconds() const noexcept;
   ParallelLaneTimingSnapshot laneTiming(std::size_t lane) const noexcept;
+  std::uint64_t backendFaultCount() const noexcept;
+  std::string firstBackendFaultBlockId() const;
   std::uint64_t nonFiniteBlockCount() const noexcept;
   std::uint64_t parallelWaitOverBudgetCount() const noexcept;
   std::uint64_t postJoinUnderflowBlockCount() const noexcept;

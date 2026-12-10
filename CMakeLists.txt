@@ -355,6 +355,10 @@ target_include_directories(ardor_dsp PUBLIC
 )
 target_compile_features(ardor_dsp PUBLIC cxx_std_20)
 target_compile_definitions(ardor_dsp PRIVATE NAM_ENABLE_A2_FAST NAM_SAMPLE_FLOAT)
+option(ARDOR_ENABLE_RUST_NAM "Build experimental Rust NAM inference backend" OFF)
+if(ARDOR_ENABLE_RUST_NAM)
+  include(cmake/RustNam.cmake)
+endif()
 target_link_libraries(ardor_dsp PUBLIC ardor_cheese ardor_daisyfx ardor_dynamics ardor_equalizer ardor_looper ardor_rat ardor_tape ardor_wah ardor_realtime_fft)
 if(UNIX AND NOT APPLE)
   target_link_libraries(ardor_dsp PUBLIC stdc++fs)
@@ -819,6 +823,30 @@ target_compile_definitions(pedal-nam-processor-smoke PRIVATE
   ARDOR_NAM_EXAMPLE_MODEL="${neuralampmodelercore_SOURCE_DIR}/example_models/lstm.nam"
 )
 target_compile_definitions(pedal-nam-processor-smoke PRIVATE ARDOR_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+if(ARDOR_ENABLE_RUST_NAM)
+  add_executable(pedal-nam-backend-smoke tests/nam_backend_smoke.cpp)
+  target_link_libraries(pedal-nam-backend-smoke PRIVATE ardor_dsp)
+  set(ARDOR_NAM_BACKEND_TEST_CORE_DIR "${neuralampmodelercore_SOURCE_DIR}" CACHE PATH
+    "Deployed core fixture root for the standalone NAM backend test")
+  target_compile_definitions(pedal-nam-backend-smoke PRIVATE
+    ARDOR_NAM_CORE_DIR="${ARDOR_NAM_BACKEND_TEST_CORE_DIR}" ARDOR_SOURCE_DIR="${ARDOR_PARAMETRIC_TEST_SOURCE_DIR}")
+  if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|Buildroot)$")
+    target_compile_definitions(pedal-nam-backend-smoke PRIVATE ARDOR_AUDIT_C_ALLOCATIONS)
+    target_link_options(pedal-nam-backend-smoke PRIVATE
+      -Wl,--wrap=malloc -Wl,--wrap=calloc -Wl,--wrap=realloc -Wl,--wrap=free
+      -Wl,--wrap=aligned_alloc -Wl,--wrap=posix_memalign)
+  endif()
+  add_test(NAME pedal-nam-backend-smoke COMMAND pedal-nam-backend-smoke)
+  add_executable(pedal-nam-rust-parametric-smoke tests/nam_rust_parametric_smoke.cpp)
+  target_link_libraries(pedal-nam-rust-parametric-smoke PRIVATE ardor_dsp)
+  target_compile_definitions(pedal-nam-rust-parametric-smoke PRIVATE ARDOR_SOURCE_DIR="${ARDOR_PARAMETRIC_TEST_SOURCE_DIR}")
+  target_link_options(pedal-nam-rust-parametric-smoke PRIVATE
+    -Wl,--wrap=malloc -Wl,--wrap=calloc -Wl,--wrap=realloc -Wl,--wrap=free
+    -Wl,--wrap=aligned_alloc -Wl,--wrap=posix_memalign)
+  add_test(NAME pedal-nam-rust-parametric-smoke COMMAND pedal-nam-rust-parametric-smoke)
+  add_executable(pedal-nam-parametric-bench tests/nam_parametric_bench.cpp)
+  target_link_libraries(pedal-nam-parametric-bench PRIVATE ardor_dsp)
+endif()
 
 # Benchmark, not a ctest: measures the wah table's cache behaviour on target
 # hardware. Kept because it is the cheapest way to re-check the grid-size

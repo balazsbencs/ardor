@@ -615,6 +615,13 @@ uint64_t PedalEngine::blockSizeMismatchCount() const noexcept
   return blockSizeMismatchCount_.load(std::memory_order_relaxed);
 }
 
+uint64_t PedalEngine::backendFaultCount() const noexcept
+{
+  if (wdwRouting_) return wdwRouting_->backendFaultCount();
+  if (flexibleRouting_) return flexibleRouting_->backendFaultCount();
+  return chain_.backendFaultCount();
+}
+
 uint64_t PedalEngine::nonFiniteBlockCount() const noexcept
 {
   if (wdwRouting_) return wdwRouting_->nonFiniteBlockCount();
@@ -647,6 +654,13 @@ uint64_t PedalEngine::parallelSubmissionMissCount() const noexcept
 bool PedalEngine::parallelWorkersReady() const noexcept
 {
   return !wdwRouting_ || wdwRouting_->workersReady();
+}
+
+std::string PedalEngine::firstBackendFaultBlockId() const
+{
+  if (wdwRouting_) return wdwRouting_->firstBackendFaultBlockId();
+  if (flexibleRouting_) return flexibleRouting_->firstBackendFaultBlockId();
+  return chain_.firstBackendFaultBlockId();
 }
 
 std::string PedalEngine::firstNonFiniteBlockId() const

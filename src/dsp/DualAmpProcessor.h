@@ -25,6 +25,9 @@ struct DualAmpLaneConfig {
 
 class DualAmpProcessor {
 public:
+  // Current latched inference failures; resets preserve faults until reload.
+  uint64_t backendFaultCount() const noexcept;
+
   DualAmpProcessor();
   ~DualAmpProcessor();
   DualAmpProcessor(const DualAmpProcessor&) = delete;

@@ -22,6 +22,9 @@ struct DualRigLaneConfig {
 
 class DualRigProcessor {
 public:
+  // Current latched inference failures; resets preserve faults until reload.
+  uint64_t backendFaultCount() const noexcept;
+
   DualRigProcessor();
   ~DualRigProcessor();
   DualRigProcessor(const DualRigProcessor&) = delete;

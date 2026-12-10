@@ -1,6 +1,8 @@
 // Hardware qualification helper; deliberately not registered with CTest.
 #include "audio/EngineLoader.h"
 #include "audio/MiniaudioBackend.h"
+#include "preset/NamMetadata.h"
+#include "dsp/NamProcessor.h"
 #include "TestInputPath.h"
 #include <algorithm>
 #include <chrono>
@@ -11,8 +13,12 @@
 #include <thread>
 
 int main(int argc, char **argv) try {
-  if (argc != 4)
-    throw std::runtime_error("usage: pedal-hyperwavenet-live PRESET DATA_ROOT SECONDS");
+  if (argc != 4 && argc != 5)
+    throw std::runtime_error("usage: pedal-hyperwavenet-live PRESET DATA_ROOT SECONDS [cpp|rust]");
+  const bool rust=argc==5 && std::string(argv[4])=="rust";
+  if(argc==5 && !rust && std::string(argv[4])!="cpp") throw std::runtime_error("invalid backend");
+  if(rust && !ardor::NamProcessor::rustBackendAvailable()) throw std::runtime_error("Rust backend not compiled");
+  ardor::NamProcessor::setDefaultBackend(rust ? ardor::NamBackend::Rust : ardor::NamBackend::Cpp);
   const int seconds = std::stoi(argv[3]);
   if (seconds < 1 || seconds > 3600)
     throw std::runtime_error("duration must be 1 to 3600 seconds");
@@ -26,15 +32,15 @@ int main(int argc, char **argv) try {
     throw std::runtime_error("preset must include a standalone NAM amp");
   std::ifstream modelFile(test_input::asset(root, block->asset));
   const auto model = nlohmann::json::parse(modelFile);
-  if (model.at("architecture") != "HyperWaveNet")
-    throw std::runtime_error("requires a HyperWaveNet model");
-  const auto definitions = model.at("config").at("params");
+  const auto definitions = ardor::namParameterSpecs(model);
+  if(definitions.empty()) throw std::runtime_error("requires a parametric NAM model");
   ardor::PedalEngine engine;
   ardor::EngineLoadOptions load;
   load.blockSize = 128;
   std::string error;
   if (!ardor::applyPreset(engine, preset, root, load, error))
     throw std::runtime_error(error);
+  if(rust && engine.namBackend(block->id)!=ardor::NamBackend::Rust) throw std::runtime_error("live model fell back to C++");
   ardor::MiniaudioBackend audio;
   audio.setOutputMuted(true);
   ardor::RealtimeOptions options;
@@ -44,7 +50,7 @@ int main(int argc, char **argv) try {
   options.requireNativeSampleRate = true;
   if (!audio.start(engine, options))
     throw std::runtime_error(audio.lastError());
-  std::cout << std::unitbuf << "Live HD + cabinet, muted output, all controls edited every 100 ms\n";
+  std::cout << std::unitbuf << "Live parametric NAM, muted output, all controls edited every 100 ms\n";
   const auto start = std::chrono::steady_clock::now();
   size_t updates = 0;
   for (int tick = 0; tick < seconds * 10; ++tick) {
@@ -68,13 +74,14 @@ int main(int argc, char **argv) try {
                 << ",gaps=" << s.callbackGaps << ",avg_ms=" << s.averageMs << ",max_ms=" << s.maxMs
                 << ",budget_ms=" << s.budgetMs << ",updates=" << updates
                 << ",nonfinite=" << engine.nonFiniteBlockCount()
+                << ",backend_faults=" << engine.backendFaultCount()
                 << ",mismatch=" << engine.blockSizeMismatchCount() << "\n";
     }
   }
   const auto stats = audio.stats();
   audio.stop();
   if (!ardor::hasRequiredRealtimeScheduler(stats) || stats.affinitySetupError || stats.overBudget ||
-      stats.callbackGaps || engine.nonFiniteBlockCount() || engine.blockSizeMismatchCount())
+      stats.callbackGaps || engine.nonFiniteBlockCount() || engine.backendFaultCount() || engine.blockSizeMismatchCount())
     throw std::runtime_error("hardware qualification failed");
   std::cout << "Hardware control sweep passed\n";
 } catch (const std::exception &e) {

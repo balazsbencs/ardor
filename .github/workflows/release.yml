@@ -50,6 +50,7 @@ jobs:
             scripts/verify-clap-packages.py \
             CMakeLists.txt \
             lv_conf.h \
+            cmake rust \
             src third_party plugins assets \
             apps/audio-probe apps/pedal-poc apps/manager \
             services/managerd protocol/cloud \
@@ -302,6 +303,8 @@ jobs:
             git ls-files -z -- \
               CMakeLists.txt \
               lv_conf.h \
+              cmake \
+              rust \
               src \
               third_party \
               apps/audio-probe \

@@ -353,6 +353,13 @@ void RuntimeChain::addDaisy(std::string id, DaisyFxProcessor processor, bool sce
   blocks_.push_back(std::move(block));
 }
 
+std::optional<NamBackend> RuntimeChain::namBackend(const std::string& id) const
+{
+  for (const auto& block : blocks_)
+    if (block.kind == Block::Kind::Nam && block.id == id) return block.nam->backend();
+  return std::nullopt;
+}
+
 bool RuntimeChain::setNamParameter(const std::string& id, const std::string& name, float value)
 {
   for (auto& block : blocks_) {
@@ -1151,6 +1158,24 @@ size_t RuntimeChain::latencyFrames() const noexcept
     frames += block.bypassDryDelay.size();
   }
   return frames;
+}
+
+uint64_t RuntimeChain::backendFaultCount() const noexcept {
+  uint64_t count=0;
+  for(const auto& block:blocks_) {
+    if(block.nam && block.nam->backendFaulted()) ++count;
+    if(block.dualAmp) count+=block.dualAmp->backendFaultCount();
+    if(block.dualRig) count+=block.dualRig->backendFaultCount();
+  }
+  return count;
+}
+std::string RuntimeChain::firstBackendFaultBlockId() const {
+  for(const auto& block:blocks_) {
+    if((block.nam && block.nam->backendFaulted())
+        || (block.dualAmp && block.dualAmp->backendFaultCount())
+        || (block.dualRig && block.dualRig->backendFaultCount())) return block.id;
+  }
+  return {};
 }
 
 uint64_t RuntimeChain::nonFiniteBlockCount() const noexcept

@@ -223,23 +223,46 @@ void HyperWaveNet::process(NAM_SAMPLE** input, NAM_SAMPLE** output, const int nu
   if (_dirty)
   {
     _hypernet.ApplyConditioning(_base_weights, _params, _conditioned);
-    if (_fast_a2) _fast_a2->setWeights(_conditioned, _update_convolutions);
+    if (_inference) {
+      if (!_set_weights(*_inference,_conditioned)) {
+        std::fill_n(output[0],num_frames,0.0f);
+        return;
+      }
+    }
+    else if (_fast_a2) _fast_a2->setWeights(_conditioned, _update_convolutions);
     else WaveNet::set_weights_(_conditioned);
     _dirty = false;
   }
-  if (_fast_a2) _fast_a2->process(input, output, num_frames);
+  if (_inference) _inference->process(input,output,num_frames);
+  else if (_fast_a2) _fast_a2->process(input, output, num_frames);
   else WaveNet::process(input, output, num_frames);
 }
 
 int HyperWaveNet::GetPrewarmSamples() {
+  if (_inference) return _inference->GetPrewarmSamples();
   return _fast_a2 ? _fast_a2->GetPrewarmSamples() : WaveNet::GetPrewarmSamples();
 }
 
 void HyperWaveNet::SetMaxBufferSize(int frames) {
+  if (_inference) {
+    DSP::SetMaxBufferSize(frames);
+    _inference->SetPrewarmOnReset(false);
+    _inference->Reset(mHaveExternalSampleRate ? mExternalSampleRate : GetExpectedSampleRate(),frames);
+    return;
+  }
   if (!_fast_a2) { WaveNet::SetMaxBufferSize(frames); return; }
   DSP::SetMaxBufferSize(frames);
   _fast_a2->SetPrewarmOnReset(false);
   _fast_a2->Reset(mHaveExternalSampleRate ? mExternalSampleRate : GetExpectedSampleRate(), frames);
+}
+
+void HyperWaveNet::SetInference(std::unique_ptr<DSP> inference, WeightSetter setter) {
+  if (!inference || !setter || inference->NumInputChannels()!=1 || inference->NumOutputChannels()!=1)
+    throw std::invalid_argument("Invalid HyperWaveNet inference replacement");
+  _fast_a2.reset();
+  _inference=std::move(inference);
+  _set_weights=std::move(setter);
+  _dirty=true;
 }
 
 std::unique_ptr<DSP> HyperWaveNetConfig::create(std::vector<float> weights, const double sampleRate)

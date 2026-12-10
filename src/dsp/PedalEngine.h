@@ -22,6 +22,10 @@ namespace ardor {
 
 class PedalEngine {
 public:
+  // Current latched inference failures; resets preserve faults until reload.
+  uint64_t backendFaultCount() const noexcept;
+  std::string firstBackendFaultBlockId() const;
+
   void setSampleRate(double sampleRate);
   bool loadNam(const std::filesystem::path& modelPath, double sampleRate, int maxBlockSize,
                std::string id = "nam", float slimmableSize = 1.0f,
@@ -65,6 +69,7 @@ public:
                                  const EqPassFilterParams& params);
   bool setDaisyParameter(const std::string& id, const std::string& key, float normalized);
   bool setNamParameter(const std::string& id, const std::string& name, float value);
+  std::optional<NamBackend> namBackend(const std::string& id) const { return chain_.namBackend(id); }
   bool setCompressorParameter(const std::string& id, const std::string& key, float value);
   // 0.0 if `id` does not name a live compressor block.
   float compressorGainReductionDb(const std::string& id) const;
