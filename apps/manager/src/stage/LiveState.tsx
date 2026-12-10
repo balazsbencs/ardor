@@ -5,11 +5,12 @@ import { useDeviceSession } from "../connection/deviceSession";
 import { usePresetEditorContext } from "../presets/editor/EditorContext";
 import { Tag } from "../ui/Tag";
 
-/** The pedal plays saved slots only, so a changed draft offers Save and load. */
+/** Preview acknowledgements distinguish an audible draft from a saved live preset. */
 export function LiveState() {
   const editor = usePresetEditorContext();
   const session = useDeviceSession();
   if (session.busy.apply || editor.saving) return <Tag tone="line">Sending to the pedal</Tag>;
+  if (editor.preview.active) return <Tag tone="live">{editor.preview.status}</Tag>;
   if (editor.dirty) {
     return (
       <Button variant="secondary" disabled={!editor.validation.canApply} onClick={() => void editor.saveAndApply()}

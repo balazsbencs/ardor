@@ -6,6 +6,7 @@ import { displayValue } from "../../effects/display";
 import { useDeviceSession } from "../../connection/deviceSession";
 import { allEffectDefinitions, findEffectDefinition } from "../../effects/catalog";
 import type { NumberControl } from "../../effects/types";
+import { useLivePreview, type LivePreviewState } from "../preview/useLivePreview";
 import { activeRevisionMatchesDraft } from "../scenes/sceneRevision";
 import type { SharedComparisonRow } from "../scenes/SceneWorkspaceBar";
 import { applySceneToBlock, applySceneToBlocks, sceneOwns } from "../scenes/sceneView";
@@ -23,6 +24,7 @@ export type AddTarget =
 export type ExpressionTarget = { block: PresetBlock; name: string; parameters: NumberControl[] };
 
 export type PresetEditor = {
+  preview: LivePreviewState;
   editor: EditorState;
   dispatch: Dispatch<EditorAction>;
   present: Preset;
@@ -105,6 +107,13 @@ export function usePresetEditor(): PresetEditor {
     models: session.models, irs: session.irs, reverbIrs: session.reverbIrs,
   }), [present, session.models, session.irs, session.reverbIrs]);
   const dirty = isEditorDirty(editor);
+  const preview = useLivePreview({
+    client: session.client,
+    available: session.device?.active?.liveParameterPreview === true,
+    loadId: session.current?.loadId,
+    bank: editor.location.bank, slot: editor.location.slot,
+    revision: session.current?.revision, present,
+  });
   const allBlocks = useMemo(() => allPresetBlocksInPreset(present), [present]);
   const selected = findPresetBlockInPreset(present, editor.selectedBlockId);
   const editingScene = present.sceneSet?.scenes.find(({ id }) => id === editor.editingSceneId);
@@ -345,7 +354,7 @@ export function usePresetEditor(): PresetEditor {
       setPendingLocation(location);
       return;
     }
-    void session.selectLocation(location).catch((reason) => setActionError(reason instanceof Error ? reason.message : "Could not load preset."));
+    void preview.stop().then(() => session.selectLocation(location)).catch((reason) => setActionError(reason instanceof Error ? reason.message : "Could not load preset."));
   };
 
   const save = async (): Promise<boolean> => {
@@ -354,9 +363,16 @@ export function usePresetEditor(): PresetEditor {
     setSaving(true);
     try {
       const savingLoadId = loadId.current;
+      if (preview.active) await preview.prepareSave(present);
       const response = await session.saveCurrent(present);
       if (!response || loadId.current !== savingLoadId) return false;
       dispatch({ type: "mark-saved", preset: response.preset, submitted: present });
+      try {
+        await preview.saved(response.revision);
+      } catch (reason) {
+        await preview.stop().catch(() => undefined);
+        throw new Error("Saved; preview synchronization failed. Load the saved preset on the pedal.");
+      }
       setConflict(false);
       void session.refreshPresets()?.catch(() => undefined);
       return true;
@@ -368,6 +384,7 @@ export function usePresetEditor(): PresetEditor {
       setActionError(reason instanceof Error ? reason.message : "Could not save preset.");
       return false;
     } finally {
+      preview.resume();
       setSaving(false);
     }
   };
@@ -413,6 +430,7 @@ export function usePresetEditor(): PresetEditor {
     if (!validation.canApply) return false;
     setActionError(undefined);
     try {
+      await preview.stop();
       const response = await session.applyCurrent(editor.editingSceneId);
       if (response?.accepted && (!response.id || response.state === "applied")) {
         setApplied(editor.location);
@@ -435,6 +453,7 @@ export function usePresetEditor(): PresetEditor {
     setActionError(undefined);
     setRecallingScene(true);
     try {
+      await preview.stop();
       if (!session.recallScene || !(await session.recallScene(sceneId))) {
         setActionError("The pedal did not accept the scene recall.");
       }
@@ -450,6 +469,7 @@ export function usePresetEditor(): PresetEditor {
     setPendingLocation(undefined);
     if (!destination || choice === "cancel") return;
     if (choice === "save" && !(await save())) return;
+    await preview.stop();
     if (choice === "discard") dispatch({ type: "load", location: editor.location, preset: editor.saved });
     await session.selectLocation(destination);
   };
@@ -460,7 +480,7 @@ export function usePresetEditor(): PresetEditor {
     ? active.liveSceneId : undefined;
 
   return {
-    editor, dispatch, present, dirty, validation, allBlocks, editingScene, displayedBlocks, displayedWdw,
+    preview, editor, dispatch, present, dirty, validation, allBlocks, editingScene, displayedBlocks, displayedWdw,
     inspectorBlock, displayedInputGain, sceneInputOwned, sceneScopeFor, editBlockEnabled, editParameter,
     editWdwMix, expressionTargets, expressionTarget, expressionParameter, enableExpression, patchExpression,
     addTarget, setAddTarget, disabledDefinitions, selectLocation, pendingLocation, resolveNavigation, save,

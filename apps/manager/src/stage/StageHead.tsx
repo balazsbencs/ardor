@@ -26,9 +26,10 @@ export function StageHead() {
 export function StageNotices() {
   const editor = usePresetEditorContext();
   const issues = editor.validation.issues.filter(({ blockId }) => !blockId);
-  if (!editor.actionError && !editor.actionNotice && !editor.saveConflict && issues.length === 0) return null;
+  if (!editor.actionError && !editor.actionNotice && !editor.preview.message && !editor.saveConflict && issues.length === 0) return null;
   return (
     <div className="stage-notices">
+      {editor.preview.message && <p className="stage-notice" role="status">{editor.preview.message}</p>}
       {editor.actionError && <p className="stage-notice is-error" role="alert"><AlertCircle size={16} />{editor.actionError}</p>}
       {editor.actionNotice && <p className="stage-notice" role="status">{editor.actionNotice}</p>}
       {editor.saveConflict && <div className="stage-notice">

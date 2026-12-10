@@ -47,7 +47,9 @@ export function AppBar({ view, onView, onConnection, onSettings, onCloudDevices 
       )}
       {connected && editor.dirty && <span className="appbar__dirty"><Tag tone="warn">MODIFIED</Tag></span>}
       <span className="appbar__push" />
-      {connected && view === "edit" && <span className="appbar__live"><LiveStatus live={editor.runtimeMatchesDraft} /></span>}
+      {connected && view === "edit" && <span className="appbar__live">{editor.preview.active
+        ? <Tag tone="live">{editor.preview.status}</Tag>
+        : <LiveStatus live={editor.runtimeMatchesDraft} />}</span>}
       <ConnectionPill onOpen={onConnection} />
       {hosted && onCloudDevices && <Button variant="quiet" onClick={onCloudDevices}><ArrowLeft size={15} />Devices</Button>}
       {!hosted && <IconButton label="Open settings" onClick={onSettings}><Settings size={17} /></IconButton>}

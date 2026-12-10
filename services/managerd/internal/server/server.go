@@ -247,7 +247,7 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 		if active, err := runtimecontrol.ReadActivePreset(cfg.DataRoot); err == nil {
 			active.StoredRevisionMatches = false
 			if stored, loadErr := presetStore.Load(active.Bank, active.Slot); loadErr == nil {
-				active.StoredRevisionMatches = active.Revision != "" && active.Revision == stored.Revision
+				active.StoredRevisionMatches = !active.PreviewActive && active.Revision != "" && active.Revision == stored.Revision
 			}
 			active.SceneRecalls = nil
 			status["active"] = active
@@ -824,6 +824,8 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 		}
 		writeJSON(w, http.StatusAccepted, runtimecontrol.SceneRecallStatus{RequestID: requestID, State: "queued"})
 	})
+
+	mux.HandleFunc("GET /api/runtime/preview", previewWebSocket(cfg, authStore))
 
 	mux.Handle("GET /", webUIHandler(webFiles))
 

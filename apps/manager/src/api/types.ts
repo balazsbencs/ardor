@@ -22,6 +22,9 @@ export type DeviceStatus = {
     liveSceneIndex?: number;
     revision?: string;
     storedRevisionMatches?: boolean;
+    activationId?: string;
+    liveParameterPreview?: boolean;
+    previewActive?: boolean;
     sceneRecallBlocked?: string;
     destinationSceneId?: string;
     sceneTransitioning?: boolean;

@@ -61,7 +61,9 @@ bool writeRuntimeActivePreset(const std::filesystem::path& dataRoot,
                               const std::string& liveSceneId = {},
                               int liveSceneIndex = -1,
                               const std::string& revision = {},
-                              const RuntimeSceneStatus* scenes = nullptr);
+                              const RuntimeSceneStatus* scenes = nullptr,
+                              const std::string& activationId = {},
+                              bool previewAvailable = false, bool previewActive = false);
 bool clearRuntimeActivePreset(const std::filesystem::path& dataRoot,
                               std::string& error);
 

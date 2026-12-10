@@ -43,6 +43,9 @@ type SceneRecallStatus struct {
 }
 
 type ActivePreset struct {
+	ActivationID           string              `json:"activationId,omitempty"`
+	LiveParameterPreview   bool                `json:"liveParameterPreview,omitempty"`
+	PreviewActive          bool                `json:"previewActive,omitempty"`
 	Bank                   int                 `json:"bank"`
 	Slot                   int                 `json:"slot"`
 	Name                   string              `json:"name,omitempty"`

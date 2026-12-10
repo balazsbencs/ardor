@@ -1,3 +1,4 @@
+import type { PreviewConnection } from "./preview";
 import type { ModelLibraryEdit } from "./types";
 import type {
   ApplyPresetResponse,
@@ -26,6 +27,7 @@ import type {
  * changing feature components or their state model.
  */
 export interface ManagerTransport {
+  openPreview?(): Promise<PreviewConnection>;
   getDevice(): Promise<DeviceStatus>;
   getWiFiSettings(): Promise<WiFiSettings>;
   updateWiFiSettings(settings: WiFiSettingsUpdate): Promise<WiFiSettings>;
