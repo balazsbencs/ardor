@@ -7,6 +7,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 namespace ardor {
 namespace {
@@ -33,6 +34,16 @@ constexpr int kWifiFieldTop = 132;
 constexpr int kWifiKeyboardTop = 208;
 constexpr std::array<std::uint32_t, 3> kAudioBlockSizes = {32, 64, 128};
 constexpr std::array<const char*, 3> kAudioBlockTimes = {"0.67 ms", "1.33 ms", "2.67 ms"};
+
+const char* updatePhaseMessage(const std::string& phase)
+{
+  if (phase == "downloading") return "Downloading update...";
+  if (phase == "verifying") return "Verifying update...";
+  if (phase == "staged") return "Preparing to restart...";
+  if (phase == "restarting") return "Restarting Ardor...";
+  if (phase == "validating") return "Validating the installation...";
+  return nullptr;
+}
 
 void onSettingsClosed(lv_event_t* event)
 {
@@ -157,12 +168,9 @@ void LvglUi::showSettingsSection(UiState&, std::size_t section)
   viewsInitialized_ = false;
 }
 
-void LvglUi::startUpdateRequest(std::string kind,
-  std::function<bool(DeviceUpdateStatus&, std::string&)> action)
+std::future<LvglUi::UpdateResult> LvglUi::requestUpdate(UpdateAction action) const
 {
-  if (updateRequest_.valid() || !action) return;
-  updateRequestKind_ = std::move(kind);
-  updateRequest_ = std::async(std::launch::async, [action = std::move(action), status = updateStatus_]() mutable {
+  return std::async(std::launch::async, [action = std::move(action), status = updateStatus_]() mutable {
     UpdateResult result{std::move(status), {}, false};
     try {
       result.success = action(result.status, result.error);
@@ -173,6 +181,15 @@ void LvglUi::startUpdateRequest(std::string kind,
     }
     return result;
   });
+}
+
+void LvglUi::startUpdateRequest(std::string kind, UpdateAction action)
+{
+  if (updateRequest_.valid() || !action) return;
+  // An older poll may finish after this request changes the update state.
+  updateStatusPollSuperseded_ = true;
+  updateRequestKind_ = std::move(kind);
+  updateRequest_ = requestUpdate(std::move(action));
   viewsInitialized_ = false;
 }
 
@@ -201,20 +218,61 @@ void LvglUi::pollUpdateRequest()
     nextUpdatePoll_ = std::chrono::steady_clock::now() + std::chrono::seconds(1);
     viewsInitialized_ = false;
   }
-  const auto& phase = updateStatus_.state;
-  const bool installing = phase == "downloading" || phase == "verifying" || phase == "staged"
-    || phase == "restarting" || phase == "validating";
-  if (settingsOpen_ && installing && !updateRequest_.valid()
-      && std::chrono::steady_clock::now() >= nextUpdatePoll_) {
-    startUpdateRequest("status", actions_.readUpdateStatus);
+  if (updateStatusPoll_.valid()
+      && updateStatusPoll_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+    auto result = updateStatusPoll_.get();
+    if (!updateStatusPollSuperseded_ && result.success && result.status != updateStatus_) {
+      const bool wasInstalling = updatePhaseMessage(updateStatus_.state) != nullptr;
+      updateStatus_ = std::move(result.status);
+      if (settingsOpen_ && settingsSection_ == 4) {
+        if (wasInstalling || !updateStatus_.errorMessage.empty()) {
+          settingsMessage_ = updateStatus_.state == "succeeded"
+            ? "Update installed successfully" : updateStatus_.errorMessage;
+          settingsMessageIsError_ = !updateStatus_.errorMessage.empty();
+        }
+        viewsInitialized_ = false;
+      }
+    }
+  }
+
+  const auto now = std::chrono::steady_clock::now();
+  if (actions_.readUpdateStatus && !updateRequest_.valid() && !updateStatusPoll_.valid()
+      && now >= nextUpdatePoll_) {
+    updateStatusPollSuperseded_ = false;
+    updateStatusPoll_ = requestUpdate(actions_.readUpdateStatus);
+    nextUpdatePoll_ = now + std::chrono::seconds(1);
+  }
+}
+
+void LvglUi::buildUpdateOverlay(lv_obj_t* canvas)
+{
+  constexpr int width = 660;
+  updateOverlay_ = lb::createOverlay(canvas);
+  auto* dialog = lb::createDialog(updateOverlay_, width, 220, "UPDATING ARDOR");
+  lb::dialogBody(dialog, "Keep the pedal powered until the update finishes.", width);
+  updatePhaseLabel_ = lb::textLabel(dialog, lb::type::itemTitle, "", text,
+                                   lb::kDialogInset - 1, 150);
+  syncUpdateOverlay();
+}
+
+void LvglUi::syncUpdateOverlay()
+{
+  if (!updateOverlay_) return;
+  const char* phase = updateRequest_.valid() && updateRequestKind_ == "install"
+    ? "Starting update..." : updatePhaseMessage(updateStatus_.state);
+  if (phase) {
+    if (std::string_view(lv_label_get_text(updatePhaseLabel_)) != phase) {
+      lv_label_set_text_static(updatePhaseLabel_, phase);
+    }
+    lv_obj_remove_flag(updateOverlay_, LV_OBJ_FLAG_HIDDEN);
+  } else {
+    lv_obj_add_flag(updateOverlay_, LV_OBJ_FLAG_HIDDEN);
   }
 }
 
 void LvglUi::checkForUpdate(UiState&)
 {
-  const auto& phase = updateStatus_.state;
-  if (updateRequest_.valid() || phase == "downloading" || phase == "verifying"
-      || phase == "staged" || phase == "restarting" || phase == "validating") return;
+  if (updateRequest_.valid() || updatePhaseMessage(updateStatus_.state)) return;
   updateInstallArmed_ = false;
   settingsMessage_ = "Checking for updates...";
   settingsMessageIsError_ = false;
@@ -675,9 +733,7 @@ void LvglUi::renderSettingsView(lv_obj_t* root, UiState& state)
     versionCard("Base image", updateStatus_.baseVersion, kSettingsPad + versionWidth + lb::kGap);
 
     lv_obj_t* release = card(kSettingsPad, 226, inner, 150, "");
-    const bool updateInProgress = updateStatus_.state == "downloading"
-      || updateStatus_.state == "verifying" || updateStatus_.state == "staged"
-      || updateStatus_.state == "restarting" || updateStatus_.state == "validating";
+    const bool updateInProgress = updatePhaseMessage(updateStatus_.state) != nullptr;
     std::string releaseTitle;
     std::string releaseDetail;
     std::uint32_t detailColor = muted;

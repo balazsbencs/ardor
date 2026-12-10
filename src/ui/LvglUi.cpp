@@ -259,6 +259,7 @@ void LvglUi::build(lv_obj_t* root, UiState& state)
   contextRegion_ = UiContextRegion::PresetName;
   renderPresetNameEditor(canvas, state);
   contextRegion_ = UiContextRegion::None;
+  buildUpdateOverlay(canvas);
 
   renderedRevisions_ = state.revisions;
   renderedBank_ = state.activeBank;
@@ -433,6 +434,8 @@ void LvglUi::refresh(lv_obj_t* root, UiState& state)
     build(root, state);
     return;
   }
+
+  syncUpdateOverlay();
 
   // Sampled telemetry, not a discrete UI event -- it carries no revision of
   // its own, so it must be synced unconditionally rather than behind the
