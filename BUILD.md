@@ -117,14 +117,30 @@ Removing this volume discards the incremental cache. Do not remove it while a
 release candidate is being compared with a prior image. A non-empty volume from
 another Buildroot release is rejected rather than modified in place.
 
-## Automated Releases
+## Releases
 
-Every push to `main` runs `.github/workflows/release.yml`. When the push changes
-image inputs, such as Buildroot configuration, device software, or the Manager
-app embedded in the image, the workflow creates its own `v0.1.<run-number>` tag,
-builds the compressed Raspberry Pi image, and publishes one GitHub Release after
-the required checks pass. Documentation-only changes do not create a release or
-build an image. Tags do not need to be created or pushed manually.
+Releases are started manually with `.github/workflows/release.yml`. Merge the
+PRs you want into `main`, then open **Actions → Build and release → Run workflow**,
+select **main**, and click **Run workflow** once for the whole batch. The manual
+trigger becomes available after this workflow is merged into the default branch.
+You can also start it from the CLI:
+
+```sh
+gh workflow run release.yml --ref main
+```
+
+PRs and pushes to `main` still run normal CI; they do not start a release. The
+release workflow only accepts `main` and builds the commit selected when the run
+is requested. Later merges are left for the next release. Each manual run builds
+the full release, even if the latest commit only changes documentation.
+
+The workflow creates its own `v0.1.<run-number>` tag, builds the compressed
+Raspberry Pi image, signed OTA bundle, and CLAP packages, and publishes one GitHub
+Release after all required checks pass. Tags do not need to be created or pushed
+manually. Releases run one at a time without cancelling an active build. To retry
+a failed build with the same version and commit, use **Re-run failed jobs** on
+that run; starting a new workflow run allocates a new version. A failed build can
+leave a draft release, which is not offered to devices as a stable update.
 
 The compressed Raspberry Pi image is cached by a content hash of its Buildroot
 configuration, build scripts, pedal sources, third-party headers, embedded app
@@ -155,7 +171,9 @@ docs: document first boot
 The release workflow regenerates `CHANGELOG.md` from those messages and commits
 the result back to `main` with a CI-skipping release commit. Repository settings
 must allow GitHub Actions read/write access to contents; protected-branch rules
-must also allow the Actions bot to update `CHANGELOG.md`.
+must also allow the Actions bot to update `CHANGELOG.md`. If that push fails
+(for example, because `main` advances during generation), the workflow warns and
+the generated changelog remains attached to the release.
 
 ## Preserve A Rollback Image
 

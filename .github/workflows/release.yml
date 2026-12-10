@@ -1,11 +1,7 @@
 name: Build and release
 
 on:
-  push:
-    branches:
-      - main
-    paths-ignore:
-      - CHANGELOG.md
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -19,53 +15,23 @@ env:
   OTA_MINIMUM_BASE_VERSION: '0.1.24'
 
 jobs:
-  changes:
-    name: Check release inputs
+  validate:
+    name: Validate release target
     runs-on: ubuntu-24.04
-    outputs:
-      firmware_changed: ${{ steps.firmware-changes.outputs.changed }}
     steps:
-      - name: Check out the complete history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - name: Check for firmware changes
-        id: firmware-changes
+      - name: Require main
         env:
-          BEFORE_SHA: ${{ github.event.before }}
+          RELEASE_REF: ${{ github.ref }}
         shell: bash
         run: |
-          # A new branch or unavailable base has no reliable comparison.
-          if [[ "$BEFORE_SHA" =~ ^0+$ ]] || ! git cat-file -e "$BEFORE_SHA^{commit}"; then
-            echo 'changed=true' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          if git diff --quiet "$BEFORE_SHA" "$GITHUB_SHA" -- \
-            .github/workflows/release.yml \
-            .github/workflows/clap.yml \
-            .github/workflows/nam-clap.yml \
-            .github/actions/collect-clap-packages \
-            scripts/verify-clap-packages.py \
-            CMakeLists.txt \
-            lv_conf.h \
-            cmake rust \
-            src third_party plugins assets \
-            apps/audio-probe apps/pedal-poc apps/manager \
-            services/managerd protocol/cloud \
-            buildroot \
-            scripts/build-image.sh scripts/build-image-in-container.sh \
-            scripts/build-fftw-single.py; then
-            echo 'changed=false' >> "$GITHUB_OUTPUT"
-          else
-            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          if [[ "$RELEASE_REF" != 'refs/heads/main' ]]; then
+            echo '::error::Releases must be run from main. Select main in Run workflow.'
+            exit 1
           fi
 
   prepare:
     name: Prepare release
-    needs: changes
-    if: needs.changes.outputs.firmware_changed == 'true'
+    needs: validate
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -168,13 +134,12 @@ jobs:
           git commit -m "chore(release): update changelog for ${{ steps.metadata.outputs.tag }} [skip ci]"
 
           if ! git push origin HEAD:main; then
-            echo '::warning::main advanced while the changelog was being written; a newer run will update it.'
+            echo '::warning::Could not push CHANGELOG.md to main (it may have advanced). The release includes the generated changelog as an asset.'
           fi
 
   manager-checks:
     name: Check manager app
-    needs: changes
-    if: needs.changes.outputs.firmware_changed == 'true'
+    needs: validate
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -203,8 +168,7 @@ jobs:
 
   device-checks:
     name: Check device software
-    needs: changes
-    if: needs.changes.outputs.firmware_changed == 'true'
+    needs: validate
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
