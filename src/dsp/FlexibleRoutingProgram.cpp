@@ -296,6 +296,18 @@ ParallelLaneTimingSnapshot FlexibleRoutingProgram::laneTiming(std::size_t lane) 
   return graph_ ? graph_->laneTiming(lane) : ParallelLaneTimingSnapshot{};
 }
 
+std::uint64_t FlexibleRoutingProgram::backendFaultCount() const noexcept
+{
+  std::uint64_t count = 0;
+  for (const auto& lane : lanes_) {
+    if (lane && lane->chain) count += lane->chain->backendFaultCount();
+  }
+  for (const auto& postJoin : postJoins_) {
+    if (postJoin && postJoin->chain) count += postJoin->chain->backendFaultCount();
+  }
+  return count;
+}
+
 std::uint64_t FlexibleRoutingProgram::nonFiniteBlockCount() const noexcept
 {
   std::uint64_t count = 0;
@@ -333,6 +345,29 @@ std::uint64_t FlexibleRoutingProgram::postJoinSubmissionMissCount() const noexce
 ParallelStereoStageTimingSnapshot FlexibleRoutingProgram::postJoinTiming() const noexcept
 {
   return graph_ ? graph_->postJoinTiming() : ParallelStereoStageTimingSnapshot{};
+}
+
+std::string FlexibleRoutingProgram::firstBackendFaultBlockId() const
+{
+  for (std::size_t index = 0; index < lanes_.size(); ++index) {
+    const auto& lane = lanes_[index];
+    if (!lane || !lane->chain) continue;
+    const std::string blockId = lane->chain->firstBackendFaultBlockId();
+    if (!blockId.empty()) {
+      const std::string_view id = laneId(index);
+      return id.empty() ? blockId : std::string{id} + "/" + blockId;
+    }
+  }
+  for (std::size_t index = 0; index < postJoins_.size(); ++index) {
+    const auto& postJoin = postJoins_[index];
+    if (!postJoin || !postJoin->chain) continue;
+    const std::string blockId = postJoin->chain->firstBackendFaultBlockId();
+    if (!blockId.empty()) {
+      const std::string_view id = postJoinId(index);
+      return id.empty() ? blockId : std::string{id} + "/" + blockId;
+    }
+  }
+  return {};
 }
 
 std::string FlexibleRoutingProgram::firstNonFiniteBlockId() const

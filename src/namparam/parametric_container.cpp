@@ -14,7 +14,7 @@ namespace {
 // Hosts serialize control, size and audio calls as for IParametricControl.
 class Container final : public DSP, public SlimmableModel, public IParametricControl {
 public:
-  explicit Container(const nlohmann::json& document) : DSP(1, 1, 48000) {
+  Container(const nlohmann::json& document, const LeafFactory& leafFactory) : DSP(1, 1, 48000) {
     const bool flat = document.at("architecture") == "ParametricSlimmableContainer";
     const auto metadata = document.value("metadata", nlohmann::json::object());
     const double parentGain = metadata.contains("loudness") && metadata.at("loudness").is_number()
@@ -26,9 +26,9 @@ public:
         const auto& weights = document.at("weights").get_ref<const nlohmann::json::array_t&>();
         const auto start = weights.begin() + entry.at("weight_offset").get<std::ptrdiff_t>();
         child["weights"] = nlohmann::json::array_t(start, start + entry.at("weight_count").get<std::ptrdiff_t>());
-        models_.push_back(create(child));
+        models_.push_back(create(child, leafFactory));
       } else {
-        models_.push_back(create(entry.at("model")));
+        models_.push_back(create(entry.at("model"), leafFactory));
       }
       const bool concat = !flat && entry.at("model").at("architecture") == "ConcatWaveNet";
       const auto& child = *models_.back();
@@ -146,30 +146,35 @@ private:
   ParamRamp volumeRamp_;
   size_t active_ = 0;
 };
-std::unique_ptr<DSP> createContainer(const nlohmann::json& document) {
-  return std::make_unique<Container>(document);
+std::unique_ptr<DSP> createContainer(const nlohmann::json& document, const LeafFactory& leafFactory) {
+  return std::make_unique<Container>(document, leafFactory);
 }
 }
 
-std::unique_ptr<DSP> create(const nlohmann::json& document) {
+std::unique_ptr<DSP> create(const nlohmann::json& document, const LeafFactory& leafFactory) {
   if (ardor::namParameterSpecs(document).empty()) throw std::runtime_error("Expected a parametric NAM model");
   const auto architecture = document.at("architecture").get<std::string>();
   std::unique_ptr<DSP> model;
-  if (architecture == "SlimmableContainer" || architecture == "ParametricSlimmableContainer")
-    model = createContainer(document);
-  else if (architecture == "ParametricWaveNet") model = ardor_film::create(document);
-  else {
-    const auto& config = document.at("config");
-    const double rate = document.at("sample_rate").get<double>();
-    auto parsed = architecture == "ConcatWaveNet"
-      ? wavenet::create_concat_wavenet_config(config, rate)
-      : architecture == "HyperWaveNet" ? wavenet::create_hyperwavenet_config(config, rate)
-      : lstm::create_concat_lstm_config(config, rate);
-    auto weights = document.at("weights").get<std::vector<float>>();
-    if (!std::all_of(weights.begin(), weights.end(), [](float v) { return std::isfinite(v); }))
-      throw std::runtime_error("NAM weights must be finite");
-    model = parsed->create(std::move(weights), rate);
+  const bool container = architecture == "SlimmableContainer" || architecture == "ParametricSlimmableContainer";
+  if (!container && leafFactory) model = leafFactory(document);
+  if (!model) {
+    if (container) model = createContainer(document, leafFactory);
+    else if (architecture == "ParametricWaveNet") model = ardor_film::create(document);
+    else {
+      const auto& config = document.at("config");
+      const double rate = document.at("sample_rate").get<double>();
+      auto parsed = architecture == "ConcatWaveNet"
+        ? wavenet::create_concat_wavenet_config(config, rate)
+        : architecture == "HyperWaveNet" ? wavenet::create_hyperwavenet_config(config, rate)
+        : lstm::create_concat_lstm_config(config, rate);
+      auto weights = document.at("weights").get<std::vector<float>>();
+      if (!std::all_of(weights.begin(), weights.end(), [](float v) { return std::isfinite(v); }))
+        throw std::runtime_error("NAM weights must be finite");
+      model = parsed->create(std::move(weights), rate);
+    }
   }
+  if (!dynamic_cast<IParametricControl*>(model.get()))
+    throw std::runtime_error("Parametric NAM leaf does not expose controls");
   if (model->NumInputChannels() != 1 || model->NumOutputChannels() != 1)
     throw std::runtime_error("Parametric NAM tiers require mono audio input and output");
   const auto metadata = document.value("metadata", nlohmann::json::object());

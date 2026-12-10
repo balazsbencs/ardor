@@ -4,6 +4,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <atomic>
 #include <cstddef>
 #include <optional>
 #include <string_view>
@@ -15,10 +16,20 @@ class DSP;
 
 namespace ardor {
 
+enum class NamBackend { Cpp, Rust };
+
 class NamProcessor {
 public:
   NamProcessor();
+  explicit NamProcessor(NamBackend preferredBackend);
   ~NamProcessor();
+  // Control-thread selection for subsequently created processors, including chains.
+  // Defaults to C++; unsupported models always fall back to C++ during load.
+  static void setDefaultBackend(NamBackend backend);
+  static bool rustBackendAvailable();
+  NamBackend backend() const noexcept { return activeBackend_; }
+  // Latched inference failure; cheap resets preserve it, reload/clear removes it.
+  bool backendFaulted() const noexcept { return backendFaulted_.load(std::memory_order_relaxed); }
 
   // `slimmableSize` selects a SlimmableContainer tier before it is prewarmed.
   // 0 is the nano tier and 1 is the full tier; non-slim models ignore it.
@@ -52,6 +63,9 @@ public:
   float inputCalibrationGain() const noexcept { return inputCalibrationGain_; }
 
 private:
+  NamBackend preferredBackend_ = NamBackend::Cpp;
+  NamBackend activeBackend_ = NamBackend::Cpp;
+  std::atomic<bool> backendFaulted_{false};
   struct LiveParameters;
   void refreshLiveParameters();
   std::unique_ptr<LiveParameters> liveParameters_;

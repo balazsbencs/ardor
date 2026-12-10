@@ -182,15 +182,62 @@ build_with_docker() {
       -f "$script_dir/Dockerfile.ardor-builder" "$script_dir"
   fi
 
-  docker run --rm \
+  release_commit="${ARDOR_RELEASE_COMMIT:-$(git -C "$repo_dir" rev-parse HEAD 2>/dev/null || echo unknown)}"
+  release_version="${ARDOR_RELEASE_VERSION:-$(git -C "$repo_dir" describe --tags --always --dirty 2>/dev/null | sed 's/^v//' || echo 0.0.0-lan)}"
+  enable_rust_nam="${ARDOR_ENABLE_RUST_NAM:-auto}"
+  rust_cargo_dir="${ARDOR_CARGO_HOME:-}"
+  rust_rustup_dir="${ARDOR_RUSTUP_HOME:-}"
+  if [ -n "${ARDOR_RUST_TOOLCHAIN_DIR:-}" ]; then
+    rust_cargo_dir="${rust_cargo_dir:-$ARDOR_RUST_TOOLCHAIN_DIR/cargo}"
+    rust_rustup_dir="${rust_rustup_dir:-$ARDOR_RUST_TOOLCHAIN_DIR/rustup}"
+  elif [ -z "$rust_cargo_dir" ] || [ -z "$rust_rustup_dir" ]; then
+    for candidate in "$repo_dir/build-nam-dec02-toolchain" "$repo_dir/../ardor/build-nam-dec02-toolchain"; do
+      if [ -x "$candidate/cargo/bin/cargo" ] && [ -d "$candidate/rustup" ]; then
+        rust_cargo_dir="$candidate/cargo"
+        rust_rustup_dir="$candidate/rustup"
+        break
+      fi
+    done
+    if [ -z "$rust_cargo_dir" ] && [ -x "${CARGO_HOME:-$HOME/.cargo}/bin/cargo" ] && [ -d "${RUSTUP_HOME:-$HOME/.rustup}" ]; then
+      rust_cargo_dir="${CARGO_HOME:-$HOME/.cargo}"
+      rust_rustup_dir="${RUSTUP_HOME:-$HOME/.rustup}"
+    fi
+  fi
+  if [ "$enable_rust_nam" = "auto" ]; then
+    if [ -x "$rust_cargo_dir/bin/cargo" ] && [ -d "$rust_rustup_dir" ]; then
+      enable_rust_nam="ON"
+    else
+      enable_rust_nam="OFF"
+    fi
+  fi
+
+  set -- \
     -v "$volume:/buildroot" \
     -v "$repo_dir:/ardor" \
     -w /buildroot \
     -e FORCE_UNSAFE_CONFIGURE=1 \
     -e ARDOR_VERBOSE="$verbose" \
     -e ARDOR_PEDAL_DIRCLEAN="$pedal_dirclean" \
+    -e ARDOR_RELEASE_VERSION="$release_version" \
+    -e ARDOR_RELEASE_COMMIT="$release_commit" \
+    -e ARDOR_ENABLE_RUST_NAM="$enable_rust_nam"
+  if [ "$enable_rust_nam" = "ON" ]; then
+    [ -x "$rust_cargo_dir/bin/cargo" ] || die "ARDOR_ENABLE_RUST_NAM=ON requires cargo (set ARDOR_RUST_TOOLCHAIN_DIR or ARDOR_CARGO_HOME/ARDOR_RUSTUP_HOME)"
+    [ -d "$rust_rustup_dir" ] || die "ARDOR_ENABLE_RUST_NAM=ON requires rustup directory"
+    echo "deploy-lan: building ardor-pedal with Rust NAM backend (version=$release_version)"
+    set -- "$@" \
+      -v "$rust_cargo_dir:/rust-toolchain/cargo" \
+      -v "$rust_rustup_dir:/rust-toolchain/rustup:ro" \
+      -e CARGO_HOME=/rust-toolchain/cargo \
+      -e RUSTUP_HOME=/rust-toolchain/rustup
+  fi
+
+  docker run --rm "$@" \
     "$image" bash -lc '
       set -eu
+      if [ "${ARDOR_ENABLE_RUST_NAM:-OFF}" = "ON" ]; then
+        export PATH="/rust-toolchain/cargo/bin:$PATH"
+      fi
       . /ardor/buildroot/buildroot-version.env
       marker=/buildroot/.ardor-buildroot-version
       [ -f "$marker" ] || {
@@ -290,7 +337,7 @@ fi
 # Authenticate once, then share that authenticated connection between every
 # legacy-SCP upload and the installation command. This preserves OpenSSH's
 # normal password prompt without putting it in a command or environment.
-ssh_control_dir=$(mktemp -d "${TMPDIR:-/tmp}/ardor-deploy-ssh.XXXXXX") ||
+ssh_control_dir=$(mktemp -d "/tmp/ardor-deploy-ssh.XXXXXX") ||
   die "could not create temporary SSH control directory"
 ssh_control_path="$ssh_control_dir/control"
 cleanup_ssh_control() {
@@ -334,6 +381,8 @@ scp -O $ssh_opts -o "ControlPath=$ssh_control_path" "$wah_table_local" "$ssh_tar
 scp -O $ssh_opts -o "ControlPath=$ssh_control_path" "$ca_bundle_local" "$ssh_target:$ca_bundle_remote_tmp"
 
 echo "Installing and restarting Ardor services on $ssh_target"
+deploy_commit=$(git -C "$repo_dir" rev-parse HEAD 2>/dev/null || echo unknown)
+deploy_version="${ARDOR_RELEASE_VERSION:-$(git -C "$repo_dir" describe --tags --always --dirty 2>/dev/null | sed 's/^v//' || echo 0.0.0-lan)}"
 # ARDOR_SSH_OPTS is intentionally split into separate ssh/scp arguments.
 # shellcheck disable=SC2086
 ssh $ssh_opts -o "ControlPath=$ssh_control_path" "$ssh_target" 'sh -s' \
@@ -343,7 +392,8 @@ ssh $ssh_opts -o "ControlPath=$ssh_control_path" "$ssh_target" 'sh -s' \
   "$wah_table_remote_tmp" "$wah_table_target" "$managerd_service_remote_tmp" \
   "$tone3000_client_id_arg" "$tone3000_base_url" "$ca_bundle_remote_tmp" "$ca_bundle_target" \
   "$splash_remote_tmp" "$splash_target" "$splash_service_remote_tmp" "$splash_service" \
-  "$splash_art_remote_tmp" "$splash_art_target" "$tone3000_default_client_id" <<'REMOTE'
+  "$splash_art_remote_tmp" "$splash_art_target" "$tone3000_default_client_id" \
+  "$deploy_version" "$deploy_commit" <<'REMOTE'
 set -eu
 
 pedal_remote_tmp=$1
@@ -371,6 +421,8 @@ splash_service=$4
 splash_art_remote_tmp=$5
 splash_art_target=$6
 tone3000_default_client_id=$7
+deploy_version=$8
+deploy_commit=$9
 remounted=0
 
 cleanup() {
@@ -450,6 +502,61 @@ sync
 if [ "$remounted" = "1" ]; then
   mount -o remount,ro / 2>/dev/null || true
   remounted=0
+fi
+
+# When an OTA release slot is active under /opt/ardor-pedal/system/current,
+# S99ardor-pedal and S98ardor-managerd prefer it over /usr/bin/*. Refresh the
+# active OTA slot cleanly into a new LAN release slot (preserving `previous`)
+# so LAN deploys take effect immediately without breaking OTA rollback.
+system_root=/opt/ardor-pedal/system
+if [ -L "$system_root/current" ] || [ -d "$system_root/current" ]; then
+  short_commit=$(printf '%s' "$deploy_commit" | cut -c1-8)
+  slot_name="lan-${short_commit}"
+  slot_dir="$system_root/releases/$slot_name"
+  mkdir -p "$slot_dir/bin"
+  cp "$pedal_remote_tmp" "$slot_dir/bin/ardor-pedal.new"
+  cp "$managerd_remote_tmp" "$slot_dir/bin/ardor-managerd.new"
+  chmod 755 "$slot_dir/bin/ardor-pedal.new" "$slot_dir/bin/ardor-managerd.new"
+  mv "$slot_dir/bin/ardor-pedal.new" "$slot_dir/bin/ardor-pedal"
+  mv "$slot_dir/bin/ardor-managerd.new" "$slot_dir/bin/ardor-managerd"
+  pedal_sha=$(sha256sum "$slot_dir/bin/ardor-pedal" | awk '{print $1}')
+  pedal_sz=$(wc -c < "$slot_dir/bin/ardor-pedal" | tr -d ' ')
+  mgr_sha=$(sha256sum "$slot_dir/bin/ardor-managerd" | awk '{print $1}')
+  mgr_sz=$(wc -c < "$slot_dir/bin/ardor-managerd" | tr -d ' ')
+  manifest_version=$(printf '%s' "$deploy_version" | sed -n 's/^\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p')
+  [ -n "$manifest_version" ] || manifest_version="0.0.0"
+  cat > "$slot_dir/manifest.json.new" <<MANIFEST
+{
+  "schemaVersion": 1,
+  "version": "${manifest_version}",
+  "tag": "lan-${short_commit}",
+  "commit": "${deploy_commit}",
+  "target": "raspberry-pi-4",
+  "arch": "aarch64",
+  "files": [
+    {
+      "path": "bin/ardor-managerd",
+      "size": ${mgr_sz},
+      "mode": 493,
+      "sha256": "${mgr_sha}"
+    },
+    {
+      "path": "bin/ardor-pedal",
+      "size": ${pedal_sz},
+      "mode": 493,
+      "sha256": "${pedal_sha}"
+    }
+  ]
+}
+MANIFEST
+  chmod 600 "$slot_dir/manifest.json.new"
+  mv "$slot_dir/manifest.json.new" "$slot_dir/manifest.json"
+  prev_target=$(readlink "$system_root/current" 2>/dev/null || true)
+  if [ -n "$prev_target" ] && [ "$prev_target" != "releases/$slot_name" ]; then
+    ln -sfn "$prev_target" "$system_root/previous"
+  fi
+  ln -sfn "releases/$slot_name" "$system_root/current"
+  sync
 fi
 
 "$splash_service" start

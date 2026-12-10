@@ -40,6 +40,7 @@ struct Options {
   std::size_t warmupBlocks = 200;
   std::size_t timedBlocks = 2000;
   std::string tiers = "all";
+  std::string backend = "cpp";
   int cpu = -1;
 };
 
@@ -71,6 +72,7 @@ void usage(const char* program)
     << "  --warmup N              Untimed blocks per case (default: 200)\n"
     << "  --iterations N          Timed blocks per case (default: 2000)\n"
     << "  --tiers all|full|nano   Slimmable tiers to test (default: all)\n"
+    << "  --backend cpp|rust     Prefer backend; CSV records actual backend (default: cpp)\n"
     << "  --cpu N                 Pin the benchmark to one CPU\n"
     << "  -h, --help              Show this help\n";
 }
@@ -136,6 +138,11 @@ bool parseArgs(int argc, char** argv, Options& options)
       if (options.tiers != "all" && options.tiers != "full" && options.tiers != "nano") {
         return false;
       }
+    } else if (argument == "--backend") {
+      const char* value = next();
+      if (!value) return false;
+      options.backend = value;
+      if (options.backend != "cpp" && options.backend != "rust") return false;
     } else if (argument == "--cpu") {
       const char* value = next();
       std::size_t cpu = 0;
@@ -295,6 +302,7 @@ void printMetadata(const Options& options, std::size_t modelCount)
             << "# compile_flags=" << ARDOR_CXX_FLAGS << "\n"
             << "# sample_rate=" << static_cast<unsigned>(kSampleRate) << "\n"
             << "# models=" << modelCount << "\n"
+            << "# requested_backend=" << options.backend << "\n"
             << "# warmup_blocks=" << options.warmupBlocks << "\n"
             << "# timed_blocks=" << options.timedBlocks << "\n";
 #if defined(__linux__)
@@ -318,7 +326,7 @@ void printMetadata(const Options& options, std::size_t modelCount)
   std::cout
     << "model,tier,tier_value,block_frames,budget_us,load_us,iterations,min_us,p50_us,p90_us,"
        "p99_us,p999_us,p9999_us,max_us,mean_us,stddev_us,deadline_misses,mean_budget_pct,"
-       "p999_budget_pct,realtime_factor,checksum\n";
+       "p999_budget_pct,realtime_factor,checksum,backend\n";
 }
 
 } // namespace
@@ -330,6 +338,11 @@ int main(int argc, char** argv)
     usage(argv[0]);
     return 2;
   }
+  if (options.backend == "rust" && !ardor::NamProcessor::rustBackendAvailable()) {
+    std::cerr << "nam-bench: Rust backend was not built; enable ARDOR_ENABLE_RUST_NAM\n";
+    return 2;
+  }
+  ardor::NamProcessor::setDefaultBackend(options.backend == "rust" ? ardor::NamBackend::Rust : ardor::NamBackend::Cpp);
 
   const auto models = collectModels(options.inputs);
   if (models.empty()) {
@@ -382,7 +395,7 @@ int main(int argc, char** argv)
           << result.maximumUs << ',' << result.meanUs << ',' << result.standardDeviationUs << ','
           << result.deadlineMisses << ',' << result.meanUs * 100.0 / budgetUs << ','
           << result.p999Us * 100.0 / budgetUs << ',' << budgetUs / result.meanUs << ','
-          << result.checksum << '\n';
+          << result.checksum << ',' << (processor.backend() == ardor::NamBackend::Rust ? "rust" : "cpp") << '\n';
         std::cout.flush();
       }
     }

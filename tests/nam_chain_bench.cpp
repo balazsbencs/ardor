@@ -2,6 +2,7 @@
 // mono/stereo copies, gain smoothing, sanitization and final safety limiter.
 #include "dsp/PedalEngine.h"
 #include "dsp/DenormalGuard.h"
+#include "dsp/NamProcessor.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -63,6 +64,7 @@ int main(int argc, char** argv) try {
   int iterations=10000, warmup=500, cpu=2;
   float tier=1;
   bool cab=false;
+  std::string backend="cpp";
   std::filesystem::path model, amp;
   float ampTier=1;
   nlohmann::json parameters=nlohmann::json::object();
@@ -73,6 +75,7 @@ int main(int argc, char** argv) try {
       return argv[i];
     };
     if(argument=="--block-sizes") framesList=list(next(),4096);
+    else if(argument=="--backend") { backend=next(); if(backend!="cpp" && backend!="rust") throw std::runtime_error("invalid backend"); }
     else if(argument=="--counts") counts=list(next(),64);
     else if(argument=="--iterations") iterations=list(next(),10000000).at(0);
     else if(argument=="--warmup") warmup=list(next(),1000000).at(0);
@@ -83,12 +86,14 @@ int main(int argc, char** argv) try {
     else if(argument=="--amp") amp=next();
     else if(argument=="--amp-tier") { ampTier=std::stof(next()); if(!std::isfinite(ampTier) || ampTier<0 || ampTier>1) throw std::runtime_error("invalid amp tier"); }
     else if(argument=="--help") {
-      std::cout << "Usage: pedal-nam-chain-bench [--block-sizes 32,64,128] [--counts 1,2,3,4,6,8,12,16] [--iterations 10000] [--warmup 500] [--cpu 2] [--tier 0|1] [--parameters JSON] [--amp MODEL] [--amp-tier 0|1] [--cab] MODEL\n";
+      std::cout << "Usage: pedal-nam-chain-bench [--backend cpp|rust] [--block-sizes 32,64,128] [--counts 1,2,3,4,6,8,12,16] [--iterations 10000] [--warmup 500] [--cpu 2] [--tier 0|1] [--parameters JSON] [--amp MODEL] [--amp-tier 0|1] [--cab] MODEL\n";
       return 0;
     } else if(argument.starts_with('-') || !model.empty()) throw std::runtime_error("unknown argument: "+argument);
     else model=argument;
   }
   if(model.empty()) throw std::runtime_error("model required");
+  if(backend=="rust" && !ardor::NamProcessor::rustBackendAvailable()) throw std::runtime_error("Rust backend was not built; enable ARDOR_ENABLE_RUST_NAM");
+  ardor::NamProcessor::setDefaultBackend(backend=="rust" ? ardor::NamBackend::Rust : ardor::NamBackend::Cpp);
   model=modelFile(model);
   if(!amp.empty()) amp=modelFile(amp);
 #if defined(__linux__)
@@ -102,7 +107,8 @@ int main(int argc, char** argv) try {
             << "\n# input=alternating silence, harmonic/noise at 0.02 and 0.2 peak\n# parameters=" << parameters.dump()
             << "\n# build_type=" << ARDOR_BUILD_TYPE << "\n# compiler=" << ARDOR_COMPILER
             << "\n# compile_flags=" << ARDOR_CXX_FLAGS << '\n';
-  std::cout << "model,amp_model,amp_tier,tier,nam_count,cab_frames,block_frames,iterations,load_ms,rss_kib,mean_us,p50_us,p99_us,p999_us,max_us,deadline_misses,mean_budget_pct,p999_budget_pct,max_budget_pct,nonfinite,peak,checksum\n";
+  std::cout << "# requested_backend=" << backend << '\n';
+  std::cout << "model,amp_model,amp_tier,tier,nam_count,cab_frames,block_frames,iterations,load_ms,rss_kib,mean_us,p50_us,p99_us,p999_us,max_us,deadline_misses,mean_budget_pct,p999_budget_pct,max_budget_pct,nonfinite,peak,checksum,backend,amp_backend\n";
   std::cout << std::fixed << std::setprecision(6);
   for(int frames:framesList) for(int count:counts) {
     ardor::PedalEngine engine;
@@ -118,6 +124,11 @@ int main(int argc, char** argv) try {
     // input to this standalone benchmark, running with the operator's privileges.
     if(!amp.empty() && !engine.loadNam(amp,48000,frames,"amp",ampTier))
       throw std::runtime_error("amp load failed: "+amp.string());
+    const auto firstBackend=engine.namBackend("nam-0").value();
+    std::string actualBackend=firstBackend==ardor::NamBackend::Rust ? "rust":"cpp";
+    for(int index=1;index<count;++index)
+      if(engine.namBackend("nam-"+std::to_string(index)).value()!=firstBackend) actualBackend="mixed";
+    const std::string actualAmpBackend=amp.empty() ? "" : engine.namBackend("amp").value()==ardor::NamBackend::Rust ? "rust":"cpp";
     if(cab) {
       std::vector<float> impulse(8192);
       impulse[0]=.5f;
@@ -158,7 +169,7 @@ int main(int argc, char** argv) try {
     std::cout << csv(model.filename().string()) << ',' << csv(amp.filename().string()) << ',' << ampTier << ',' << tier << ',' << count+(!amp.empty()?1:0) << ',' << (cab?8192:0) << ',' << frames << ',' << iterations << ','
       << loadMs << ',' << residentKiB() << ',' << mean << ',' << percentile(timings,.5) << ',' << percentile(timings,.99) << ','
       << percentile(timings,.999) << ',' << timings.back() << ',' << misses << ',' << mean*100/budget << ','
-      << percentile(timings,.999)*100/budget << ',' << timings.back()*100/budget << ',' << nonfinite << ',' << peak << ',' << checksum << '\n';
+      << percentile(timings,.999)*100/budget << ',' << timings.back()*100/budget << ',' << nonfinite << ',' << peak << ',' << checksum << ',' << actualBackend << ',' << actualAmpBackend << '\n';
     std::cout.flush();
     if(nonfinite) return 1;
   }

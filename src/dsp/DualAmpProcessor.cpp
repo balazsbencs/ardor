@@ -284,4 +284,6 @@ uint64_t DualAmpProcessor::parallelWaitOverBudgetCount() const noexcept
 #endif
 }
 
+uint64_t DualAmpProcessor::backendFaultCount() const noexcept { return uint64_t(left_.nam.backendFaulted())+uint64_t(right_.nam.backendFaulted()); }
+
 } // namespace ardor

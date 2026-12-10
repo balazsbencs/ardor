@@ -413,4 +413,6 @@ uint64_t DualRigProcessor::parallelWaitOverBudgetCount() const noexcept
 #endif
 }
 
+uint64_t DualRigProcessor::backendFaultCount() const noexcept { return (left_.chain ? left_.chain->backendFaultCount() : 0)+(right_.chain ? right_.chain->backendFaultCount() : 0); }
+
 } // namespace ardor

@@ -127,6 +127,11 @@ public:
   {
     return executor_.timing(lane);
   }
+  std::uint64_t backendFaultCount() const noexcept {
+    return (dryContext_ && dryContext_->chain ? dryContext_->chain->backendFaultCount() : 0)
+      +(wetContext_ && wetContext_->chain ? wetContext_->chain->backendFaultCount() : 0);
+  }
+  std::string firstBackendFaultBlockId() const;
   std::uint64_t nonFiniteBlockCount() const noexcept
   {
     return nonFiniteBlocks_.load(std::memory_order_relaxed)

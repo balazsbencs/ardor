@@ -5,6 +5,9 @@
 #include "NAM/slimmable.h"
 #include "namparam/parametric_container.h"
 #include "preset/NamMetadata.h"
+#ifdef ARDOR_ENABLE_RUST_NAM
+#include "RustNamModel.h"
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -17,6 +20,7 @@
 namespace {
 // Matches the NAM plugin convention; normalizes model output to a consistent level.
 constexpr double kTargetLoudnessDb = -18.0;
+std::atomic<ardor::NamBackend> defaultBackend{ardor::NamBackend::Cpp};
 } // namespace
 
 namespace ardor {
@@ -30,9 +34,20 @@ struct NamProcessor::LiveParameters {
   std::uint64_t consumedRevision = 0;
 };
 static_assert(std::atomic<float>::is_always_lock_free);
+static_assert(std::atomic<bool>::is_always_lock_free);
 
-NamProcessor::NamProcessor() = default;
+NamProcessor::NamProcessor() : NamProcessor(defaultBackend.load(std::memory_order_relaxed)) {}
+NamProcessor::NamProcessor(NamBackend preferredBackend) : preferredBackend_(preferredBackend) {}
 NamProcessor::~NamProcessor() = default;
+
+void NamProcessor::setDefaultBackend(NamBackend backend) { defaultBackend.store(backend, std::memory_order_relaxed); }
+bool NamProcessor::rustBackendAvailable() {
+#ifdef ARDOR_ENABLE_RUST_NAM
+  return true;
+#else
+  return false;
+#endif
+}
 
 bool NamProcessor::load(const std::filesystem::path& modelPath, double sampleRate, int maxBlockSize,
                         float slimmableSize, std::optional<float> inputReferenceLevelDbU,
@@ -53,12 +68,21 @@ bool NamProcessor::loadDocument(const nlohmann::json& uploaded, double sampleRat
                                 float slimmableSize, std::optional<float> inputReferenceLevelDbU,
                                 const nlohmann::json& modelParameters)
 {
+  backendFaulted_.store(false,std::memory_order_relaxed);
   liveParameters_.reset();
+  model_.reset();
+  activeBackend_ = NamBackend::Cpp;
   try {
     const auto& document = playableNamDocument(uploaded);
     const auto specs = namParameterSpecs(document);
     if (!specs.empty()) {
-      model_ = nam::ardor_parametric::create(document);
+#ifdef ARDOR_ENABLE_RUST_NAM
+      if (preferredBackend_ == NamBackend::Rust) {
+        model_ = createRustParametricNamModel(document, sampleRate, maxBlockSize, &backendFaulted_);
+        if (model_) activeBackend_ = NamBackend::Rust;
+      }
+#endif
+      if (!model_) model_ = nam::ardor_parametric::create(document);
       auto* controls = dynamic_cast<nam::IParametricControl*>(model_.get());
       if (!modelParameters.is_object()) throw std::runtime_error("modelParameters must be an object");
       auto values = std::vector<float>(controls->GetParams().begin(), controls->GetParams().end());
@@ -74,15 +98,22 @@ bool NamProcessor::loadDocument(const nlohmann::json& uploaded, double sampleRat
       }
       controls->SetParams(values);
     } else {
-      model_ = nam::get_dsp(document);
       if (!modelParameters.is_object() || !modelParameters.empty())
         throw std::runtime_error("Snapshot NAM models do not accept modelParameters");
+#ifdef ARDOR_ENABLE_RUST_NAM
+      if (preferredBackend_ == NamBackend::Rust) {
+        model_ = createRustNamModel(document, sampleRate, maxBlockSize, &backendFaulted_);
+        if (model_) activeBackend_ = NamBackend::Rust;
+      }
+#endif
+      if (!model_) model_ = nam::get_dsp(document);
     }
     if (model_->NumInputChannels() != 1 || model_->NumOutputChannels() != 1)
       throw std::runtime_error("Ardor NAM blocks require mono audio input and output");
   } catch (const std::exception& e) {
     std::cerr << "Failed to load NAM model: " << e.what() << "\n";
     model_.reset();
+    activeBackend_ = NamBackend::Cpp;
     return false;
   }
 
@@ -94,6 +125,7 @@ bool NamProcessor::loadDocument(const nlohmann::json& uploaded, double sampleRat
   if (expected > 0.0 && std::abs(expected - sampleRate) > 0.5) {
     std::cerr << "Model expects " << expected << " Hz, runtime is " << sampleRate << " Hz\n";
     model_.reset();
+    activeBackend_ = NamBackend::Cpp;
     return false;
   }
 
@@ -110,9 +142,11 @@ bool NamProcessor::loadDocument(const nlohmann::json& uploaded, double sampleRat
   }
   try {
     model_->ResetAndPrewarm(sampleRate, maxBlockSize_);
+    if (backendFaulted()) throw std::runtime_error("Rust NAM inference failed during preparation");
   } catch (const std::exception& e) {
     std::cerr << "Failed to prepare NAM model: " << e.what() << "\n";
     model_.reset();
+    activeBackend_ = NamBackend::Cpp;
     return false;
   }
   // ponytail: prewarm once on load; bypass/reset calls must stay cheap in the audio callback.
@@ -219,6 +253,8 @@ void NamProcessor::processBlock(const float* input, float* output, size_t frames
 
 void NamProcessor::clear()
 {
+  backendFaulted_.store(false,std::memory_order_relaxed);
+  activeBackend_ = NamBackend::Cpp;
   liveParameters_.reset();
   model_.reset();
   input_.assign(1, 0.0f);
