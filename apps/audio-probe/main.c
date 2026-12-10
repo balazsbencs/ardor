@@ -55,7 +55,7 @@ static void usage(void)
 {
   fprintf(stderr,
           "Usage:\n"
-          "  audio-probe --devices\n"
+          "  audio-probe --devices [--alsa-exclusive]\n"
           "  audio-probe --tone [--playback-device N] [--seconds N] [--hz HZ]\n"
           "  audio-probe --capture [--capture-device N] [--seconds N] [--input-channel N]\n"
           "  audio-probe --duplex [--playback-device N] [--capture-device N] [--seconds N]\n"
@@ -141,7 +141,7 @@ static int parse_args(int argc, char** argv, Args* args)
       return 0;
     }
   }
-  return !args->alsa_exclusive || args->mode != MODE_DEVICES;
+  return 1;
 }
 
 static int list_devices(ma_context* context)
@@ -312,13 +312,15 @@ static int run_probe(ma_context* context, const Args* args)
   }
 
   ma_device device;
-  if (ma_device_init(context, &cfg, &device) != MA_SUCCESS) {
-    fprintf(stderr, "failed to open audio device\n");
+  ma_result init_result = ma_device_init(context, &cfg, &device);
+  if (init_result != MA_SUCCESS) {
+    fprintf(stderr, "failed to open audio device: %s\n", ma_result_description(init_result));
     return 1;
   }
-  if (ma_device_start(&device) != MA_SUCCESS) {
+  ma_result start_result = ma_device_start(&device);
+  if (start_result != MA_SUCCESS) {
     ma_device_uninit(&device);
-    fprintf(stderr, "failed to start audio device\n");
+    fprintf(stderr, "failed to start audio device: %s\n", ma_result_description(start_result));
     return 1;
   }
 
@@ -347,8 +349,13 @@ int main(int argc, char** argv)
   }
 
   ma_context context;
-  if (ma_context_init(NULL, 0, NULL, &context) != MA_SUCCESS) {
-    fprintf(stderr, "failed to initialize audio context\n");
+  const ma_backend alsa_backends[] = { ma_backend_alsa };
+  const ma_backend* backends = args.alsa_exclusive ? alsa_backends : NULL;
+  const ma_uint32 backend_count = args.alsa_exclusive ? 1 : 0;
+  if (ma_context_init(backends, backend_count, NULL, &context) != MA_SUCCESS) {
+    fprintf(stderr, "%s\n",
+            args.alsa_exclusive ? "exclusive ALSA mode requires the ALSA backend"
+                                : "failed to initialize audio context");
     return 1;
   }
 

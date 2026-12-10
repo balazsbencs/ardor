@@ -637,7 +637,7 @@ bool parse(int argc, char** argv, Args& args)
     return false;
   }
 
-  if (args.alsaExclusive && (!args.realtime || args.offline || args.devices)) return false;
+  if (args.alsaExclusive && (args.offline || (!args.realtime && !args.devices))) return false;
   if (args.devices) return true;
   if (args.offline) {
     if (!args.preset.empty() || args.presetSlotMode) {
@@ -815,11 +815,15 @@ void writeStereo(const std::filesystem::path& path, const std::vector<float>& in
   ma_encoder_uninit(&encoder);
 }
 
-int printDevices()
+int printDevices(bool alsaExclusive)
 {
   ma_context context;
-  if (ma_context_init(nullptr, 0, nullptr, &context) != MA_SUCCESS) {
-    std::cerr << "Failed to initialize audio context\n";
+  const ma_backend alsaBackends[] = {ma_backend_alsa};
+  const ma_backend* backends = alsaExclusive ? alsaBackends : nullptr;
+  const ma_uint32 backendCount = alsaExclusive ? 1 : 0;
+  if (ma_context_init(backends, backendCount, nullptr, &context) != MA_SUCCESS) {
+    std::cerr << (alsaExclusive ? "Exclusive ALSA mode requires the ALSA backend\n"
+                                : "Failed to initialize audio context\n");
     return 1;
   }
 
@@ -854,7 +858,7 @@ int main(int argc, char** argv)
     Args args;
     if (!parse(argc, argv, args)) {
       std::cerr << "Usage:\n"
-                << "  pedal-poc --devices\n"
+                << "  pedal-poc --devices [--alsa-exclusive]\n"
                 << "  pedal-poc --offline --preset preset.json --data-root data --input dry.wav --output wet.wav\n"
                 << "  pedal-poc --offline --data-root data --bank 0 --slot 0 --input dry.wav --output wet.wav\n"
                 << "  pedal-poc --offline --ir cab.wav --input dry.wav --output wet.wav (--model amp.nam | --bypass-nam)\n"
@@ -885,7 +889,7 @@ int main(int argc, char** argv)
     }
 
     if (args.devices) {
-      return printDevices();
+      return printDevices(args.alsaExclusive);
     }
 
     if (args.realtime) {

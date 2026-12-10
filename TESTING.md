@@ -221,13 +221,15 @@ open descriptor for the Goodix event node under `/proc/$(pidof ardor-pedal)/fd`.
 
 ## Compare ALSA periods in shared and exclusive mode
 
-On a development system using ALSA, add `--alsa-exclusive` to a
-`pedal-poc --realtime` command to request exclusive capture and playback.
-Shared mode is the default. Close other clients before opening the same
-hardware PCM in exclusive mode.
+On a Linux development system, add `--alsa-exclusive` to a `pedal-poc --realtime`
+command to select the ALSA backend directly and request exclusive capture and
+playback. Shared mode is the default. Close other clients before opening the
+same hardware PCM in exclusive mode.
 
 To compare negotiated periods on a loopback setup, list the devices with
-`audio-probe --devices` and use the hardware capture and playback indexes:
+`audio-probe --devices` (and `audio-probe --devices --alsa-exclusive` on hosts
+that also run PipeWire or PulseAudio so the indexes match the ALSA backend) and
+use the hardware capture and playback indexes:
 
 ```sh
 ./build/audio-probe --latency --capture-device 1 --playback-device 1 --buffer-frames 64
