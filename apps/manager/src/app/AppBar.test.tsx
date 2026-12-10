@@ -59,6 +59,12 @@ it("shows a status tag only, never the Save and load action", () => {
   expect(screen.queryByRole("button", { name: /load/i })).not.toBeInTheDocument();
 });
 
+it("says LIVE ON PEDAL for the saved preset without scenes or a generation", () => {
+  session.device.active = { bank: 3, slot: 1, storedRevisionMatches: true };
+  renderWithEditor(<AppBar view="edit" {...props()} />);
+  expect(screen.getByText("LIVE ON PEDAL")).toBeInTheDocument();
+});
+
 it("says NOT LIVE when the pedal plays another slot", () => {
   session.device.active = { ...session.device.active, bank: 5, slot: 0 };
   renderWithEditor(<AppBar view="edit" {...props()} />);

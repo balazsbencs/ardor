@@ -454,7 +454,9 @@ export function usePresetEditor(): PresetEditor {
     await session.selectLocation(destination);
   };
 
-  const runtimeMatchesDraft = activeRevisionMatchesDraft(session.device, editor.location, dirty, session.current?.revision);
+  const runtimeMatchesDraft = activeRevisionMatchesDraft(
+    session.device, editor.location, dirty, present.sceneSet !== undefined, session.current?.revision,
+  );
   const active = session.device?.active;
   const liveSceneId = active && active.bank === editor.location.bank && active.slot === editor.location.slot
     ? active.liveSceneId : undefined;
