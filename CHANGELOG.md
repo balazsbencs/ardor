@@ -2,11 +2,16 @@
 
 All notable changes are generated from Conventional Commit messages.
 
-## [0.1.142](https://github.com/balazsbencs/ardor/compare/v0.1.141...v0.1.142) (2026-12-10)
+## [0.1.143](https://github.com/balazsbencs/ardor/compare/v0.1.141...v0.1.143) (2026-12-10)
 
 ### Features
 
+* **nam:** fix gain calibration safety and add per-block NAM input/output gain and output modes ([58ceb20](https://github.com/balazsbencs/ardor/commit/58ceb2052bed0c1a9ea71b5018b7002dce47c8c5))
 * **nam:** integrate NeuralAmpModeler-rs backend for Raspberry Pi 4 ([#172](https://github.com/balazsbencs/ardor/issues/172)) ([0c38d37](https://github.com/balazsbencs/ardor/commit/0c38d37dc42bc7abdd0433e7b4899d4eebfc0c44))
+
+### Bug Fixes
+
+* **nam:** address PR review findings for calibration, A2 dual-tier modes, assignment gates, and soft limiter ([d8f5411](https://github.com/balazsbencs/ardor/commit/d8f5411917c1b5fbe5e6dcfa4da547149022ec2c))
 
 ## [0.1.141](https://github.com/balazsbencs/ardor/compare/v0.1.140...v0.1.141) (2026-12-10)
 
