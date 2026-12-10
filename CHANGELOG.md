@@ -2,6 +2,12 @@
 
 All notable changes are generated from Conventional Commit messages.
 
+## [0.1.142](https://github.com/balazsbencs/ardor/compare/v0.1.141...v0.1.142) (2026-12-10)
+
+### Features
+
+* **nam:** integrate NeuralAmpModeler-rs backend for Raspberry Pi 4 ([#172](https://github.com/balazsbencs/ardor/issues/172)) ([0c38d37](https://github.com/balazsbencs/ardor/commit/0c38d37dc42bc7abdd0433e7b4899d4eebfc0c44))
+
 ## [0.1.141](https://github.com/balazsbencs/ardor/compare/v0.1.140...v0.1.141) (2026-12-10)
 
 ## [0.1.140](https://github.com/balazsbencs/ardor/compare/v0.1.137...v0.1.140) (2026-12-10)
