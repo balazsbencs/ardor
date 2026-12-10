@@ -153,4 +153,15 @@ describe("usePresetEditor scene rule", () => {
     await act(() => result.current.recallScene());
     expect(session.recallScene).toHaveBeenCalledWith("verse");
   });
+
+  it("exposes NAM and NAM Pedal gain controls as expression targets", () => {
+    const { result } = renderHook(() => usePresetEditorContext(), { wrapper });
+    const withNamPedal = structuredClone(preset);
+    withNamPedal.blocks.push({ id: "drive", type: "namPedal", enabled: true, asset: "models/drive.nam", params: {} });
+    act(() => result.current.dispatch({ type: "replace-present", preset: withNamPedal }));
+    const ampTarget = result.current.expressionTargets.find((target) => target.block.id === "amp");
+    const pedalTarget = result.current.expressionTargets.find((target) => target.block.id === "drive");
+    expect(ampTarget?.parameters.map((parameter) => parameter.key)).toEqual(["inputGainDb", "outputGainDb"]);
+    expect(pedalTarget?.parameters.map((parameter) => parameter.key)).toEqual(["inputGainDb", "outputGainDb"]);
+  });
 });

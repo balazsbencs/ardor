@@ -18,12 +18,15 @@ constexpr unsigned slots = 31, firstControl = 7, queueCapacity = 1024;
 constexpr float ceiling = .891250938f; // Ardor's fixed -1 dBFS safety ceiling.
 float softLimit(float sample) noexcept {
   if (!std::isfinite(sample)) return 0.f;
-  constexpr float kneeStart = ceiling * .95f;
-  const float magnitude = std::fabs(sample);
+  constexpr double kneeStart = static_cast<double>(ceiling) * 0.95;
+  const double magnitude = std::fabs(static_cast<double>(sample));
   if (magnitude <= kneeStart) return sample;
-  constexpr float kneeWidth = ceiling - kneeStart;
-  const float excess = (magnitude - kneeStart) / kneeWidth;
-  return std::copysign(kneeStart + kneeWidth * excess / (1.f + excess), sample);
+  constexpr double kneeWidth = static_cast<double>(ceiling) - kneeStart;
+  const double excess = (magnitude - kneeStart) / kneeWidth;
+  const double limited = std::isfinite(excess)
+    ? kneeStart + kneeWidth * (excess / (1.0 + excess))
+    : static_cast<double>(ceiling);
+  return std::copysign(static_cast<float>(limited), sample);
 }
 constexpr std::size_t stateLimit = 128 * 1024 * 1024;
 constexpr const char* pluginId = "org.ardor.nam-loader";

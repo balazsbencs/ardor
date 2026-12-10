@@ -176,7 +176,7 @@ export function usePresetEditor(): PresetEditor {
     } else dispatch({ type: "set-wdw-mix", lane, key, value, gesture });
   };
   const expressionTargets = useMemo<ExpressionTarget[]>(() => allBlocks.flatMap((block) => {
-    if (!["mod", "delay", "reverb", "dynamics", "cab", "wah"].includes(block.type)) return [];
+    if (!["mod", "delay", "reverb", "dynamics", "cab", "wah", "nam", "namPedal"].includes(block.type)) return [];
     const definition = findEffectDefinition(block);
     const parameters = definition?.controls.flatMap((control) =>
       control.kind === "number" ? [control] : [],

@@ -119,11 +119,12 @@ bool NamProcessor::loadDocument(const nlohmann::json& uploaded, double sampleRat
       || !std::isfinite(inputGainDb) || !std::isfinite(outputGainDb)) {
     return false;
   }
-  bool isStockSlimmableContainer = false;
+  bool isSlimmableContainer = false;
   const nlohmann::json* playable = nullptr;
   try {
     const auto& document = playableNamDocument(uploaded);
     playable = &document;
+    isSlimmableContainer = document.value("architecture", std::string{}) == "SlimmableContainer";
     const auto specs = namParameterSpecs(document);
     if (!specs.empty()) {
 #ifdef ARDOR_ENABLE_RUST_NAM
@@ -150,7 +151,6 @@ bool NamProcessor::loadDocument(const nlohmann::json& uploaded, double sampleRat
     } else {
       if (!modelParameters.is_object() || !modelParameters.empty())
         throw std::runtime_error("Snapshot NAM models do not accept modelParameters");
-      isStockSlimmableContainer = document.value("architecture", std::string{}) == "SlimmableContainer";
 #ifdef ARDOR_ENABLE_RUST_NAM
       if (preferredBackend_ == NamBackend::Rust) {
         model_ = createRustNamModel(document, sampleRate, maxBlockSize, &backendFaulted_);
@@ -206,7 +206,7 @@ bool NamProcessor::loadDocument(const nlohmann::json& uploaded, double sampleRat
   outputMode_ = outputMode;
   baseNormGain_ = model_->HasLoudness() ? loudnessToNormGain(model_->GetLoudness()) : 1.0f;
   tierNormGains_.clear();
-  if (isStockSlimmableContainer && playable && playable->contains("config")
+  if (isSlimmableContainer && playable && playable->contains("config")
       && playable->at("config").is_object()
       && playable->at("config").contains("submodels")
       && playable->at("config").at("submodels").is_array()) {
