@@ -21,6 +21,7 @@ enum class OutputChannel {
 struct RealtimeOptions {
   uint32_t sampleRate = 48000;
   uint32_t blockSize = 64;
+  bool alsaExclusive = false;
   int captureDeviceIndex = -1;
   int playbackDeviceIndex = -1;
   uint32_t inputChannel = 0;

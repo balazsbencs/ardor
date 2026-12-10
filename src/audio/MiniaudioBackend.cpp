@@ -496,6 +496,11 @@ bool MiniaudioBackend::start(PedalEngine& engine, const RealtimeOptions& options
     return false;
   }
   state_->contextReady = true;
+  if (options.alsaExclusive && state_->context.backend != ma_backend_alsa) {
+    lastError_ = "Exclusive ALSA mode requires the ALSA backend.";
+    stop();
+    return false;
+  }
 
   ma_device_info* playback = nullptr;
   ma_uint32 playbackCount = 0;
@@ -533,6 +538,10 @@ bool MiniaudioBackend::start(PedalEngine& engine, const RealtimeOptions& options
   cfg.playback.channels = 2;
   cfg.sampleRate = options.sampleRate;
   cfg.periodSizeInFrames = options.blockSize;
+  if (options.alsaExclusive) {
+    cfg.capture.shareMode = ma_share_mode_exclusive;
+    cfg.playback.shareMode = ma_share_mode_exclusive;
+  }
   cfg.dataCallback = callback;
   cfg.notificationCallback = deviceNotification;
   cfg.pUserData = state_.get();
