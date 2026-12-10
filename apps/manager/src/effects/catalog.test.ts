@@ -247,6 +247,37 @@ describe("effect catalog", () => {
     expect(getEffectDefinition("nam").controls).toEqual([
       { kind: "asset", label: "NAM model", assetKind: "models" },
       {
+        kind: "number",
+        key: "inputGainDb",
+        label: "Input",
+        minimum: -24,
+        maximum: 24,
+        step: 1,
+        unit: "db",
+        defaultValue: 0,
+      },
+      {
+        kind: "number",
+        key: "outputGainDb",
+        label: "Output",
+        minimum: -60,
+        maximum: 12,
+        step: 1,
+        unit: "db",
+        defaultValue: 0,
+      },
+      {
+        kind: "choice",
+        key: "outputMode",
+        label: "Output mode",
+        choices: [
+          { value: "normalized", label: "Normalized" },
+          { value: "raw", label: "Raw" },
+          { value: "calibrated", label: "Calibrated" },
+        ],
+        defaultValue: "normalized",
+      },
+      {
         kind: "choice",
         key: "inputMode",
         label: "Input source",
@@ -259,7 +290,13 @@ describe("effect catalog", () => {
       },
       { kind: "toggle", key: "useNano", label: "Use nano model", defaultValue: false },
     ]);
-    expect(defaultsForDefinition("nam")).toEqual({ inputMode: "sum", useNano: false });
+    expect(defaultsForDefinition("nam")).toEqual({
+      inputGainDb: 0,
+      outputGainDb: 0,
+      outputMode: "normalized",
+      inputMode: "sum",
+      useNano: false,
+    });
     expect(getEffectDefinition("cab").controls).toEqual([
       { kind: "asset", label: "Cabinet IR", assetKind: "irs" },
       expect.objectContaining({ kind: "number", key: "levelDb", defaultValue: 0 }),

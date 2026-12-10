@@ -20,7 +20,50 @@
 namespace {
 // Matches the NAM plugin convention; normalizes model output to a consistent level.
 constexpr double kTargetLoudnessDb = -18.0;
+constexpr double kMinLoudnessDb = -120.0;
+constexpr double kMaxLoudnessDb = 60.0;
+constexpr double kMaxNormDeltaDb = 60.0;
+constexpr float kMinInputGainDb = -24.0f;
+constexpr float kMaxInputGainDb = 24.0f;
+constexpr float kMinOutputGainDb = -60.0f;
+constexpr float kMaxOutputGainDb = 12.0f;
+constexpr float kGainSmoothingSeconds = 0.005f;
+constexpr float kGainSnapEpsilon = 1.0e-6f;
 std::atomic<ardor::NamBackend> defaultBackend{ardor::NamBackend::Cpp};
+
+float loudnessToNormGain(double loudnessDb) noexcept
+{
+  if (!std::isfinite(loudnessDb) || loudnessDb < kMinLoudnessDb || loudnessDb > kMaxLoudnessDb) {
+    return 1.0f;
+  }
+  const double deltaDb = std::clamp(kTargetLoudnessDb - loudnessDb, -kMaxNormDeltaDb, kMaxNormDeltaDb);
+  const float gain = static_cast<float>(std::pow(10.0, deltaDb / 20.0));
+  return (std::isfinite(gain) && gain > 0.0f) ? gain : 1.0f;
+}
+
+float inputGainDbToLinear(float db) noexcept
+{
+  const float clamped = std::clamp(db, kMinInputGainDb, kMaxInputGainDb);
+  return static_cast<float>(std::pow(10.0, static_cast<double>(clamped) / 20.0));
+}
+
+float outputGainDbToLinear(float db) noexcept
+{
+  const float clamped = std::clamp(db, kMinOutputGainDb, kMaxOutputGainDb);
+  if (clamped <= kMinOutputGainDb) {
+    return 0.0f;
+  }
+  return static_cast<float>(std::pow(10.0, static_cast<double>(clamped) / 20.0));
+}
+
+float advanceGain(float current, float target, float coeff) noexcept
+{
+  current += (target - current) * coeff;
+  if (std::fabs(target - current) < kGainSnapEpsilon) {
+    return target;
+  }
+  return current;
+}
 } // namespace
 
 namespace ardor {
@@ -51,12 +94,14 @@ bool NamProcessor::rustBackendAvailable() {
 
 bool NamProcessor::load(const std::filesystem::path& modelPath, double sampleRate, int maxBlockSize,
                         float slimmableSize, std::optional<float> inputReferenceLevelDbU,
-                        const nlohmann::json& modelParameters)
+                        const nlohmann::json& modelParameters,
+                        float inputGainDb, float outputGainDb, NamOutputMode outputMode)
 {
   try {
     std::ifstream stream(modelPath);
     return loadDocument(nlohmann::json::parse(stream), sampleRate, maxBlockSize,
-                        slimmableSize, inputReferenceLevelDbU, modelParameters);
+                        slimmableSize, inputReferenceLevelDbU, modelParameters,
+                        inputGainDb, outputGainDb, outputMode);
   } catch (const std::exception& e) {
     clear();
     std::cerr << "Failed to read NAM model: " << e.what() << "\n";
@@ -66,14 +111,19 @@ bool NamProcessor::load(const std::filesystem::path& modelPath, double sampleRat
 
 bool NamProcessor::loadDocument(const nlohmann::json& uploaded, double sampleRate, int maxBlockSize,
                                 float slimmableSize, std::optional<float> inputReferenceLevelDbU,
-                                const nlohmann::json& modelParameters)
+                                const nlohmann::json& modelParameters,
+                                float inputGainDb, float outputGainDb, NamOutputMode outputMode)
 {
-  backendFaulted_.store(false,std::memory_order_relaxed);
-  liveParameters_.reset();
-  model_.reset();
-  activeBackend_ = NamBackend::Cpp;
+  clear();
+  if (!std::isfinite(sampleRate) || sampleRate <= 0.0
+      || !std::isfinite(inputGainDb) || !std::isfinite(outputGainDb)) {
+    return false;
+  }
+  bool isStockSlimmableContainer = false;
+  const nlohmann::json* playable = nullptr;
   try {
     const auto& document = playableNamDocument(uploaded);
+    playable = &document;
     const auto specs = namParameterSpecs(document);
     if (!specs.empty()) {
 #ifdef ARDOR_ENABLE_RUST_NAM
@@ -100,6 +150,7 @@ bool NamProcessor::loadDocument(const nlohmann::json& uploaded, double sampleRat
     } else {
       if (!modelParameters.is_object() || !modelParameters.empty())
         throw std::runtime_error("Snapshot NAM models do not accept modelParameters");
+      isStockSlimmableContainer = document.value("architecture", std::string{}) == "SlimmableContainer";
 #ifdef ARDOR_ENABLE_RUST_NAM
       if (preferredBackend_ == NamBackend::Rust) {
         model_ = createRustNamModel(document, sampleRate, maxBlockSize, &backendFaulted_);
@@ -112,25 +163,26 @@ bool NamProcessor::loadDocument(const nlohmann::json& uploaded, double sampleRat
       throw std::runtime_error("Ardor NAM blocks require mono audio input and output");
   } catch (const std::exception& e) {
     std::cerr << "Failed to load NAM model: " << e.what() << "\n";
-    model_.reset();
-    activeBackend_ = NamBackend::Cpp;
+    clear();
     return false;
   }
 
   if (!model_) {
+    clear();
     return false;
   }
 
   const double expected = model_->GetExpectedSampleRate();
   if (expected > 0.0 && std::abs(expected - sampleRate) > 0.5) {
     std::cerr << "Model expects " << expected << " Hz, runtime is " << sampleRate << " Hz\n";
-    model_.reset();
-    activeBackend_ = NamBackend::Cpp;
+    clear();
     return false;
   }
 
   sampleRate_ = sampleRate;
   maxBlockSize_ = std::max(1, maxBlockSize);
+  gainSmoothingCoefficient_ = static_cast<float>(
+    1.0 - std::exp(-1.0 / (static_cast<double>(kGainSmoothingSeconds) * sampleRate_)));
   input_.assign(static_cast<size_t>(maxBlockSize_), 0.0f);
   output_.assign(static_cast<size_t>(maxBlockSize_), 0.0f);
   slimmableSize_ = std::clamp(std::isfinite(slimmableSize) ? slimmableSize : 0.0f, 0.0f, 1.0f);
@@ -145,19 +197,54 @@ bool NamProcessor::loadDocument(const nlohmann::json& uploaded, double sampleRat
     if (backendFaulted()) throw std::runtime_error("Rust NAM inference failed during preparation");
   } catch (const std::exception& e) {
     std::cerr << "Failed to prepare NAM model: " << e.what() << "\n";
-    model_.reset();
-    activeBackend_ = NamBackend::Cpp;
+    clear();
     return false;
   }
   // ponytail: prewarm once on load; bypass/reset calls must stay cheap in the audio callback.
   model_->SetPrewarmOnReset(false);
 
-  normGain_ = model_->HasLoudness()
-    ? static_cast<float>(std::pow(10.0, (kTargetLoudnessDb - model_->GetLoudness()) / 20.0))
-    : 1.0f;
-  modelInputLevelDbU_ = model_->HasInputLevel()
-    ? std::optional<float>{static_cast<float>(model_->GetInputLevel())}
-    : std::nullopt;
+  outputMode_ = outputMode;
+  baseNormGain_ = model_->HasLoudness() ? loudnessToNormGain(model_->GetLoudness()) : 1.0f;
+  tierNormGains_.clear();
+  if (isStockSlimmableContainer && playable && playable->contains("config")
+      && playable->at("config").is_object()
+      && playable->at("config").contains("submodels")
+      && playable->at("config").at("submodels").is_array()) {
+    const auto& submodels = playable->at("config").at("submodels");
+    tierNormGains_.reserve(submodels.size());
+    for (const auto& entry : submodels) {
+      if (!entry.is_object() || !entry.contains("max_value") || !entry.at("max_value").is_number()) {
+        tierNormGains_.clear();
+        break;
+      }
+      float tierGain = baseNormGain_;
+      if (entry.contains("model") && entry.at("model").is_object()) {
+        const auto& child = entry.at("model");
+        if (child.contains("metadata") && child.at("metadata").is_object()) {
+          const auto& childMeta = child.at("metadata");
+          if (childMeta.contains("loudness") && childMeta.at("loudness").is_number()) {
+            tierGain = loudnessToNormGain(childMeta.at("loudness").get<double>());
+          }
+        }
+      }
+      tierNormGains_.emplace_back(entry.at("max_value").get<double>(), tierGain);
+    }
+  }
+
+  modelInputLevelDbU_ = std::nullopt;
+  if (model_->HasInputLevel()) {
+    const double level = model_->GetInputLevel();
+    if (std::isfinite(level)) {
+      modelInputLevelDbU_ = static_cast<float>(level);
+    }
+  }
+  modelOutputLevelDbU_ = std::nullopt;
+  if (model_->HasOutputLevel()) {
+    const double level = model_->GetOutputLevel();
+    if (std::isfinite(level)) {
+      modelOutputLevelDbU_ = static_cast<float>(level);
+    }
+  }
   inputCalibrationGain_ = 1.0f;
   if (modelInputLevelDbU_ && inputReferenceLevelDbU
       && std::isfinite(*modelInputLevelDbU_) && std::isfinite(*inputReferenceLevelDbU)) {
@@ -167,6 +254,20 @@ bool NamProcessor::loadDocument(const nlohmann::json& uploaded, double sampleRat
         *inputReferenceLevelDbU - *modelInputLevelDbU_, -60.0f, 60.0f);
     inputCalibrationGain_ = static_cast<float>(std::pow(10.0, deltaDb / 20.0));
   }
+  calibratedOutputGain_ = 1.0f;
+  if (modelOutputLevelDbU_ && inputReferenceLevelDbU
+      && std::isfinite(*modelOutputLevelDbU_) && std::isfinite(*inputReferenceLevelDbU)) {
+    // Scale model output from its capture output reference back to the host reference.
+    const float deltaDb = std::clamp(
+        *modelOutputLevelDbU_ - *inputReferenceLevelDbU, -60.0f, 60.0f);
+    calibratedOutputGain_ = static_cast<float>(std::pow(10.0, deltaDb / 20.0));
+  }
+  updateActiveNormGain();
+
+  currentInputGain_ = inputGainDbToLinear(inputGainDb);
+  currentOutputGain_ = outputGainDbToLinear(outputGainDb);
+  inputGainTarget_.store(currentInputGain_, std::memory_order_relaxed);
+  outputGainTarget_.store(currentOutputGain_, std::memory_order_relaxed);
 
   if (auto* controls = dynamic_cast<nam::IParametricControl*>(model_.get())) {
     auto live = std::make_unique<LiveParameters>();
@@ -179,6 +280,57 @@ bool NamProcessor::loadDocument(const nlohmann::json& uploaded, double sampleRat
   }
 
   return true;
+}
+
+void NamProcessor::updateActiveNormGain() noexcept
+{
+  if (outputMode_ == NamOutputMode::Raw) {
+    normGain_ = 1.0f;
+    return;
+  }
+  if (outputMode_ == NamOutputMode::Calibrated) {
+    normGain_ = calibratedOutputGain_;
+    return;
+  }
+  if (tierNormGains_.empty()) {
+    normGain_ = baseNormGain_;
+    return;
+  }
+  float selected = tierNormGains_.back().second;
+  for (const auto& [maxValue, gain] : tierNormGains_) {
+    if (static_cast<double>(slimmableSize_) < maxValue) {
+      selected = gain;
+      break;
+    }
+  }
+  normGain_ = selected;
+}
+
+void NamProcessor::setOutputMode(NamOutputMode mode) noexcept
+{
+  outputMode_ = mode;
+  updateActiveNormGain();
+}
+
+bool NamProcessor::setInputGainDb(float db) noexcept
+{
+  if (!std::isfinite(db)) return false;
+  inputGainTarget_.store(inputGainDbToLinear(db), std::memory_order_relaxed);
+  return true;
+}
+
+bool NamProcessor::setOutputGainDb(float db) noexcept
+{
+  if (!std::isfinite(db)) return false;
+  outputGainTarget_.store(outputGainDbToLinear(db), std::memory_order_relaxed);
+  return true;
+}
+
+bool NamProcessor::setBlockParameter(std::string_view key, float value) noexcept
+{
+  if (key == "inputGainDb") return setInputGainDb(value);
+  if (key == "outputGainDb") return setOutputGainDb(value);
+  return false;
 }
 
 bool NamProcessor::setParameterTarget(std::string_view name, float value)
@@ -216,11 +368,19 @@ float NamProcessor::process(float input)
   }
 
   refreshLiveParameters();
-  input_[0] = input * inputCalibrationGain_;
+  const float targetIn = inputGainTarget_.load(std::memory_order_relaxed);
+  if (currentInputGain_ != targetIn) {
+    currentInputGain_ = advanceGain(currentInputGain_, targetIn, gainSmoothingCoefficient_);
+  }
+  input_[0] = input * (currentInputGain_ * inputCalibrationGain_);
   float* in[] = {input_.data()};
   float* out[] = {output_.data()};
   model_->process(in, out, 1);
-  return output_[0] * normGain_;
+  const float targetOut = outputGainTarget_.load(std::memory_order_relaxed);
+  if (currentOutputGain_ != targetOut) {
+    currentOutputGain_ = advanceGain(currentOutputGain_, targetOut, gainSmoothingCoefficient_);
+  }
+  return output_[0] * (currentOutputGain_ * normGain_);
 }
 
 void NamProcessor::processBlock(const float* input, float* output, size_t frames)
@@ -234,26 +394,57 @@ void NamProcessor::processBlock(const float* input, float* output, size_t frames
   while (offset < frames) {
     refreshLiveParameters();
     const size_t chunk = std::min<size_t>(static_cast<size_t>(maxBlockSize_), frames - offset);
+    const float targetIn = inputGainTarget_.load(std::memory_order_relaxed);
     const float calibrationGain = inputCalibrationGain_;
-    if (calibrationGain == 1.0f) {
-      std::copy(input + offset, input + offset + chunk, input_.begin());
+    if (currentInputGain_ == targetIn) {
+      const float totalIn = currentInputGain_ * calibrationGain;
+      if (totalIn == 1.0f) {
+        std::copy(input + offset, input + offset + chunk, input_.begin());
+      } else {
+        std::transform(input + offset, input + offset + chunk, input_.begin(),
+                       [totalIn](float sample) { return sample * totalIn; });
+      }
     } else {
-      std::transform(input + offset, input + offset + chunk, input_.begin(),
-                     [calibrationGain](float sample) { return sample * calibrationGain; });
+      const float coeff = gainSmoothingCoefficient_;
+      float gain = currentInputGain_;
+      for (size_t i = 0; i < chunk; ++i) {
+        gain = advanceGain(gain, targetIn, coeff);
+        input_[i] = input[offset + i] * (gain * calibrationGain);
+      }
+      currentInputGain_ = gain;
     }
+
     float* in[] = {input_.data()};
     float* out[] = {output_.data()};
     model_->process(in, out, static_cast<int>(chunk));
+
+    const float targetOut = outputGainTarget_.load(std::memory_order_relaxed);
     const float ng = normGain_;
-    std::transform(output_.begin(), output_.begin() + static_cast<std::ptrdiff_t>(chunk),
-                   output + offset, [ng](float s) { return s * ng; });
+    if (currentOutputGain_ == targetOut) {
+      const float totalOut = currentOutputGain_ * ng;
+      if (totalOut == 1.0f) {
+        std::copy(output_.begin(), output_.begin() + static_cast<std::ptrdiff_t>(chunk),
+                  output + offset);
+      } else {
+        std::transform(output_.begin(), output_.begin() + static_cast<std::ptrdiff_t>(chunk),
+                       output + offset, [totalOut](float s) { return s * totalOut; });
+      }
+    } else {
+      const float coeff = gainSmoothingCoefficient_;
+      float gain = currentOutputGain_;
+      for (size_t i = 0; i < chunk; ++i) {
+        gain = advanceGain(gain, targetOut, coeff);
+        output[offset + i] = output_[i] * (gain * ng);
+      }
+      currentOutputGain_ = gain;
+    }
     offset += chunk;
   }
 }
 
 void NamProcessor::clear()
 {
-  backendFaulted_.store(false,std::memory_order_relaxed);
+  backendFaulted_.store(false, std::memory_order_relaxed);
   activeBackend_ = NamBackend::Cpp;
   liveParameters_.reset();
   model_.reset();
@@ -261,9 +452,19 @@ void NamProcessor::clear()
   output_.assign(1, 0.0f);
   sampleRate_ = 0.0;
   maxBlockSize_ = 0;
+  outputMode_ = NamOutputMode::Normalized;
+  baseNormGain_ = 1.0f;
+  calibratedOutputGain_ = 1.0f;
   normGain_ = 1.0f;
+  tierNormGains_.clear();
   modelInputLevelDbU_.reset();
+  modelOutputLevelDbU_.reset();
   inputCalibrationGain_ = 1.0f;
+  inputGainTarget_.store(1.0f, std::memory_order_relaxed);
+  outputGainTarget_.store(1.0f, std::memory_order_relaxed);
+  currentInputGain_ = 1.0f;
+  currentOutputGain_ = 1.0f;
+  gainSmoothingCoefficient_ = 0.004157998f;
   slimmableSize_ = 1.0f;
 }
 
@@ -273,6 +474,8 @@ void NamProcessor::reset()
     return;
   }
 
+  currentInputGain_ = inputGainTarget_.load(std::memory_order_relaxed);
+  currentOutputGain_ = outputGainTarget_.load(std::memory_order_relaxed);
   refreshLiveParameters();
   model_->Reset(sampleRate_, maxBlockSize_);
 }
@@ -292,9 +495,10 @@ std::vector<double> NamProcessor::slimmableSizeBreakpoints() const
 void NamProcessor::setSlimmableSize(double val)
 {
   if (!model_) return;
-  slimmableSize_ = static_cast<float>(std::clamp(val, 0.0, 1.0));
+  slimmableSize_ = static_cast<float>(std::clamp(std::isfinite(val) ? val : 0.0, 0.0, 1.0));
   auto* slim = dynamic_cast<nam::SlimmableModel*>(model_.get());
   if (slim) slim->SetSlimmableSize(slimmableSize_);
+  updateActiveNormGain();
 }
 
 } // namespace ardor

@@ -321,6 +321,7 @@ bool DesktopSession::updateParameter(const std::string& blockId, const std::stri
 {
   if (busy() || !engine_) return false;
   return (key.starts_with("model:") && engine_->setNamParameter(blockId, key.substr(6), value))
+    || engine_->setNamBlockParameter(blockId, key, value)
     || engine_->setDaisyParameter(blockId, key, value)
     || engine_->setCompressorParameter(blockId, key, value)
     || engine_->setNoiseGateParameter(blockId, key, value)

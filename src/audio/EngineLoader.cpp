@@ -317,6 +317,58 @@ bool namInputMode(const ChainBlockPlan& block, NamInputMode& mode, std::string& 
   return true;
 }
 
+bool namOutputMode(const ChainBlockPlan& block, NamOutputMode& mode, std::string& error)
+{
+  mode = NamOutputMode::Normalized;
+  const auto it = block.params.find("outputMode");
+  if (it == block.params.end()) {
+    return true;
+  }
+  if (!it->is_string()) {
+    error = "NAM Output mode must be normalized, raw, or calibrated";
+    return false;
+  }
+  const auto value = it->get<std::string>();
+  if (value == "normalized") {
+    mode = NamOutputMode::Normalized;
+  } else if (value == "raw") {
+    mode = NamOutputMode::Raw;
+  } else if (value == "calibrated") {
+    mode = NamOutputMode::Calibrated;
+  } else {
+    error = "NAM Output mode must be normalized, raw, or calibrated";
+    return false;
+  }
+  return true;
+}
+
+bool namGainParameters(const ChainBlockPlan& block, float& inputGainDb, float& outputGainDb,
+                       std::string& error)
+{
+  auto parseDb = [&](const char* key, float minimum, float maximum, float& out) {
+    out = 0.0f;
+    const auto it = block.params.find(key);
+    if (it == block.params.end()) return true;
+    if (!it->is_number()) {
+      error = std::string{"NAM "} + key + " must be a number";
+      return false;
+    }
+    const float value = it->get<float>();
+    if (!std::isfinite(value)) {
+      error = std::string{"NAM "} + key + " must be finite";
+      return false;
+    }
+    if (value < minimum || value > maximum) {
+      error = std::string{"NAM "} + key + " is out of range";
+      return false;
+    }
+    out = value;
+    return true;
+  };
+  return parseDb("inputGainDb", -24.0f, 24.0f, inputGainDb)
+      && parseDb("outputGainDb", -60.0f, 12.0f, outputGainDb);
+}
+
 bool dualRigJoin(const ChainBlockPlan& block, DualRigJoin& join, std::string& error)
 {
   const auto it = block.params.find("join");
@@ -522,8 +574,13 @@ bool prepareLaneChain(RuntimeChain& chain, const std::vector<ChainBlockPlan>& bl
       }
       float slimmableSize = 1.0f;
       NamInputMode inputMode = NamInputMode::Sum;
+      NamOutputMode outputMode = NamOutputMode::Normalized;
+      float inputGainDb = 0.0f;
+      float outputGainDb = 0.0f;
       if (!namSlimmableSize(block, slimmableSize, error)
-          || !namInputMode(block, inputMode, error)) {
+          || !namInputMode(block, inputMode, error)
+          || !namOutputMode(block, outputMode, error)
+          || !namGainParameters(block, inputGainDb, outputGainDb, error)) {
         return false;
       }
       std::filesystem::path resolvedPath;
@@ -531,7 +588,8 @@ bool prepareLaneChain(RuntimeChain& chain, const std::vector<ChainBlockPlan>& bl
       if (!chain.addNam(resolvedPath, options.sampleRate,
                         static_cast<int>(options.blockSize), block.id,
                         slimmableSize, inputMode, options.inputReferenceLevelDbU,
-                        block.params.value("modelParameters", nlohmann::json::object()))) {
+                        block.params.value("modelParameters", nlohmann::json::object()),
+                        inputGainDb, outputGainDb, outputMode)) {
         error = "failed to load dual rig NAM: " + block.assetPath.string();
         return false;
       }
@@ -759,6 +817,15 @@ bool preflightChainPlan(const ChainPlan& plan, const EngineLoadOptions& options,
       if (!namInputMode(block, ignoredInputMode, error)) {
         return false;
       }
+      NamOutputMode ignoredOutputMode = NamOutputMode::Normalized;
+      if (!namOutputMode(block, ignoredOutputMode, error)) {
+        return false;
+      }
+      float ignoredInputGainDb = 0.0f;
+      float ignoredOutputGainDb = 0.0f;
+      if (!namGainParameters(block, ignoredInputGainDb, ignoredOutputGainDb, error)) {
+        return false;
+      }
       if (!validateAssetPath(block.assetPath, options, error)) return false;
       loadedNam = loadedNam || block.type == "nam";
       stereoEstablished = false;
@@ -878,12 +945,22 @@ bool prepareChainPlan(PedalEngine& engine, const ChainPlan& plan, const EngineLo
       if (!namInputMode(block, inputMode, error)) {
         return false;
       }
+      NamOutputMode outputMode = NamOutputMode::Normalized;
+      if (!namOutputMode(block, outputMode, error)) {
+        return false;
+      }
+      float inputGainDb = 0.0f;
+      float outputGainDb = 0.0f;
+      if (!namGainParameters(block, inputGainDb, outputGainDb, error)) {
+        return false;
+      }
       std::filesystem::path resolvedPath;
       if (!validateAssetPath(block.assetPath, options, error, &resolvedPath)) return false;
       if (!engine.loadNam(resolvedPath, options.sampleRate, static_cast<int>(options.blockSize),
                           block.id, slimmableSize, inputMode,
                           options.inputReferenceLevelDbU,
-                          block.params.value("modelParameters", nlohmann::json::object()))) {
+                          block.params.value("modelParameters", nlohmann::json::object()),
+                          inputGainDb, outputGainDb, outputMode)) {
         error = "failed to load NAM: " + block.assetPath.string();
         return false;
       }

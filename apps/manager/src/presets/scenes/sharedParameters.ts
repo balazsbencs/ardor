@@ -3,7 +3,7 @@ import sceneParameters from "../../../../../services/managerd/internal/presets/s
 const ranges: Readonly<Record<string, Record<string, Record<string, number[]>>>> = sceneParameters;
 
 export function sceneParameterRange(blockType: string, parameter: string, mode?: unknown): number[] | undefined {
-  const modeIndependent = ["cab", "irreverb", "stereo"].includes(blockType);
+  const modeIndependent = ["cab", "irreverb", "stereo", "nam", "namPedal"].includes(blockType);
   return ranges[blockType]?.[modeIndependent || typeof mode !== "string" ? "" : mode]?.[parameter];
 }
 

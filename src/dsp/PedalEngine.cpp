@@ -128,12 +128,14 @@ void PedalEngine::setSampleRate(double sampleRate)
 bool PedalEngine::loadNam(const std::filesystem::path& modelPath, double sampleRate, int maxBlockSize,
                           std::string id, float slimmableSize, NamInputMode inputMode,
                           std::optional<float> inputReferenceLevelDbU,
-                          const nlohmann::json& modelParameters)
+                          const nlohmann::json& modelParameters,
+                          float inputGainDb, float outputGainDb, NamOutputMode outputMode)
 {
   setSampleRate(sampleRate);
   prepareBlockSize(static_cast<size_t>(std::max(1, maxBlockSize)));
   return chain_.addNam(modelPath, sampleRate, maxBlockSize, std::move(id), slimmableSize,
-                       inputMode, inputReferenceLevelDbU, modelParameters);
+                       inputMode, inputReferenceLevelDbU, modelParameters,
+                       inputGainDb, outputGainDb, outputMode);
 }
 
 bool PedalEngine::addDualAmp(std::string id, DualAmpLaneConfig left, DualAmpLaneConfig right,
@@ -228,6 +230,12 @@ bool PedalEngine::setNamParameter(const std::string& id, const std::string& name
 {
   if (wdwRouting_ && wdwRouting_->setNamParameter(id, name, value)) return true;
   return chain_.setNamParameter(id, name, value);
+}
+
+bool PedalEngine::setNamBlockParameter(const std::string& id, const std::string& key, float value)
+{
+  if (wdwRouting_ && wdwRouting_->setNamBlockParameter(id, key, value)) return true;
+  return chain_.setNamBlockParameter(id, key, value);
 }
 
 bool PedalEngine::setDaisyParameter(const std::string& id, const std::string& key, float normalized)

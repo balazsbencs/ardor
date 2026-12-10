@@ -293,6 +293,12 @@ bool DualRigProcessor::setNamParameter(const std::string& id, const std::string&
     || (right_.chain && right_.chain->setNamParameter(id, name, value));
 }
 
+bool DualRigProcessor::setNamBlockParameter(const std::string& id, const std::string& key, float value)
+{
+  return (left_.chain && left_.chain->setNamBlockParameter(id, key, value))
+    || (right_.chain && right_.chain->setNamBlockParameter(id, key, value));
+}
+
 bool DualRigProcessor::setDaisyParameter(
   const std::string& id, const std::string& key, float normalized)
 {

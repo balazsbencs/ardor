@@ -82,12 +82,18 @@ private:
 void applyMetadata(nam::DSP& dsp, const nlohmann::json& document) {
   if (!document.contains("metadata") || !document["metadata"].is_object()) return;
   const auto& metadata = document["metadata"];
-  if (metadata.contains("loudness") && metadata["loudness"].is_number())
-    dsp.SetLoudness(metadata["loudness"].get<double>());
-  if (metadata.contains("input_level_dbu") && metadata["input_level_dbu"].is_number())
-    dsp.SetInputLevel(metadata["input_level_dbu"].get<double>());
-  if (metadata.contains("output_level_dbu") && metadata["output_level_dbu"].is_number())
-    dsp.SetOutputLevel(metadata["output_level_dbu"].get<double>());
+  if (metadata.contains("loudness") && metadata["loudness"].is_number()) {
+    const double v = metadata["loudness"].get<double>();
+    if (std::isfinite(v)) dsp.SetLoudness(v);
+  }
+  if (metadata.contains("input_level_dbu") && metadata["input_level_dbu"].is_number()) {
+    const double v = metadata["input_level_dbu"].get<double>();
+    if (std::isfinite(v)) dsp.SetInputLevel(v);
+  }
+  if (metadata.contains("output_level_dbu") && metadata["output_level_dbu"].is_number()) {
+    const double v = metadata["output_level_dbu"].get<double>();
+    if (std::isfinite(v)) dsp.SetOutputLevel(v);
+  }
 }
 double expectedSampleRate(const nlohmann::json& document) {
   if (document.contains("sample_rate") && document["sample_rate"].is_number())

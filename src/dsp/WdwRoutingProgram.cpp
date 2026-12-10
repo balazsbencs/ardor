@@ -370,6 +370,14 @@ bool WdwRoutingProgram::setNamParameter(const std::string& id, const std::string
         && wetContext_->chain->setNamParameter(id, name, value));
 }
 
+bool WdwRoutingProgram::setNamBlockParameter(const std::string& id, const std::string& key, float value)
+{
+  return (dryContext_ && dryContext_->chain
+          && dryContext_->chain->setNamBlockParameter(id, key, value))
+    || (wetContext_ && wetContext_->chain
+        && wetContext_->chain->setNamBlockParameter(id, key, value));
+}
+
 bool WdwRoutingProgram::setDaisyParameter(const std::string& id, const std::string& key,
                                           float normalized)
 {

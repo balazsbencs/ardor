@@ -199,6 +199,12 @@ DeviceSettings GlobalSettingsStore::load() const
             || settings.expressionDeadband < 0.0f || settings.expressionDeadband > 1.0f) {
           settings.expressionDeadband = 0.002f;
         }
+        if (json.contains("inputReferenceLevelDbU") && json["inputReferenceLevelDbU"].is_number()) {
+          const float refDbU = json["inputReferenceLevelDbU"].get<float>();
+          if (std::isfinite(refDbU) && refDbU >= -30.0f && refDbU <= 40.0f) {
+            settings.inputReferenceLevelDbU = refDbU;
+          }
+        }
       } catch (...) {
         // Keep safe defaults when a partial write or manual edit is invalid.
       }
@@ -239,6 +245,22 @@ bool GlobalSettingsStore::saveAudioBlockSize(std::uint32_t blockSize, std::strin
   }
   auto json = loadSettingsDocument(dataRoot_);
   json["audioBlockSize"] = blockSize;
+  return saveSettingsDocument(dataRoot_, json, error);
+}
+
+bool GlobalSettingsStore::saveInputReferenceLevelDbU(std::optional<float> levelDbU,
+                                                     std::string& error) const
+{
+  auto json = loadSettingsDocument(dataRoot_);
+  if (levelDbU.has_value()) {
+    if (!std::isfinite(*levelDbU) || *levelDbU < -30.0f || *levelDbU > 40.0f) {
+      error = "input reference level must be between -30 and +40 dBu";
+      return false;
+    }
+    json["inputReferenceLevelDbU"] = *levelDbU;
+  } else {
+    json.erase("inputReferenceLevelDbU");
+  }
   return saveSettingsDocument(dataRoot_, json, error);
 }
 

@@ -185,11 +185,13 @@ void RuntimeChain::clear()
 bool RuntimeChain::addNam(const std::filesystem::path& modelPath, double sampleRate, int maxBlockSize,
                           std::string id, float slimmableSize, NamInputMode inputMode,
                           std::optional<float> inputReferenceLevelDbU,
-                          const nlohmann::json& modelParameters)
+                          const nlohmann::json& modelParameters,
+                          float inputGainDb, float outputGainDb, NamOutputMode outputMode)
 {
   auto nam = std::make_unique<NamProcessor>();
   if (!nam->load(modelPath, sampleRate, maxBlockSize, slimmableSize,
-                 inputReferenceLevelDbU, modelParameters)) {
+                 inputReferenceLevelDbU, modelParameters,
+                 inputGainDb, outputGainDb, outputMode)) {
     return false;
   }
   Block block;
@@ -367,6 +369,17 @@ bool RuntimeChain::setNamParameter(const std::string& id, const std::string& nam
       return block.nam->setParameterTarget(name, value);
     if (block.kind == Block::Kind::DualRig
         && block.dualRig->setNamParameter(id, name, value)) return true;
+  }
+  return false;
+}
+
+bool RuntimeChain::setNamBlockParameter(const std::string& id, const std::string& key, float value)
+{
+  for (auto& block : blocks_) {
+    if (block.kind == Block::Kind::Nam && block.id == id)
+      return block.nam->setBlockParameter(key, value);
+    if (block.kind == Block::Kind::DualRig
+        && block.dualRig->setNamBlockParameter(id, key, value)) return true;
   }
   return false;
 }
@@ -582,6 +595,12 @@ bool RuntimeChain::applySceneTarget(const SceneRuntimeAddress& address, float va
   }
 
   const auto parameter = static_cast<SceneRuntimeParameter>(address.parameterIndex);
+  if (address.kind == SceneRuntimeTargetKind::NamParameter) {
+    if (block.kind != Block::Kind::Nam || !block.nam) return false;
+    if (parameter == SceneRuntimeParameter::InputGainDb) return block.nam->setInputGainDb(value);
+    if (parameter == SceneRuntimeParameter::OutputGainDb) return block.nam->setOutputGainDb(value);
+    return false;
+  }
   if (address.kind == SceneRuntimeTargetKind::CabParameter) {
     if (block.kind != Block::Kind::Cab || !block.cabState) return false;
     if (parameter == SceneRuntimeParameter::Mix) {

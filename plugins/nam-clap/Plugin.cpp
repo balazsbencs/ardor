@@ -16,6 +16,15 @@ namespace ardor::nam_clap {
 namespace {
 constexpr unsigned slots = 31, firstControl = 7, queueCapacity = 1024;
 constexpr float ceiling = .891250938f; // Ardor's fixed -1 dBFS safety ceiling.
+float softLimit(float sample) noexcept {
+  if (!std::isfinite(sample)) return 0.f;
+  constexpr float kneeStart = ceiling * .95f;
+  const float magnitude = std::fabs(sample);
+  if (magnitude <= kneeStart) return sample;
+  constexpr float kneeWidth = ceiling - kneeStart;
+  const float excess = (magnitude - kneeStart) / kneeWidth;
+  return std::copysign(kneeStart + kneeWidth * excess / (1.f + excess), sample);
+}
 constexpr std::size_t stateLimit = 128 * 1024 * 1024;
 constexpr const char* pluginId = "org.ardor.nam-loader";
 const char* const features[] = {CLAP_PLUGIN_FEATURE_AUDIO_EFFECT,CLAP_PLUGIN_FEATURE_STEREO,nullptr};
@@ -353,16 +362,16 @@ private:
         if(!std::isfinite(l))l=0;if(!std::isfinite(r))r=0;
         const int channel=static_cast<int>(s.value(Channel));
         const float dry=channel==0?l:channel==1?r:l*.5f+r*.5f;
-        inputPeak=std::max(inputPeak,std::fabs(dry));
         s.inputGain_+=s.smooth_*(s.inputTarget_-s.inputGain_);
         s.outputGain_+=s.smooth_*(s.outputTarget_-s.outputGain_);
         s.mix_+=s.smooth_*(s.mixTarget_-s.mix_);
+        const float driven=dry*s.inputGain_;
+        inputPeak=std::max(inputPeak,std::fabs(driven));
         clap_audio::RateAdapter::Output sample{};
-        if(!s.rate_.tick(dry*s.inputGain_,dry,0,engine,&s,sample))return CLAP_PROCESS_ERROR;
+        if(!s.rate_.tick(driven,dry,0,engine,&s,sample))return CLAP_PROCESS_ERROR;
         float wet=sample.left*s.outputGain_;
         if(!std::isfinite(wet)){wet=0;s.fault_.store(true);s.callback();}
-        float output=sample.dry+(wet-sample.dry)*s.mix_;
-        output=std::isfinite(output)?std::clamp(output,-ceiling,ceiling):0;
+        float output=softLimit(sample.dry+(wet-sample.dry)*s.mix_);
         outputPeak=std::max(outputPeak,std::fabs(output));
         if(out.data32)out.data32[0][i]=out.data32[1][i]=output;
         else out.data64[0][i]=out.data64[1][i]=output;

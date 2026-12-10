@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 
 namespace ardor {
@@ -21,6 +22,7 @@ struct DeviceSettings {
   int expressionMaximumRaw = 26400;
   float expressionSmoothing = 0.25f;
   float expressionDeadband = 0.002f;
+  std::optional<float> inputReferenceLevelDbU;
 };
 
 class GlobalSettingsStore {
@@ -30,6 +32,7 @@ public:
   DeviceSettings load() const;
   bool savePalette(PaletteId palette, std::string& error) const;
   bool saveAudioBlockSize(std::uint32_t blockSize, std::string& error) const;
+  bool saveInputReferenceLevelDbU(std::optional<float> levelDbU, std::string& error) const;
   bool saveWifi(const std::string& ssid, const std::string& password,
                 const std::string& country, std::string& error) const;
   bool saveControlInputs(const DeviceSettings& settings, std::string& error) const;
