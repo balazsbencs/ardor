@@ -130,6 +130,39 @@ int main() {
         for (size_t i=0;i<output.size();++i)
           require(std::fabs(output[i]-reference[i]) < 0.00005f, "switching tiers preserves controls and tier normalization");
       }
+      if (document.at("config").at("submodels").at(0).at("model").at("architecture") == "ConcatWaveNet") {
+        ardor::NamProcessor normalizedProc, rawProc, calibratedProc;
+        require(normalizedProc.loadDocument(document, 48000, 64, 0.0f, std::nullopt, defaults, 0.0f, 0.0f, ardor::NamOutputMode::Normalized),
+                "A2 dual-tier loads in Normalized mode");
+        require(rawProc.loadDocument(document, 48000, 64, 0.0f, std::nullopt, defaults, 0.0f, 0.0f, ardor::NamOutputMode::Raw),
+                "A2 dual-tier loads in Raw mode");
+        const float tierNorm = normalizedProc.normGain();
+        require(tierNorm > 10.0f && std::fabs(rawProc.normGain() - 1.0f) < 1e-6f,
+                "A2 dual-tier Nano exposes distinct tier norm gain in Normalized vs Raw");
+        std::vector<float> normOut(input.size()), rawOut(input.size());
+        normalizedProc.processBlock(input.data(), normOut.data(), input.size());
+        rawProc.processBlock(input.data(), rawOut.data(), input.size());
+        float maxRatioDiff = 0.0f;
+        for (size_t i = 0; i < input.size(); ++i) {
+          maxRatioDiff = std::max(maxRatioDiff, std::fabs(rawOut[i] * tierNorm - normOut[i]));
+        }
+        require(maxRatioDiff < 0.0001f, "Raw mode bypasses A2 dual-tier Nano loudness normalization");
+
+        auto calibratedDoc = document;
+        calibratedDoc["metadata"]["output_level_dbu"] = 18.0;
+        require(calibratedProc.loadDocument(calibratedDoc, 48000, 64, 0.0f, 12.0f, defaults, 0.0f, 0.0f, ardor::NamOutputMode::Calibrated),
+                "A2 dual-tier loads in Calibrated mode");
+        std::vector<float> calOut(input.size());
+        calibratedProc.processBlock(input.data(), calOut.data(), input.size());
+        const float expectedCalGain = static_cast<float>(std::pow(10.0, 6.0 / 20.0));
+        require(std::fabs(calibratedProc.normGain() - expectedCalGain) < 1e-4f,
+                "Calibrated mode uses dBu delta instead of tier loudness");
+        float maxCalDiff = 0.0f;
+        for (size_t i = 0; i < input.size(); ++i) {
+          maxCalDiff = std::max(maxCalDiff, std::fabs(calOut[i] - rawOut[i] * expectedCalGain));
+        }
+        require(maxCalDiff < 0.0001f, "Calibrated mode scales raw A2 dual-tier output without loudness boost");
+      }
       for (const std::string fault : {"controls","version","calibration","boundary","family","weights"}) {
         auto bad = document;
         auto& child = bad["config"]["submodels"][0]["model"];

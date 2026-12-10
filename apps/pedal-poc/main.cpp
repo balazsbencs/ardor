@@ -485,8 +485,10 @@ bool parse(int argc, char** argv, Args& args)
       } else if (a == "--input-reference-dbu") {
         const char* v = value();
         if (!v) return false;
-        const float level = std::stof(v);
-        if (!std::isfinite(level)) return false;
+        const std::string text(v);
+        size_t consumed = 0;
+        const float level = std::stof(text, &consumed);
+        if (consumed != text.size() || !std::isfinite(level) || level < -30.0f || level > 40.0f) return false;
         args.inputReferenceLevelDbU = level;
       } else if (a == "--output-gain-db") {
         const char* v = value();

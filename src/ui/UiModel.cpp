@@ -2531,6 +2531,9 @@ bool parameterSupportsExpression(const UiState& state, const ParameterControl& c
   if (!block) return false;
   if (block->type == "mod" || block->type == "delay" || block->type == "reverb"
       || block->type == "dynamics" || block->type == "wah") return true;
+  if (block->type == "nam" || block->type == "namPedal") {
+    return control.key == "inputGainDb" || control.key == "outputGainDb";
+  }
   return block->type == "cab" && (control.key == "mix" || control.key == "levelDb");
 }
 

@@ -156,6 +156,25 @@ int main()
     require(std::fabs(slotOutput[0] - 0.25f) < 0.0001f, "slot left sample");
     require(std::fabs(slotOutput[1] - 0.25f) < 0.0001f, "slot right sample");
 
+    const std::string badInputRefHigh = "./pedal-poc --offline --input-reference-dbu 41 --bypass-nam --ir "
+                                      + (root / "irs/test.wav").string()
+                                      + " --input " + (root / "dry.wav").string()
+                                      + " --output " + (root / "bad-ref-high.wav").string();
+    require(std::system(badInputRefHigh.c_str()) != 0,
+            "CLI must reject out-of-range --input-reference-dbu");
+    const std::string badInputRefSuffix = "./pedal-poc --offline --input-reference-dbu 12abc --bypass-nam --ir "
+                                        + (root / "irs/test.wav").string()
+                                        + " --input " + (root / "dry.wav").string()
+                                        + " --output " + (root / "bad-ref-suffix.wav").string();
+    require(std::system(badInputRefSuffix.c_str()) != 0,
+            "CLI must reject trailing garbage in --input-reference-dbu");
+    const std::string validInputRef = "./pedal-poc --offline --input-reference-dbu 12.2 --bypass-nam --ir "
+                                    + (root / "irs/test.wav").string()
+                                    + " --input " + (root / "dry.wav").string()
+                                    + " --output " + (root / "valid-ref.wav").string();
+    require(std::system(validInputRef.c_str()) == 0,
+            "CLI should accept valid --input-reference-dbu");
+
     std::filesystem::remove_all(root);
     return 0;
   } catch (const std::exception& error) {

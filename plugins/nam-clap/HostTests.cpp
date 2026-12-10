@@ -189,5 +189,45 @@ int main(){try{
     recalled.off();
     require(difference(fullAudio, liteAudio) > 0.00001, "Lite and Full render their own weights");
   }
+  {
+    // Verify the output soft limiter never emits NaN for huge finite inputs (e.g. 2e37f, FLT_MAX).
+    Instance extreme(factory);
+    extreme.on(48000.);
+    const auto* latency = static_cast<const clap_plugin_latency_t*>(
+        extreme.plugin->get_extension(extreme.plugin, CLAP_EXT_LATENCY));
+    const unsigned delay = latency ? latency->get(extreme.plugin) : 0;
+    const std::array<float, 4> probes{2e37f, -2e37f, std::numeric_limits<float>::max(), -std::numeric_limits<float>::max()};
+    const unsigned total = delay + static_cast<unsigned>(probes.size()) + 16;
+    std::vector<float> inL(total, 0.f), inR(total, 0.f), outL(total, 0.f), outR(total, 0.f);
+    for (size_t i = 0; i < probes.size(); ++i) inL[i] = inR[i] = probes[i];
+    for (unsigned offset = 0; offset < total; ) {
+      const unsigned n = std::min(64u, total - offset);
+      float* inPtrs[] = {inL.data() + offset, inR.data() + offset};
+      float* outPtrs[] = {outL.data() + offset, outR.data() + offset};
+      clap_audio_buffer_t inBuf{inPtrs, nullptr, 2, 0, 0};
+      clap_audio_buffer_t outBuf{outPtrs, nullptr, 2, 0, 0};
+      clap_process_t proc{};
+      proc.frames_count = n;
+      proc.audio_inputs = &inBuf;
+      proc.audio_inputs_count = 1;
+      proc.audio_outputs = &outBuf;
+      proc.audio_outputs_count = 1;
+      require(extreme.plugin->process(extreme.plugin, &proc) == CLAP_PROCESS_CONTINUE,
+              "extreme finite audio processes cleanly");
+      offset += n;
+    }
+    for (unsigned i = 0; i < total; ++i) {
+      require(std::isfinite(outL[i]) && std::isfinite(outR[i])
+              && std::fabs(outL[i]) <= .891251f && outL[i] == outR[i],
+              "extreme finite output remains finite and bounded");
+    }
+    for (size_t i = 0; i < probes.size(); ++i) {
+      const float sample = outL[delay + i];
+      require(std::fabs(std::fabs(sample) - .891250938f) < 1e-5f
+              && std::signbit(sample) == std::signbit(probes[i]),
+              "extreme finite inputs saturate cleanly to the ceiling without NaN");
+    }
+    extreme.off();
+  }
   entry->deinit();clap_test::close(library);std::cout<<"NAM CLAP model loading, automation, tier/state recall and host-rate checks passed.\n";return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}}

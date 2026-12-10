@@ -1033,6 +1033,42 @@ int main()
                 && state.bank.presets[state.activePreset].midiBindings[0].mode
                      == ardor::PresetMidiBindingMode::Continuous,
               "wiggling a learned CC should create a continuous mapping")) return 1;
+
+  for (const char* namType : {"nam", "namPedal"}) {
+    auto namAssignState = ardor::makeDemoUiState();
+    ardor::Preset namAssignPreset;
+    namAssignPreset.version = 2;
+    namAssignPreset.name = "NAM Assign";
+    namAssignPreset.blocks.push_back({"nam-1", namType, true, "models/amp.nam", nlohmann::json::object()});
+    ardor::replaceActivePreset(namAssignState, namAssignPreset);
+    ardor::selectBlock(namAssignState, 0);
+    const auto controls = ardor::parameterPage(namAssignState, 0);
+    const auto findCtrl = [&](const char* key) {
+      return std::find_if(controls.begin(), controls.end(),
+                          [&](const ardor::ParameterControl& c) { return c.key == key; });
+    };
+    const auto inGain = findCtrl("inputGainDb");
+    const auto outGain = findCtrl("outputGainDb");
+    const auto outMode = findCtrl("outputMode");
+    if (require(inGain != controls.end() && outGain != controls.end() && outMode != controls.end(),
+                "NAM block should expose inputGainDb, outputGainDb, and outputMode")) return 1;
+    if (require(ardor::toggleExpressionAssignment(namAssignState, *inGain)
+                  && namAssignState.bank.presets[namAssignState.activePreset].expression
+                  && namAssignState.bank.presets[namAssignState.activePreset].expression->parameter == "inputGainDb",
+                "NAM inputGainDb should accept expression assignment")) return 1;
+    if (require(ardor::toggleExpressionAssignment(namAssignState, *outGain)
+                  && namAssignState.bank.presets[namAssignState.activePreset].expression
+                  && namAssignState.bank.presets[namAssignState.activePreset].expression->parameter == "outputGainDb",
+                "NAM outputGainDb should accept expression assignment")) return 1;
+    if (require(ardor::beginMidiLearn(namAssignState, *inGain)
+                  && namAssignState.midiLearn.stage == ardor::UiMidiLearnStage::Waiting,
+                "NAM inputGainDb should start MIDI Learn")) return 1;
+    if (require(ardor::beginMidiLearn(namAssignState, *outGain)
+                  && namAssignState.midiLearn.stage == ardor::UiMidiLearnStage::Waiting,
+                "NAM outputGainDb should start MIDI Learn")) return 1;
+    if (require(!ardor::toggleExpressionAssignment(namAssignState, *outMode),
+                "NAM outputMode choice must not accept expression assignment")) return 1;
+  }
   if (require(ardor::beginMidiLearn(state, *mixControl),
               "existing MIDI mapping should be editable by relearning")) return 1;
   ardor::observeMidiLearnControlChange(state, 0, 64, 127);

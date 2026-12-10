@@ -167,19 +167,17 @@ run_supervised() {
     # Re-read it for every supervised launch so a clean child exit can apply a
     # new period without restarting the supervisor shell itself.
     current_block_size="$BLOCK_SIZE"
-    current_input_ref="$INPUT_REFERENCE_DBU"
     if [ -r "$DATA_ROOT/settings/global.json" ]; then
       saved_block_size=$(sed -n 's/^[[:space:]]*"audioBlockSize"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' \
         "$DATA_ROOT/settings/global.json" | head -n 1)
       case "$saved_block_size" in
         32|64|128) current_block_size="$saved_block_size" ;;
       esac
-      saved_input_ref=$(sed -n 's/^[[:space:]]*"inputReferenceLevelDbU"[[:space:]]*:[[:space:]]*\([-+]\{0,1\}[0-9][0-9]*\(\.[0-9]*\)\{0,1\}\).*/\1/p' \
-        "$DATA_ROOT/settings/global.json" | head -n 1)
-      [ -n "$saved_input_ref" ] && current_input_ref="$saved_input_ref"
     fi
-    input_ref_args=""
-    [ -n "$current_input_ref" ] && input_ref_args="--input-reference-dbu $current_input_ref"
+    set --
+    if [ -n "$INPUT_REFERENCE_DBU" ]; then
+      set -- --input-reference-dbu "$INPUT_REFERENCE_DBU"
+    fi
     "$PEDAL_BIN" \
       --realtime $ui_arg \
       --data-root "$DATA_ROOT" \
@@ -192,7 +190,7 @@ run_supervised() {
       --playback-device "$PLAYBACK_DEVICE" \
       --input-channel "$INPUT_CHANNEL" \
       --output-channel "$OUTPUT_CHANNEL" \
-      $input_ref_args \
+      "$@" \
       $parallel_rig_args \
       $telemetry_args \
       $midi_args \

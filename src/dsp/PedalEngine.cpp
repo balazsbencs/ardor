@@ -1113,17 +1113,20 @@ float PedalEngine::applySafety(float sample, bool limiterEnabled, float safetyLi
   // in both value and slope and asymptotically approaches the ceiling.  This
   // costs one divide only for an actual overload and needs no look-ahead,
   // allocation, or per-preset trim.
-  constexpr float kKneeFraction = 0.95f;
-  const float magnitude = std::fabs(sample);
-  const float kneeStart = safetyLimit * kKneeFraction;
+  constexpr double kKneeFraction = 0.95;
+  const double limit = static_cast<double>(safetyLimit);
+  const double magnitude = std::fabs(static_cast<double>(sample));
+  const double kneeStart = limit * kKneeFraction;
   if (magnitude <= kneeStart) {
     return sample;
   }
 
-  const float kneeWidth = safetyLimit - kneeStart;
-  const float normalizedExcess = (magnitude - kneeStart) / kneeWidth;
-  const float limitedMagnitude = kneeStart + kneeWidth * normalizedExcess / (1.0f + normalizedExcess);
-  return std::copysign(limitedMagnitude, sample);
+  const double kneeWidth = limit - kneeStart;
+  const double normalizedExcess = (magnitude - kneeStart) / kneeWidth;
+  const double limitedMagnitude = std::isfinite(normalizedExcess)
+    ? kneeStart + kneeWidth * (normalizedExcess / (1.0 + normalizedExcess))
+    : limit;
+  return std::copysign(static_cast<float>(limitedMagnitude), sample);
 }
 
 } // namespace ardor

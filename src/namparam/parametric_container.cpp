@@ -16,15 +16,6 @@ class Container final : public DSP, public SlimmableModel, public IParametricCon
 public:
   Container(const nlohmann::json& document, const LeafFactory& leafFactory) : DSP(1, 1, 48000) {
     const bool flat = document.at("architecture") == "ParametricSlimmableContainer";
-    const auto metadata = document.value("metadata", nlohmann::json::object());
-    auto loudnessGain = [](double loudnessDb) -> double {
-      if (!std::isfinite(loudnessDb)) throw std::runtime_error("Invalid NAM loudness");
-      if (loudnessDb < -120.0 || loudnessDb > 60.0) return 1.0;
-      const double deltaDb = std::clamp(-18.0 - loudnessDb, -60.0, 60.0);
-      return std::pow(10.0, deltaDb / 20.0);
-    };
-    const double parentGain = metadata.is_object() && metadata.contains("loudness") && metadata.at("loudness").is_number()
-      ? loudnessGain(metadata.at("loudness").get<double>()) : 1.0;
     for (const auto& entry : document.at("config").at("submodels")) {
       boundaries_.push_back(entry.at("max_value").get<double>());
       if (flat) {
@@ -36,12 +27,6 @@ public:
       } else {
         models_.push_back(create(entry.at("model"), leafFactory));
       }
-      const bool concat = !flat && entry.at("model").at("architecture") == "ConcatWaveNet";
-      const auto& child = *models_.back();
-      const double childGain = child.HasLoudness() ? loudnessGain(child.GetLoudness()) : 1.0;
-      const float gain = concat ? static_cast<float>(childGain / parentGain) : 1.0f;
-      if (!std::isfinite(gain) || gain <= 0.0f) throw std::runtime_error("Invalid NAM tier loudness normalization");
-      gains_.push_back(gain);
     }
     active_ = models_.size() - 1;
     if (flat) volume_ = ardor::namVolumeCurve(document, controls().ParamDim());
@@ -61,15 +46,13 @@ public:
   }
   void process(NAM_SAMPLE** in, NAM_SAMPLE** out, int frames) override {
     models_[active_]->process(in, out, frames);
-    const float tierGain = gains_[active_];
+    if (!volume_) return;
     int sample = 0;
-    if (volume_) {
-      for (; sample < frames && volumeRamp_.IsRamping(); ++sample) {
-        out[0][sample] *= volumeRamp_.Current()[0] * tierGain;
-        volumeRamp_.Advance(1);
-      }
+    for (; sample < frames && volumeRamp_.IsRamping(); ++sample) {
+      out[0][sample] *= volumeRamp_.Current()[0];
+      volumeRamp_.Advance(1);
     }
-    const float gain = (volume_ ? volumeRamp_.Current()[0] : 1.0f) * tierGain;
+    const float gain = volumeRamp_.Current()[0];
     if (gain != 1.0f) for (; sample < frames; ++sample) out[0][sample] *= gain;
   }
   void prewarm() override { models_[active_]->prewarm(); }
@@ -146,7 +129,6 @@ private:
   const IParametricControl& controls() const { return dynamic_cast<const IParametricControl&>(*models_.front()); }
   std::vector<double> boundaries_;
   std::vector<std::unique_ptr<DSP>> models_;
-  std::vector<float> gains_;
   std::optional<ardor::NamVolumeCurve> volume_;
   std::vector<ParamSpec> specs_;
   std::vector<float> values_, childValues_;
