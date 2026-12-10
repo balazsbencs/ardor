@@ -2,6 +2,8 @@
 
 All notable changes are generated from Conventional Commit messages.
 
+## [0.1.141](https://github.com/balazsbencs/ardor/compare/v0.1.140...v0.1.141) (2026-12-10)
+
 ## [0.1.140](https://github.com/balazsbencs/ardor/compare/v0.1.137...v0.1.140) (2026-12-10)
 
 ## [0.1.137](https://github.com/balazsbencs/ardor/compare/v0.1.136...v0.1.137) (2026-12-10)
