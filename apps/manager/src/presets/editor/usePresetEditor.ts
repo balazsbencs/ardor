@@ -466,12 +466,19 @@ export function usePresetEditor(): PresetEditor {
 
   const resolveNavigation = async (choice: "save" | "discard" | "cancel") => {
     const destination = pendingLocation;
-    setPendingLocation(undefined);
-    if (!destination || choice === "cancel") return;
+    if (!destination || choice === "cancel") {
+      setPendingLocation(undefined);
+      return;
+    }
     if (choice === "save" && !(await save())) return;
-    await preview.stop();
-    if (choice === "discard") dispatch({ type: "load", location: editor.location, preset: editor.saved });
-    await session.selectLocation(destination);
+    try {
+      await preview.stop();
+      setPendingLocation(undefined);
+      if (choice === "discard") dispatch({ type: "load", location: editor.location, preset: editor.saved });
+      await session.selectLocation(destination);
+    } catch (reason) {
+      setActionError(reason instanceof Error ? reason.message : "Could not load preset.");
+    }
   };
 
   const runtimeMatchesDraft = activeRevisionMatchesDraft(session.device, editor.location, dirty, session.current?.revision);
