@@ -348,6 +348,7 @@ struct Args {
   bool offline = false;
   bool realtime = false;
   bool allowNonRealtime = false;
+  bool alsaExclusive = false;
   bool allowDeviceResampling = false;
   bool parallelRigs = false;
   bool bypassNam = false;
@@ -462,6 +463,8 @@ bool parse(int argc, char** argv, Args& args)
         const char* v = value();
         if (!v) return false;
         args.blockSize = static_cast<uint32_t>(std::stoul(v));
+      } else if (a == "--alsa-exclusive") {
+        args.alsaExclusive = true;
       } else if (a == "--ir-samples") {
         const char* v = value();
         if (!v) return false;
@@ -634,6 +637,7 @@ bool parse(int argc, char** argv, Args& args)
     return false;
   }
 
+  if (args.alsaExclusive && (args.offline || (!args.realtime && !args.devices))) return false;
   if (args.devices) return true;
   if (args.offline) {
     if (!args.preset.empty() || args.presetSlotMode) {
@@ -811,11 +815,15 @@ void writeStereo(const std::filesystem::path& path, const std::vector<float>& in
   ma_encoder_uninit(&encoder);
 }
 
-int printDevices()
+int printDevices(bool alsaExclusive)
 {
   ma_context context;
-  if (ma_context_init(nullptr, 0, nullptr, &context) != MA_SUCCESS) {
-    std::cerr << "Failed to initialize audio context\n";
+  const ma_backend alsaBackends[] = {ma_backend_alsa};
+  const ma_backend* backends = alsaExclusive ? alsaBackends : nullptr;
+  const ma_uint32 backendCount = alsaExclusive ? 1 : 0;
+  if (ma_context_init(backends, backendCount, nullptr, &context) != MA_SUCCESS) {
+    std::cerr << (alsaExclusive ? "Exclusive ALSA mode requires the ALSA backend\n"
+                                : "Failed to initialize audio context\n");
     return 1;
   }
 
@@ -850,7 +858,7 @@ int main(int argc, char** argv)
     Args args;
     if (!parse(argc, argv, args)) {
       std::cerr << "Usage:\n"
-                << "  pedal-poc --devices\n"
+                << "  pedal-poc --devices [--alsa-exclusive]\n"
                 << "  pedal-poc --offline --preset preset.json --data-root data --input dry.wav --output wet.wav\n"
                 << "  pedal-poc --offline --data-root data --bank 0 --slot 0 --input dry.wav --output wet.wav\n"
                 << "  pedal-poc --offline --ir cab.wav --input dry.wav --output wet.wav (--model amp.nam | --bypass-nam)\n"
@@ -860,6 +868,7 @@ int main(int argc, char** argv)
                 << "  pedal-poc --realtime --model amp.nam --ir cab.wav [--sample-rate 48000] [--block-size 64]\n"
                 << "            [--allow-non-realtime] (development only)\n"
                 << "            [--allow-device-resampling] (development only)\n"
+                << "            [--alsa-exclusive] (request exclusive ALSA capture and playback)\n"
                 << "            [--parallel-rigs] [--audio-cpu N] [--rig-worker-cpu N]\n"
                 << "            [--wdw-dry-worker-cpu N] [--wdw-wet-worker-cpu N]\n"
                 << "            [--capture-device N] [--playback-device N] [--input-channel left|right]\n"
@@ -880,7 +889,7 @@ int main(int argc, char** argv)
     }
 
     if (args.devices) {
-      return printDevices();
+      return printDevices(args.alsaExclusive);
     }
 
     if (args.realtime) {
@@ -972,6 +981,7 @@ int main(int argc, char** argv)
       ardor::RealtimeOptions options;
       options.sampleRate = args.sampleRate;
       options.blockSize = args.blockSize;
+      options.alsaExclusive = args.alsaExclusive;
       options.captureDeviceIndex = args.captureDeviceIndex;
       options.playbackDeviceIndex = args.playbackDeviceIndex;
       options.inputChannel = args.inputChannel;
@@ -989,7 +999,9 @@ int main(int argc, char** argv)
 #endif
       ardor::MiniaudioBackend backend;
       if (!backend.start(*liveEngine, options)) {
-        std::cerr << "Failed to start realtime audio\n";
+        std::cerr << "Failed to start realtime audio";
+        if (!backend.lastError().empty()) std::cerr << ": " << backend.lastError();
+        std::cerr << "\n";
         return 1;
       }
       DeviceRecoveryController deviceRecovery;
@@ -2986,6 +2998,7 @@ int main(int argc, char** argv)
       ardor::RealtimeOptions options;
       options.sampleRate = args.sampleRate;
       options.blockSize = args.blockSize;
+      options.alsaExclusive = args.alsaExclusive;
       options.captureDeviceIndex = args.captureDeviceIndex;
       options.playbackDeviceIndex = args.playbackDeviceIndex;
       options.inputChannel = args.inputChannel;
@@ -3003,7 +3016,9 @@ int main(int argc, char** argv)
 #endif
       ardor::MiniaudioBackend backend;
       if (!backend.start(engine, options)) {
-        std::cerr << "Failed to start realtime audio\n";
+        std::cerr << "Failed to start realtime audio";
+        if (!backend.lastError().empty()) std::cerr << ": " << backend.lastError();
+        std::cerr << "\n";
         return 1;
       }
 

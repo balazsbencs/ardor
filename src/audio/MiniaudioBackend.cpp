@@ -490,12 +490,22 @@ bool MiniaudioBackend::start(PedalEngine& engine, const RealtimeOptions& options
 
   ma_context_config contextConfig = ma_context_config_init();
   contextConfig.threadPriority = ma_thread_priority_realtime;
-  if (ma_context_init(nullptr, 0, &contextConfig, &state_->context) != MA_SUCCESS) {
-    lastError_ = "Cannot initialize audio. Check that your interface is connected.";
+  const ma_backend alsaBackends[] = {ma_backend_alsa};
+  const ma_backend* backends = options.alsaExclusive ? alsaBackends : nullptr;
+  const ma_uint32 backendCount = options.alsaExclusive ? 1 : 0;
+  if (ma_context_init(backends, backendCount, &contextConfig, &state_->context) != MA_SUCCESS) {
+    lastError_ = options.alsaExclusive
+      ? "Exclusive ALSA mode requires the ALSA backend."
+      : "Cannot initialize audio. Check that your interface is connected.";
     state_.reset();
     return false;
   }
   state_->contextReady = true;
+  if (options.alsaExclusive && state_->context.backend != ma_backend_alsa) {
+    lastError_ = "Exclusive ALSA mode requires the ALSA backend.";
+    stop();
+    return false;
+  }
 
   ma_device_info* playback = nullptr;
   ma_uint32 playbackCount = 0;
@@ -533,6 +543,10 @@ bool MiniaudioBackend::start(PedalEngine& engine, const RealtimeOptions& options
   cfg.playback.channels = 2;
   cfg.sampleRate = options.sampleRate;
   cfg.periodSizeInFrames = options.blockSize;
+  if (options.alsaExclusive) {
+    cfg.capture.shareMode = ma_share_mode_exclusive;
+    cfg.playback.shareMode = ma_share_mode_exclusive;
+  }
   cfg.dataCallback = callback;
   cfg.notificationCallback = deviceNotification;
   cfg.pUserData = state_.get();

@@ -132,6 +132,15 @@ int main()
     require(std::system(zeroBlockCommand.c_str()) != 0,
             "offline block size zero must fail instead of entering a zero-step render loop");
 
+    const std::string offlineAlsaExclusiveCommand = "./pedal-poc --offline --alsa-exclusive --bypass-nam --ir "
+                                                  + (root / "irs/test.wav").string()
+                                                  + " --input " + (root / "dry.wav").string()
+                                                  + " --output " + (root / "alsa-exclusive.wav").string();
+    require(std::system(offlineAlsaExclusiveCommand.c_str()) != 0,
+            "offline mode must reject --alsa-exclusive");
+    require(std::system("./pedal-poc --alsa-exclusive") != 0,
+            "bare --alsa-exclusive without --realtime or --devices must fail");
+
     std::filesystem::create_directories(root / "presets/bank-000");
     std::filesystem::copy_file(presetPath, root / "presets/bank-000/preset-0.json",
                                std::filesystem::copy_options::overwrite_existing);

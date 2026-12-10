@@ -22,6 +22,7 @@ typedef struct Args {
   int capture_device;
   unsigned int sample_rate;
   unsigned int buffer_frames;
+  ma_bool32 alsa_exclusive;
   unsigned int seconds;
   unsigned int input_channel;
   float hz;
@@ -54,11 +55,12 @@ static void usage(void)
 {
   fprintf(stderr,
           "Usage:\n"
-          "  audio-probe --devices\n"
+          "  audio-probe --devices [--alsa-exclusive]\n"
           "  audio-probe --tone [--playback-device N] [--seconds N] [--hz HZ]\n"
           "  audio-probe --capture [--capture-device N] [--seconds N] [--input-channel N]\n"
           "  audio-probe --duplex [--playback-device N] [--capture-device N] [--seconds N]\n"
-          "  audio-probe --latency [--playback-device N] [--capture-device N] [--seconds N]\n");
+          "  audio-probe --latency [--playback-device N] [--capture-device N] [--seconds N]\n"
+          "  Audio tests accept [--buffer-frames N] [--alsa-exclusive].\n");
 }
 
 static int parse_int(const char* text, int* out)
@@ -94,6 +96,7 @@ static int parse_args(int argc, char** argv, Args* args)
   args->capture_device = -1;
   args->sample_rate = 48000;
   args->buffer_frames = 64;
+  args->alsa_exclusive = MA_FALSE;
   args->seconds = 5;
   args->input_channel = 0;
   args->hz = 440.0f;
@@ -120,6 +123,8 @@ static int parse_args(int argc, char** argv, Args* args)
     } else if (strcmp(a, "--sample-rate") == 0 && v) {
       if (!parse_uint(v, &args->sample_rate)) return 0;
       ++i;
+    } else if (strcmp(a, "--alsa-exclusive") == 0) {
+      args->alsa_exclusive = MA_TRUE;
     } else if (strcmp(a, "--buffer-frames") == 0 && v) {
       if (!parse_uint(v, &args->buffer_frames)) return 0;
       ++i;
@@ -288,6 +293,10 @@ static int run_probe(ma_context* context, const Args* args)
   ma_device_config cfg = ma_device_config_init(type);
   cfg.sampleRate = args->sample_rate;
   cfg.periodSizeInFrames = args->buffer_frames;
+  if (args->alsa_exclusive) {
+    cfg.capture.shareMode = ma_share_mode_exclusive;
+    cfg.playback.shareMode = ma_share_mode_exclusive;
+  }
   cfg.dataCallback = audio_callback;
   cfg.pUserData = &state;
 
@@ -303,13 +312,15 @@ static int run_probe(ma_context* context, const Args* args)
   }
 
   ma_device device;
-  if (ma_device_init(context, &cfg, &device) != MA_SUCCESS) {
-    fprintf(stderr, "failed to open audio device\n");
+  ma_result init_result = ma_device_init(context, &cfg, &device);
+  if (init_result != MA_SUCCESS) {
+    fprintf(stderr, "failed to open audio device: %s\n", ma_result_description(init_result));
     return 1;
   }
-  if (ma_device_start(&device) != MA_SUCCESS) {
+  ma_result start_result = ma_device_start(&device);
+  if (start_result != MA_SUCCESS) {
     ma_device_uninit(&device);
-    fprintf(stderr, "failed to start audio device\n");
+    fprintf(stderr, "failed to start audio device: %s\n", ma_result_description(start_result));
     return 1;
   }
 
@@ -338,8 +349,19 @@ int main(int argc, char** argv)
   }
 
   ma_context context;
-  if (ma_context_init(NULL, 0, NULL, &context) != MA_SUCCESS) {
-    fprintf(stderr, "failed to initialize audio context\n");
+  const ma_backend alsa_backends[] = { ma_backend_alsa };
+  const ma_backend* backends = args.alsa_exclusive ? alsa_backends : NULL;
+  const ma_uint32 backend_count = args.alsa_exclusive ? 1 : 0;
+  if (ma_context_init(backends, backend_count, NULL, &context) != MA_SUCCESS) {
+    fprintf(stderr, "%s\n",
+            args.alsa_exclusive ? "exclusive ALSA mode requires the ALSA backend"
+                                : "failed to initialize audio context");
+    return 1;
+  }
+
+  if (args.alsa_exclusive && context.backend != ma_backend_alsa) {
+    fprintf(stderr, "exclusive ALSA mode requires the ALSA backend\n");
+    ma_context_uninit(&context);
     return 1;
   }
 
