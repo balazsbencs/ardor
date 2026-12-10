@@ -54,6 +54,8 @@ struct DeviceUpdateStatus {
   std::uint64_t bundleSize = 0;
   bool reflashRequired = false;
   std::string errorMessage;
+
+  bool operator==(const DeviceUpdateStatus&) const = default;
 };
 
 struct UiActions {
@@ -337,12 +339,19 @@ private:
   std::string settingsMessage_;
   bool settingsMessageIsError_ = false;
   struct UpdateResult { DeviceUpdateStatus status; std::string error; bool success = false; };
+  using UpdateAction = std::function<bool(DeviceUpdateStatus&, std::string&)>;
+  std::future<UpdateResult> requestUpdate(UpdateAction action) const;
   std::future<UpdateResult> updateRequest_;
+  std::future<UpdateResult> updateStatusPoll_;
+  bool updateStatusPollSuperseded_ = false;
   std::string updateRequestKind_;
   std::chrono::steady_clock::time_point nextUpdatePoll_{};
-  void startUpdateRequest(std::string kind,
-    std::function<bool(DeviceUpdateStatus&, std::string&)> action);
+  void startUpdateRequest(std::string kind, UpdateAction action);
   void pollUpdateRequest();
+  void buildUpdateOverlay(lv_obj_t* canvas);
+  void syncUpdateOverlay();
+  lv_obj_t* updateOverlay_ = nullptr;
+  lv_obj_t* updatePhaseLabel_ = nullptr;
   DeviceUpdateStatus updateStatus_;
   bool updateInstallArmed_ = false;
   lv_obj_t* masterVolumeLabel_ = nullptr;

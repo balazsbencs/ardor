@@ -8,6 +8,7 @@ using namespace std::chrono_literals;
 
 lv_obj_t* findLabel(lv_obj_t* root, const std::string& text)
 {
+  if (lv_obj_has_flag(root, LV_OBJ_FLAG_HIDDEN)) return nullptr;
   if (lv_obj_check_type(root, &lv_label_class) && text == lv_label_get_text(root)) return root;
   for (uint32_t i = 0; i < lv_obj_get_child_count(root); ++i) {
     if (auto* found = findLabel(lv_obj_get_child(root, i), text)) return found;
@@ -54,25 +55,59 @@ int main()
     std::cout << name << ": " << std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count() << "ms\n";
     return elapsed < 100ms;
   };
-  const auto pump = [&](auto done) {
+  const auto pump = [&](ardor::LvglUi& view, auto done) {
     const auto deadline = std::chrono::steady_clock::now() + 5s;
     while (std::chrono::steady_clock::now() < deadline) {
-      ui.refresh(lv_screen_active(), state);
+      view.refresh(lv_screen_active(), state);
       if (done()) return true;
       std::this_thread::sleep_for(5ms);
     }
     return false;
   };
+  // Manager can start an installation while the pedal is on its preset screen.
+  {
+    std::atomic<int> remoteReads{0};
+    std::atomic<bool> complete{false};
+    ardor::UiActions remoteActions;
+    remoteActions.readUpdateStatus = [&](ardor::DeviceUpdateStatus& status, std::string& error) {
+      const auto read = ++remoteReads;
+      if (read == 3) {
+        error = "Manager restarting";
+        return false;
+      }
+      status.enabled = true;
+      status.state = complete ? "succeeded" : read == 1 ? "idle" : "verifying";
+      return true;
+    };
+    ardor::LvglUi remoteUi(remoteActions);
+    remoteUi.build(lv_screen_active(), state);
+    const auto overlayVisible = []{return findLabel(lv_screen_active(), "UPDATING ARDOR");};
+    if (overlayVisible()) return 7;
+    if (!pump(remoteUi, []{return findLabel(lv_screen_active(), "Verifying update...");})) {
+      std::cerr << "OTA overlay missing for a Manager-started update on the preset screen\n";
+      return 8;
+    }
+    if (!pump(remoteUi, [&]{return remoteReads >= 3;})) return 9;
+    remoteUi.refresh(lv_screen_active(), state);
+    if (!overlayVisible()) return 10;
+    complete = true;
+    if (!pump(remoteUi, [&]{return !overlayVisible();})) return 11;
+  }
+  ui.build(lv_screen_active(), state);
   if (!timed([&]{ui.openSettings(state);}, "open settings")) return 1;
   ui.showSettingsSection(state, 4);
-  if (!pump([&]{return findLabel(lv_screen_active(), "1.2.3");})) return 5;
+  if (!pump(ui, [&]{return findLabel(lv_screen_active(), "1.2.3");})) return 5;
   if (!timed([&]{ui.checkForUpdate(state);}, "check update")) return 1;
   ui.checkForUpdate(state); // A second press must not create another worker.
-  if (!pump([&]{return findLabel(lv_screen_active(), "INSTALL & RESTART");})) return 6;
+  if (!pump(ui, [&]{return findLabel(lv_screen_active(), "INSTALL & RESTART");})) return 6;
   ui.installUpdate(state); // Arm only.
   if (installs != 0) return 2;
   if (!timed([&]{ui.installUpdate(state);}, "confirm install")) return 1;
-  if (!pump([&]{return findLabel(lv_screen_active(), "SIMULATED DOWNLOAD FAILURE");})) return 3;
+  ui.refresh(lv_screen_active(), state);
+  if (!findLabel(lv_screen_active(), "UPDATING ARDOR")) return 12;
+  if (!pump(ui, [&]{return findLabel(lv_screen_active(), "Downloading update...");})) return 13;
+  if (!pump(ui, [&]{return findLabel(lv_screen_active(), "SIMULATED DOWNLOAD FAILURE");})) return 3;
+  if (findLabel(lv_screen_active(), "UPDATING ARDOR")) return 14;
   if (checks != 1 || installs != 1) return 4;
   // Navigating away while a read is in flight must remain safe.
   ui.openSettings(state);
