@@ -1,0 +1,81 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 20,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "headless-release",
+      "displayName": "Headless Release (CI / DSP tests)",
+      "binaryDir": "${sourceDir}/build/headless-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "ARDOR_UI_BACKEND": "none"
+      }
+    },
+    {
+      "name": "sdl-release",
+      "displayName": "SDL Simulator Release",
+      "binaryDir": "${sourceDir}/build/sdl-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "ARDOR_UI_BACKEND": "sdl"
+      }
+    },
+    {
+      "name": "sdl-debug",
+      "displayName": "SDL Simulator Debug",
+      "binaryDir": "${sourceDir}/build/sdl-debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "ARDOR_UI_BACKEND": "sdl"
+      }
+    },
+    {
+      "name": "clap-release",
+      "displayName": "Full-Chain CLAP Plugin Release",
+      "binaryDir": "${sourceDir}/build/clap-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "ARDOR_UI_BACKEND": "memory",
+        "ARDOR_BUILD_CLAP_PLUGIN": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "headless-release",
+      "configurePreset": "headless-release"
+    },
+    {
+      "name": "sdl-release",
+      "configurePreset": "sdl-release"
+    },
+    {
+      "name": "sdl-debug",
+      "configurePreset": "sdl-debug"
+    },
+    {
+      "name": "clap-release",
+      "configurePreset": "clap-release"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "headless-release",
+      "configurePreset": "headless-release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "sdl-release",
+      "configurePreset": "sdl-release",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}

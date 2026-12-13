@@ -58,10 +58,11 @@ points after assembly. Connect the guitar jack to `GUITAR_IN`, and connect
 `GUITAR_OUT` to the Codec Zero input. Follow the buffer schematic for power
 and ground connections.
 
-Do not place a second input buffer in series with this board. The alternative
-`hardware/control-io` and `hardware/integrated-codec-revc` designs include
-their own input stages. Choose the input stage that matches the hardware design
-you build.
+Do not place a second input buffer in series with this board. The companion
+[`hardware/ardor-io-revc`](../hardware/ardor-io-revc/README.md) and modular
+[`hardware/ardor-modules-tht`](../hardware/ardor-modules-tht/README.md) designs
+include their own input stages. Choose the input stage that matches the hardware
+design you build.
 
 ## Reserved Pins
 
@@ -189,11 +190,13 @@ Notes:
 
 ## Audio and control companion board
 
-The editable tscircuit source, native KiCad schematic, and review PDF are in
-[`hardware/control-io`](../hardware/control-io/README.md). This is a separate,
-more complete stack-through board. It includes its own guitar input stage,
-Codec Zero input/output conditioning, fail-safe audio muting, MIDI input, and
-expression ADC.
+The native KiCad schematic, PCB layout, and verification package are in
+[`hardware/ardor-io-revc`](../hardware/ardor-io-revc/README.md) (with discrete
+through-hole module boards under
+[`hardware/ardor-modules-tht`](../hardware/ardor-modules-tht/README.md)). This
+is a separate, more complete stack-through board. It includes its own guitar
+input stage, Codec Zero input/output conditioning, fail-safe audio muting, MIDI
+input, and expression ADC.
 
 For a build that uses this companion board, follow its input and output
 connections. Do not add the standalone [`buffer/`](../buffer/) board in series

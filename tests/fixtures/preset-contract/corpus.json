@@ -1,0 +1,494 @@
+{
+  "version": 1,
+  "description": "Shared cross-language preset validation contract corpus exercised by C++ (src/preset), Go (services/managerd), and TypeScript (apps/manager).",
+  "assets": {
+    "models": ["models/clean.nam", "models/crunch.nam"],
+    "irs": ["irs/open.wav", "irs/closed.wav"],
+    "reverbIrs": ["reverb-irs/hall.wav"]
+  },
+  "cases": [
+    {
+      "name": "valid_v1_serial_empty",
+      "expectValid": true,
+      "preset": {
+        "version": 1,
+        "name": "Clean Bypass",
+        "routing": "serial",
+        "global": { "inputGainDb": 0, "outputGainDb": 0, "safetyLimitDb": -1 },
+        "blocks": []
+      }
+    },
+    {
+      "name": "valid_v1_serial_nam_cab_fx",
+      "expectValid": true,
+      "preset": {
+        "version": 1,
+        "name": "Stage Clean",
+        "routing": "serial",
+        "global": { "inputGainDb": 0, "outputGainDb": -2, "safetyLimitDb": -1 },
+        "blocks": [
+          {
+            "id": "comp-1",
+            "type": "dynamics",
+            "enabled": true,
+            "asset": "",
+            "params": { "mode": "compressor", "threshold_db": -18, "ratio": 4 }
+          },
+          {
+            "id": "nam-1",
+            "type": "nam",
+            "enabled": true,
+            "asset": "models/clean.nam",
+            "params": { "inputMode": "sum", "useNano": false }
+          },
+          {
+            "id": "cab-1",
+            "type": "cab",
+            "enabled": true,
+            "asset": "irs/open.wav",
+            "params": { "levelDb": 0, "mix": 1.0 }
+          },
+          {
+            "id": "delay-1",
+            "type": "delay",
+            "enabled": true,
+            "asset": "",
+            "params": { "mode": "digital", "mix": 0.25 }
+          }
+        ]
+      }
+    },
+    {
+      "name": "valid_v2_dual_rig",
+      "expectValid": true,
+      "preset": {
+        "version": 2,
+        "name": "Dual Rig Split",
+        "routing": "serial",
+        "global": { "inputGainDb": 0, "outputGainDb": 0, "safetyLimitDb": -1 },
+        "blocks": [
+          {
+            "id": "rig-1",
+            "type": "dualRig",
+            "enabled": true,
+            "asset": "",
+            "params": {
+              "inputMode": "sum",
+              "leftLevelDb": 0,
+              "leftPolarityInvert": false,
+              "rightLevelDb": 0,
+              "rightPolarityInvert": false
+            },
+            "lanes": {
+              "left": {
+                "blocks": [
+                  { "id": "l-nam", "type": "nam", "enabled": true, "asset": "models/clean.nam", "params": {} },
+                  { "id": "l-cab", "type": "cab", "enabled": true, "asset": "irs/open.wav", "params": { "levelDb": 0, "mix": 1.0 } }
+                ]
+              },
+              "right": {
+                "blocks": [
+                  { "id": "r-nam", "type": "nam", "enabled": true, "asset": "models/crunch.nam", "params": {} },
+                  { "id": "r-cab", "type": "cab", "enabled": true, "asset": "irs/closed.wav", "params": { "levelDb": 0, "mix": 1.0 } }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "valid_v3_wdw",
+      "expectValid": true,
+      "preset": {
+        "version": 3,
+        "name": "Wet Dry Wet",
+        "routing": "wdw",
+        "global": { "inputGainDb": 0, "outputGainDb": 0, "safetyLimitDb": -1 },
+        "blocks": [],
+        "wdw": {
+          "dry": {
+            "enabled": true,
+            "levelDb": 0,
+            "pan": -0.25,
+            "width": 1,
+            "blocks": [
+              { "id": "dry-nam", "type": "nam", "enabled": true, "asset": "models/clean.nam", "params": {} },
+              { "id": "dry-cab", "type": "cab", "enabled": true, "asset": "irs/open.wav", "params": { "levelDb": 0, "mix": 1.0 } }
+            ]
+          },
+          "wet": {
+            "enabled": true,
+            "levelDb": -3,
+            "pan": 0,
+            "width": 0.85,
+            "blocks": [
+              { "id": "wet-nam", "type": "nam", "enabled": true, "asset": "models/clean.nam", "params": {} },
+              { "id": "wet-delay", "type": "delay", "enabled": true, "asset": "", "params": { "mode": "tape", "mix": 1.0 } }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "valid_v4_scenes_serial",
+      "expectValid": true,
+      "preset": {
+        "version": 4,
+        "name": "Four Scenes",
+        "routing": "serial",
+        "global": { "inputGainDb": 0, "outputGainDb": 0, "safetyLimitDb": -1 },
+        "blocks": [
+          {
+            "id": "delay-1",
+            "type": "delay",
+            "enabled": true,
+            "asset": "",
+            "sceneBypass": "letRing",
+            "params": { "mode": "digital", "mix": 0.25 }
+          }
+        ],
+        "sceneSet": {
+          "defaultSceneId": "scene-1",
+          "openIn": "scenes",
+          "scenes": [
+            {
+              "id": "scene-1",
+              "name": "Clean",
+              "enterTimeMs": 0,
+              "outputTrimDb": 0,
+              "targets": [
+                { "target": "blockEnabled", "blockId": "delay-1", "value": false },
+                { "target": "parameter", "blockId": "delay-1", "parameter": "mix", "value": 0.2 }
+              ]
+            },
+            {
+              "id": "scene-2",
+              "name": "Ambient",
+              "enterTimeMs": 500,
+              "outputTrimDb": 1.5,
+              "targets": [
+                { "target": "blockEnabled", "blockId": "delay-1", "value": true },
+                { "target": "parameter", "blockId": "delay-1", "parameter": "mix", "value": 0.6 }
+              ]
+            },
+            {
+              "id": "scene-3",
+              "name": "Lead",
+              "enterTimeMs": 0,
+              "outputTrimDb": 3,
+              "targets": [
+                { "target": "blockEnabled", "blockId": "delay-1", "value": true },
+                { "target": "parameter", "blockId": "delay-1", "parameter": "mix", "value": 0.35 }
+              ]
+            },
+            {
+              "id": "scene-4",
+              "name": "Dry",
+              "enterTimeMs": 0,
+              "outputTrimDb": -2,
+              "targets": [
+                { "target": "blockEnabled", "blockId": "delay-1", "value": false },
+                { "target": "parameter", "blockId": "delay-1", "parameter": "mix", "value": 0.1 }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "invalid_version_zero",
+      "expectValid": false,
+      "preset": {
+        "version": 0,
+        "name": "Bad Version",
+        "routing": "serial",
+        "global": { "inputGainDb": 0, "outputGainDb": 0, "safetyLimitDb": -1 },
+        "blocks": []
+      }
+    },
+    {
+      "name": "invalid_version_five",
+      "expectValid": false,
+      "preset": {
+        "version": 5,
+        "name": "Future Version",
+        "routing": "serial",
+        "global": { "inputGainDb": 0, "outputGainDb": 0, "safetyLimitDb": -1 },
+        "blocks": []
+      }
+    },
+    {
+      "name": "invalid_routing_unknown",
+      "expectValid": false,
+      "preset": {
+        "version": 1,
+        "name": "Bad Routing",
+        "routing": "parallel",
+        "global": { "inputGainDb": 0, "outputGainDb": 0, "safetyLimitDb": -1 },
+        "blocks": []
+      }
+    },
+    {
+      "name": "invalid_serial_version_3",
+      "expectValid": false,
+      "preset": {
+        "version": 3,
+        "name": "Serial v3",
+        "routing": "serial",
+        "global": { "inputGainDb": 0, "outputGainDb": 0, "safetyLimitDb": -1 },
+        "blocks": []
+      }
+    },
+    {
+      "name": "invalid_wdw_version_1",
+      "expectValid": false,
+      "preset": {
+        "version": 1,
+        "name": "WDW v1",
+        "routing": "wdw",
+        "global": { "inputGainDb": 0, "outputGainDb": 0, "safetyLimitDb": -1 },
+        "blocks": [],
+        "wdw": {
+          "dry": { "enabled": true, "levelDb": 0, "pan": 0, "width": 1, "blocks": [] },
+          "wet": { "enabled": true, "levelDb": 0, "pan": 0, "width": 1, "blocks": [] }
+        }
+      }
+    },
+    {
+      "name": "invalid_wdw_top_level_blocks_non_empty",
+      "expectValid": false,
+      "preset": {
+        "version": 3,
+        "name": "WDW With Outer Block",
+        "routing": "wdw",
+        "global": { "inputGainDb": 0, "outputGainDb": 0, "safetyLimitDb": -1 },
+        "blocks": [
+          { "id": "outer-1", "type": "delay", "enabled": true, "asset": "", "params": { "mode": "digital" } }
+        ],
+        "wdw": {
+          "dry": {
+            "enabled": true, "levelDb": 0, "pan": 0, "width": 1,
+            "blocks": [{ "id": "dry-nam", "type": "nam", "enabled": true, "asset": "models/clean.nam", "params": {} }]
+          },
+          "wet": {
+            "enabled": true, "levelDb": 0, "pan": 0, "width": 1,
+            "blocks": [{ "id": "wet-nam", "type": "nam", "enabled": true, "asset": "models/clean.nam", "params": {} }]
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid_wdw_dry_width_not_one",
+      "expectValid": false,
+      "preset": {
+        "version": 3,
+        "name": "WDW Bad Dry Width",
+        "routing": "wdw",
+        "global": { "inputGainDb": 0, "outputGainDb": 0, "safetyLimitDb": -1 },
+        "blocks": [],
+        "wdw": {
+          "dry": {
+            "enabled": true, "levelDb": 0, "pan": 0, "width": 0.5,
+            "blocks": [{ "id": "dry-nam", "type": "nam", "enabled": true, "asset": "models/clean.nam", "params": {} }]
+          },
+          "wet": {
+            "enabled": true, "levelDb": 0, "pan": 0, "width": 1,
+            "blocks": [{ "id": "wet-nam", "type": "nam", "enabled": true, "asset": "models/clean.nam", "params": {} }]
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid_wdw_wet_pan_nonzero",
+      "expectValid": false,
+      "preset": {
+        "version": 3,
+        "name": "WDW Bad Wet Pan",
+        "routing": "wdw",
+        "global": { "inputGainDb": 0, "outputGainDb": 0, "safetyLimitDb": -1 },
+        "blocks": [],
+        "wdw": {
+          "dry": {
+            "enabled": true, "levelDb": 0, "pan": 0, "width": 1,
+            "blocks": [{ "id": "dry-nam", "type": "nam", "enabled": true, "asset": "models/clean.nam", "params": {} }]
+          },
+          "wet": {
+            "enabled": true, "levelDb": 0, "pan": 0.5, "width": 1,
+            "blocks": [{ "id": "wet-nam", "type": "nam", "enabled": true, "asset": "models/clean.nam", "params": {} }]
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid_wdw_level_out_of_range",
+      "expectValid": false,
+      "preset": {
+        "version": 3,
+        "name": "WDW Hot Level",
+        "routing": "wdw",
+        "global": { "inputGainDb": 0, "outputGainDb": 0, "safetyLimitDb": -1 },
+        "blocks": [],
+        "wdw": {
+          "dry": {
+            "enabled": true, "levelDb": 18, "pan": 0, "width": 1,
+            "blocks": [{ "id": "dry-nam", "type": "nam", "enabled": true, "asset": "models/clean.nam", "params": {} }]
+          },
+          "wet": {
+            "enabled": true, "levelDb": 0, "pan": 0, "width": 1,
+            "blocks": [{ "id": "wet-nam", "type": "nam", "enabled": true, "asset": "models/clean.nam", "params": {} }]
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid_asset_path_traversal",
+      "expectValid": false,
+      "preset": {
+        "version": 1,
+        "name": "Traversal",
+        "routing": "serial",
+        "global": { "inputGainDb": 0, "outputGainDb": 0, "safetyLimitDb": -1 },
+        "blocks": [
+          { "id": "nam-1", "type": "nam", "enabled": true, "asset": "../secret.nam", "params": {} }
+        ]
+      }
+    },
+    {
+      "name": "invalid_asset_path_absolute",
+      "expectValid": false,
+      "preset": {
+        "version": 1,
+        "name": "Absolute Asset",
+        "routing": "serial",
+        "global": { "inputGainDb": 0, "outputGainDb": 0, "safetyLimitDb": -1 },
+        "blocks": [
+          { "id": "cab-1", "type": "cab", "enabled": true, "asset": "/etc/passwd", "params": {} }
+        ]
+      }
+    },
+    {
+      "name": "invalid_duplicate_block_id",
+      "expectValid": false,
+      "preset": {
+        "version": 1,
+        "name": "Duplicate IDs",
+        "routing": "serial",
+        "global": { "inputGainDb": 0, "outputGainDb": 0, "safetyLimitDb": -1 },
+        "blocks": [
+          { "id": "dup-1", "type": "delay", "enabled": true, "asset": "", "params": { "mode": "digital" } },
+          { "id": "dup-1", "type": "reverb", "enabled": true, "asset": "", "params": { "mode": "room" } }
+        ]
+      }
+    },
+    {
+      "name": "invalid_dual_rig_on_v1",
+      "expectValid": false,
+      "preset": {
+        "version": 1,
+        "name": "Dual Rig v1",
+        "routing": "serial",
+        "global": { "inputGainDb": 0, "outputGainDb": 0, "safetyLimitDb": -1 },
+        "blocks": [
+          {
+            "id": "rig-1",
+            "type": "dualRig",
+            "enabled": true,
+            "asset": "",
+            "params": {},
+            "lanes": {
+              "left": { "blocks": [{ "id": "l-1", "type": "delay", "enabled": true, "asset": "", "params": { "mode": "digital" } }] },
+              "right": { "blocks": [{ "id": "r-1", "type": "reverb", "enabled": true, "asset": "", "params": { "mode": "room" } }] }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "invalid_dual_rig_empty_lane",
+      "expectValid": false,
+      "preset": {
+        "version": 2,
+        "name": "Dual Rig Empty Lane",
+        "routing": "serial",
+        "global": { "inputGainDb": 0, "outputGainDb": 0, "safetyLimitDb": -1 },
+        "blocks": [
+          {
+            "id": "rig-1",
+            "type": "dualRig",
+            "enabled": true,
+            "asset": "",
+            "params": {},
+            "lanes": {
+              "left": { "blocks": [{ "id": "l-1", "type": "delay", "enabled": true, "asset": "", "params": { "mode": "digital" } }] },
+              "right": { "blocks": [] }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "invalid_scenes_on_v1",
+      "expectValid": false,
+      "preset": {
+        "version": 1,
+        "name": "Scenes v1",
+        "routing": "serial",
+        "global": { "inputGainDb": 0, "outputGainDb": 0, "safetyLimitDb": -1 },
+        "blocks": [],
+        "sceneSet": {
+          "defaultSceneId": "scene-1",
+          "openIn": "scenes",
+          "scenes": [
+            { "id": "scene-1", "name": "S1", "enterTimeMs": 0, "outputTrimDb": 0, "targets": [] },
+            { "id": "scene-2", "name": "S2", "enterTimeMs": 0, "outputTrimDb": 0, "targets": [] },
+            { "id": "scene-3", "name": "S3", "enterTimeMs": 0, "outputTrimDb": 0, "targets": [] },
+            { "id": "scene-4", "name": "S4", "enterTimeMs": 0, "outputTrimDb": 0, "targets": [] }
+          ]
+        }
+      }
+    },
+    {
+      "name": "invalid_scenes_output_trim_out_of_range",
+      "expectValid": false,
+      "preset": {
+        "version": 4,
+        "name": "Bad Scene Trim",
+        "routing": "serial",
+        "global": { "inputGainDb": 0, "outputGainDb": 0, "safetyLimitDb": -1 },
+        "blocks": [],
+        "sceneSet": {
+          "defaultSceneId": "scene-1",
+          "openIn": "scenes",
+          "scenes": [
+            { "id": "scene-1", "name": "S1", "enterTimeMs": 0, "outputTrimDb": 9, "targets": [] },
+            { "id": "scene-2", "name": "S2", "enterTimeMs": 0, "outputTrimDb": 0, "targets": [] },
+            { "id": "scene-3", "name": "S3", "enterTimeMs": 0, "outputTrimDb": 0, "targets": [] },
+            { "id": "scene-4", "name": "S4", "enterTimeMs": 0, "outputTrimDb": 0, "targets": [] }
+          ]
+        }
+      }
+    },
+    {
+      "name": "invalid_scenes_unknown_default",
+      "expectValid": false,
+      "preset": {
+        "version": 4,
+        "name": "Unknown Default Scene",
+        "routing": "serial",
+        "global": { "inputGainDb": 0, "outputGainDb": 0, "safetyLimitDb": -1 },
+        "blocks": [],
+        "sceneSet": {
+          "defaultSceneId": "missing",
+          "openIn": "scenes",
+          "scenes": [
+            { "id": "scene-1", "name": "S1", "enterTimeMs": 0, "outputTrimDb": 0, "targets": [] },
+            { "id": "scene-2", "name": "S2", "enterTimeMs": 0, "outputTrimDb": 0, "targets": [] },
+            { "id": "scene-3", "name": "S3", "enterTimeMs": 0, "outputTrimDb": 0, "targets": [] },
+            { "id": "scene-4", "name": "S4", "enterTimeMs": 0, "outputTrimDb": 0, "targets": [] }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,16 +1,22 @@
 // ====================================================================
-// PARAMETRIC ENCLOSURE V5 - NO FLOATING ELEMENTS
+// PARAMETRIC ENCLOSURE V6 - COMPLETE INTERNAL MOUNTS & THERMAL VENTS
 // Top Panel: Pi Touch Display 2, 4x Corner Footswitches, 1x Top-Rear Encoder
-// Rear Wall: Stacked Jacks (Corner), DC, and USB-C
-// Optimized for M3 Heat-Set Inserts & Flush M3 Screws
+// Rear Wall: Stacked 1/4" Audio Jacks, Expression TRS, 3.5 mm TRS MIDI, 9 V DC
+//            (Optional USB-C cutout, disabled by default for GPIO 5 V safety)
+// Internals: Display mounting standoffs/recess, Pi 4/5 58x49 mm lid standoffs,
+//            side ventilation slots, M3 heat-set corner bosses
 // ====================================================================
+
+/* [Render Selection] */
+// "chassis", "lid", or "both" (arranged side by side for inspection)
+render_part = "chassis";
 
 /* [Global Dimensions] */
 $fn = 60;                  // Hole smoothness
 box_width = 220;           // X-axis outer width
 box_length = 180;          // Y-axis outer length
 box_height = 55;           // Z-axis overall height
-wall_thickness = 4;      // Rugged 3mm wall thickness
+wall_thickness = 4;        // Rugged 4 mm wall thickness
 corner_radius = 8;         // Smooth outer corner aesthetic
 
 /* [M3 Heat-Set Insert Specs] */
@@ -18,33 +24,59 @@ insert_hole_d = 4.5;       // Standard pocket diameter for M3 brass knurled inse
 insert_boss_d = 8.5;       // Thick outer wall to support thermal insertion plastic reflow
 
 /* [Display Configuration & Screw Mounts] */
-screen_w = 125;          // Viewable screen width
-screen_l = 74;           // Viewable screen height
+screen_w = 125;            // Viewable screen width
+screen_l = 74;             // Viewable screen height
 display_total_w = 143.5;   // Outer glass footprint
 display_total_l = 92.0;
-display_recess_depth = 0;
+display_recess_depth = 1.6; // Interior bezel step for glass alignment (keeps >= 2.4 mm top wall)
 
 // Raspberry Pi Touch Display 2 mechanical mounting hole dimensions
 display_screw_pitch_x = 134.0;
 display_screw_pitch_y = 82.0;
 display_standoff_h = 10.0; // Height from interior ceiling down to display tabs
+display_boss_d = 7.5;      // M2.5/M3 insert or tapping boss diameter
+display_hole_d = 3.2;      // M2.5 brass insert / M3 self-tap pilot
+
+/* [Raspberry Pi 4B / Pi 5 Mounting (58 x 49 mm standard pattern)] */
+pi_mount_pitch_x = 58.0;
+pi_mount_pitch_y = 49.0;
+pi_mount_center_x = 128.0; // Positioned clear of rear-left audio jacks and corner switches
+pi_mount_center_y = 84.0;
+pi_standoff_h = 6.0;       // Clears underside solder joints above the bottom lid
+pi_boss_d = 6.5;
+pi_hole_d = 2.8;           // M2.5 mounting screws (tap or threaded insert)
+
+/* [Thermal Ventilation Slots] */
+vent_slot_count = 6;
+vent_slot_w = 3.0;
+vent_slot_h = 18.0;
+vent_slot_pitch = 8.0;
+vent_z_center = 24.0;
 
 /* [Component Holes] */
-footswitch_d = 12.2;       // 12mm guitar pedal footswitch
+footswitch_d = 12.2;       // 12 mm guitar pedal footswitch
 footswitch_margin = 22;    // Inset from corners
-jack_d = 10.0;             // 1/4" Chassis Jack
-dc_jack_d = 12.0;          // 12mm DC Barrel Socket
-encoder_d = 7.5;           // Rotary Encoder shaft
+jack_d = 10.0;             // 1/4" chassis jack (audio & expression)
+midi_jack_d = 6.2;         // 3.5 mm TRS MIDI IN panel jack
+dc_jack_d = 12.0;          // 12 mm DC barrel socket
+encoder_d = 7.5;           // Rotary encoder shaft
 usb_c_w = 13.0;
 usb_c_h = 6.5;
+// Keep false when powering the Pi through GPIO 5 V injection (prevents dual-5 V
+// backfeed via USB-C). Set true only for builds powered directly via Pi USB-C.
+expose_usbc_cutout = false;
 
 // ====================================================================
 // RENDER CONTROLLER
 // ====================================================================
-main_chassis();
-
-// To export the base plate, un-comment the line below and comment out main_chassis()
-// bottom_lid();
+if (render_part == "chassis") {
+    main_chassis();
+} else if (render_part == "lid") {
+    bottom_lid();
+} else {
+    main_chassis();
+    translate([box_width + 12, 0, 0]) bottom_lid();
+}
 
 // ====================================================================
 // GEOMETRY MODULES
@@ -60,7 +92,15 @@ module rounded_box(w, l, h, r) {
     }
 }
 
-// Anchors screw tracks flawlessly inside the corner radii curves
+module rounded_slot_2d(w, h) {
+    r = min(w, h) / 2;
+    hull() {
+        translate([0, -(h/2 - r)]) circle(r=r);
+        translate([0,  (h/2 - r)]) circle(r=r);
+    }
+}
+
+// Anchors screw tracks cleanly inside the corner radii curves
 module lid_screw_offsets() {
     inset = corner_radius;
     translate([inset, inset, 0]) children();
@@ -69,58 +109,120 @@ module lid_screw_offsets() {
     translate([box_width - inset, box_length - inset, 0]) children();
 }
 
+module display_mount_offsets() {
+    cx = box_width / 2;
+    cy = box_length / 2;
+    dx = display_screw_pitch_x / 2;
+    dy = display_screw_pitch_y / 2;
+    translate([cx - dx, cy - dy, 0]) children();
+    translate([cx + dx, cy - dy, 0]) children();
+    translate([cx - dx, cy + dy, 0]) children();
+    translate([cx + dx, cy + dy, 0]) children();
+}
+
+module pi_mount_offsets() {
+    dx = pi_mount_pitch_x / 2;
+    dy = pi_mount_pitch_y / 2;
+    translate([pi_mount_center_x - dx, pi_mount_center_y - dy, 0]) children();
+    translate([pi_mount_center_x + dx, pi_mount_center_y - dy, 0]) children();
+    translate([pi_mount_center_x - dx, pi_mount_center_y + dy, 0]) children();
+    translate([pi_mount_center_x + dx, pi_mount_center_y + dy, 0]) children();
+}
+
+module side_vent_cutouts() {
+    total_span = (vent_slot_count - 1) * vent_slot_pitch;
+    y_start = box_length / 2 - total_span / 2;
+    for (side_x = [-1, box_width - wall_thickness - 1]) {
+        for (i = [0 : vent_slot_count - 1]) {
+            translate([side_x, y_start + i * vent_slot_pitch, vent_z_center])
+                rotate([0, 90, 0])
+                    linear_extrude(height = wall_thickness + 2)
+                        rounded_slot_2d(vent_slot_w, vent_slot_h);
+        }
+    }
+}
+
 // ====================================================================
 // CHASSIS MODULE
 // ====================================================================
 module main_chassis() {
+    interior_ceiling_z = box_height - wall_thickness;
+
     difference() {
-        // 1. Core Shell
-        rounded_box(box_width, box_length, box_height, corner_radius);
+        union() {
+            // 1. Core Shell
+            rounded_box(box_width, box_length, box_height, corner_radius);
+        }
 
         // 2. Interior Core Carve-out
         translate([wall_thickness, wall_thickness, -1])
-            rounded_box(box_width - 2*wall_thickness, box_length - 2*wall_thickness, box_height - wall_thickness + 1, max(1, corner_radius - wall_thickness));
+            rounded_box(box_width - 2*wall_thickness, box_length - 2*wall_thickness,
+                        interior_ceiling_z + 1, max(1, corner_radius - wall_thickness));
 
-        // 3. TOP PANEL: Display Window & Recess
-        translate([box_width/2 - screen_w/2, box_length/2 - screen_l/2, box_height - wall_thickness - 1])
+        // 3. TOP PANEL: Display Window & Interior Alignment Recess
+        translate([box_width/2 - screen_w/2, box_length/2 - screen_l/2, interior_ceiling_z - 1])
             cube([screen_w, screen_l, wall_thickness + 2]);
 
-        translate([box_width/2 - display_total_w/2, box_length/2 - display_total_l/2, box_height - wall_thickness - 0.1])
-            cube([display_total_w, display_total_l, display_recess_depth + 0.1]);
+        if (display_recess_depth > 0) {
+            translate([box_width/2 - display_total_w/2, box_length/2 - display_total_l/2,
+                       interior_ceiling_z - 0.1])
+                cube([display_total_w, display_total_l, display_recess_depth + 0.1]);
+        }
 
         // TOP PANEL: Corner Footswitches
-        translate([footswitch_margin, footswitch_margin, box_height - wall_thickness - 1]) cylinder(d=footswitch_d, h=wall_thickness + 2);
-        translate([box_width - footswitch_margin, footswitch_margin, box_height - wall_thickness - 1]) cylinder(d=footswitch_d, h=wall_thickness + 2);
-        translate([footswitch_margin, box_length - footswitch_margin, box_height - wall_thickness - 1]) cylinder(d=footswitch_d, h=wall_thickness + 2);
-        translate([box_width - footswitch_margin, box_length - footswitch_margin, box_height - wall_thickness - 1]) cylinder(d=footswitch_d, h=wall_thickness + 2);
+        translate([footswitch_margin, footswitch_margin, interior_ceiling_z - 1])
+            cylinder(d=footswitch_d, h=wall_thickness + 2);
+        translate([box_width - footswitch_margin, footswitch_margin, interior_ceiling_z - 1])
+            cylinder(d=footswitch_d, h=wall_thickness + 2);
+        translate([footswitch_margin, box_length - footswitch_margin, interior_ceiling_z - 1])
+            cylinder(d=footswitch_d, h=wall_thickness + 2);
+        translate([box_width - footswitch_margin, box_length - footswitch_margin, interior_ceiling_z - 1])
+            cylinder(d=footswitch_d, h=wall_thickness + 2);
 
         // TOP PANEL: Encoder Hole (Centered horizontally, positioned near the rear edge)
-        translate([box_width/2, box_length - 20, box_height - wall_thickness - 1])
+        translate([box_width/2, box_length - 20, interior_ceiling_z - 1])
             cylinder(d=encoder_d, h=wall_thickness + 2);
 
         // 4. REAR WALL I/O ("TOP SIDE")
         translate([0, box_length + 1, 0]) {
             rotate([90, 0, 0]) {
-                // Stacked Audio Jacks (Grouped tightly in the back-left corner)
-                translate([50, 38, 0]) cylinder(d=jack_d, h=wall_thickness + 4);
-
-
-
+                // Stacked 1/4" Audio Jacks (Input + Left/Right or Stereo/Mono Out)
                 translate([25, 15, 0]) cylinder(d=jack_d, h=wall_thickness + 4);
                 translate([25, 38, 0]) cylinder(d=jack_d, h=wall_thickness + 4);
+                translate([50, 38, 0]) cylinder(d=jack_d, h=wall_thickness + 4);
 
-                // DC Power Port
+                // 9 V DC Barrel Power Port
                 translate([85, 26.5, 0]) cylinder(d=dc_jack_d, h=wall_thickness + 4);
 
-                // USB-C Pass-through Cutout
-                translate([125 - usb_c_w/2, 26.5 - usb_c_h/2, 0]) cube([usb_c_w, usb_c_h, wall_thickness + 4]);
+                // Optional USB-C Pass-through Cutout (off by default per GPIO 5 V safety)
+                if (expose_usbc_cutout) {
+                    translate([125 - usb_c_w/2, 26.5 - usb_c_h/2, 0])
+                        cube([usb_c_w, usb_c_h, wall_thickness + 4]);
+                }
+
+                // 3.5 mm TRS MIDI IN
+                translate([158, 26.5, 0]) cylinder(d=midi_jack_d, h=wall_thickness + 4);
+
+                // 1/4" TRS Expression Pedal Jack
+                translate([185, 26.5, 0]) cylinder(d=jack_d, h=wall_thickness + 4);
             }
         }
+
+        // 5. SIDE WALL THERMAL VENTILATION SLOTS (keeps top face spill-resistant)
+        side_vent_cutouts();
     }
 
+    // 6. TOUCH DISPLAY 2 CEILING MOUNTING STANDOFFS
+    display_mount_offsets() {
+        translate([0, 0, interior_ceiling_z - display_standoff_h])
+            difference() {
+                cylinder(d=display_boss_d, h=display_standoff_h + display_recess_depth);
+                translate([0, 0, -0.5])
+                    cylinder(d=display_hole_d, h=display_standoff_h - 1.5);
+            }
+    }
 
-    // 6. BASE LID MOUNTING CORNER BOSSES
-    // Radius slightly expanded to overlap and anchor cleanly with the inner corner walls
+    // 7. BASE LID MOUNTING CORNER BOSSES
     lid_screw_offsets() {
         difference() {
             cylinder(r=corner_radius - 1, h=14);
@@ -130,16 +232,30 @@ module main_chassis() {
 }
 
 // ====================================================================
-// BOTTOM LID CLOSURE PANEL
+// BOTTOM LID CLOSURE PANEL (WITH RASPBERRY PI 4B / 5 STANDOFFS)
 // ====================================================================
 module bottom_lid() {
     difference() {
-        rounded_box(box_width, box_length, wall_thickness, corner_radius);
+        union() {
+            rounded_box(box_width, box_length, wall_thickness, corner_radius);
+
+            // Raspberry Pi 4B / Pi 5 internal mounting standoffs
+            pi_mount_offsets() {
+                translate([0, 0, wall_thickness])
+                    cylinder(d=pi_boss_d, h=pi_standoff_h);
+            }
+        }
+
+        // Corner M3 lid bolts with flush counterbores
         lid_screw_offsets() {
-            // Main M3 Bolt Pass-through thread hole
             translate([0, 0, -1]) cylinder(d=3.4, h=wall_thickness + 2);
-            // Counterbore pocket: Keeps standard M3 socket head bolts flush with the bottom floor
             translate([0, 0, wall_thickness - 2.0]) cylinder(d=6.5, h=2.1);
+        }
+
+        // Raspberry Pi M2.5 mounting holes
+        pi_mount_offsets() {
+            translate([0, 0, wall_thickness - 0.5])
+                cylinder(d=pi_hole_d, h=pi_standoff_h + 1.5);
         }
     }
 }

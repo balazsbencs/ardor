@@ -26,7 +26,8 @@ application, and a reproducible Buildroot firmware image. It replaces a rack or
 pedalboard with one appliance running neural amp captures, cabinet impulse
 responses, and a full effects chain.
 
-It is an **appliance, not a plugin host**. Plugin formats remain out of scope.
+It is an **appliance, not a third-party plugin host** (the repository separately
+builds Ardor's own CLAP plugins under `plugins/`).
 Signed OTA updates may replace the Ardor device applications and restart them;
 kernel, boot, Buildroot, and partition changes still require a full image flash.
 
@@ -77,7 +78,8 @@ Three distinct interface surfaces exist, each with its own technology and rules:
   `KEY_F4`) and one rotary encoder.
 - **Manager application** — React, shipped two ways from one codebase: a
   device-hosted browser build served by `ardor-managerd` over LAN HTTP, and a
-  hosted HTTPS control-plane build. There is no desktop application.
+  hosted HTTPS control-plane build. A standalone macOS desktop beta
+  (`apps/ardor-desktop`) also shares the same DSP engine and LVGL interface.
 - **Marketing and documentation website** — Astro, deployed to GitHub Pages.
 
 Engine and product facts future work must not contradict:
@@ -87,7 +89,7 @@ Engine and product facts future work must not contradict:
 - Mono input, stereo output.
 - Neural Amp Modeler `.nam` captures with optional embedded nano submodels.
 - Cabinet IRs via partitioned convolution.
-- 48 built-in effects: 3 drive, 6 dynamics and tone, 16 modulation, 10 delay,
+- 52 built-in effects: 4 drive, 7 dynamics and tone, 18 modulation, 10 delay,
   13 reverb. The catalog (`apps/manager/src/effects/catalog.v1.json`) is the
   source of truth; the website takes its counts from it at build time.
 - Compressor, stereo-linked noise gate with zero added latency, five-band
@@ -137,12 +139,13 @@ Real:
   (`./scripts/build-sim.sh`, then `pedal-ui-sim`) and from
   `pedal-lvgl-ui-screenshots`. The website shows these captures in
   `website/src/assets/device/`.
-- **52 blocks with real parameter metadata** (48 effects plus NAM, cabinet,
+- **56 blocks with real parameter metadata** (52 effects plus NAM, cabinet,
   Dual Amp, and Dual Rig): names, semantic labels, physical units, defaults, and
   ranges, generated from the catalog into `website/src/data/effects.generated.json`.
 - **A physical enclosure design** — `enclosure.openscad` and printable `.3mf`
-  files in `3d_files/`. A KiCad schematic for the control-I/O board is in
-  `hardware/control-io/`.
+  files in `3d_files/`. KiCad hardware designs for the companion I/O board and
+  modular subsystems live in `hardware/ardor-io-revc/`, `hardware/ardor-modules/`,
+  and `hardware/ardor-modules-tht/`.
 - Extensive real documentation: `README.md`, `BUILD.md`,
   `docs/hardware-assembly.md`, `docs/hosted-manager-architecture.md`,
   `docs/midi-expression-control.md`.
