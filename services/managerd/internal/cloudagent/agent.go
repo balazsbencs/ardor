@@ -40,6 +40,7 @@ type Config struct {
 	ReconnectMax           time.Duration
 	ClaimGate              deviceclaim.Gate
 	DataRoot               string
+	RuntimeDir             string
 	RemoteMutationsEnabled bool
 
 	// AllowInsecure is only intended for local integration tests. Production
@@ -490,7 +491,7 @@ func (agent *Agent) handlePresetOperation(ctx context.Context, connection *webso
 			operationFailure = &operationError{Code: "preset_revision_conflict", Message: presets.ErrRevisionConflict.Error()}
 		} else if err := presets.ValidateRunnable(preset.Preset); err != nil {
 			operationFailure = &operationError{Code: "preset_not_runnable", Message: err.Error()}
-		} else if _, err := runtimecontrol.QueueApplyPresetSceneWithID(agent.config.DataRoot, bank, slot, "", preset.Revision); err != nil {
+		} else if _, err := agent.runtimeStore().QueueApplyPresetSceneWithID(bank, slot, "", preset.Revision); err != nil {
 			operationFailure = &operationError{Code: "runtime_command_failed", Message: err.Error()}
 		} else {
 			result = map[string]any{"accepted": true, "bank": bank, "slot": slot, "message": "apply request queued"}
@@ -505,6 +506,10 @@ func (agent *Agent) handlePresetOperation(ctx context.Context, connection *webso
 		return err
 	}
 	return writeEnvelope(ctx, connection, response)
+}
+
+func (agent *Agent) runtimeStore() runtimecontrol.Store {
+	return runtimecontrol.NewStore(runtimecontrol.ResolveDir(agent.config.DataRoot, agent.config.RuntimeDir))
 }
 
 func decodePresetSlot(payload json.RawMessage) (int, int, error) {

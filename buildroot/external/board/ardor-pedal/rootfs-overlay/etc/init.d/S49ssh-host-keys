@@ -1,0 +1,39 @@
+#!/bin/sh
+# Generate per-device SSH host keys on the writable data partition on first boot
+# so release images never share static private host keys across pedals.
+
+SSH_KEY_DIR=/opt/ardor-pedal/system/ssh
+
+ensure_host_keys() {
+  mkdir -p "$SSH_KEY_DIR"
+  chmod 700 "$SSH_KEY_DIR"
+  for type in rsa ecdsa ed25519; do
+    key="${SSH_KEY_DIR}/ssh_host_${type}_key"
+    if [ -s "$key" ] && [ -s "${key}.pub" ]; then
+      continue
+    fi
+    tmp="${key}.tmp.$$"
+    rm -f "$tmp" "${tmp}.pub"
+    if ssh-keygen -q -t "$type" -N "" -f "$tmp"; then
+      chmod 600 "$tmp"
+      chmod 644 "${tmp}.pub"
+      mv -f "${tmp}.pub" "${key}.pub"
+      mv -f "$tmp" "$key"
+    else
+      rm -f "$tmp" "${tmp}.pub"
+      echo "S49ssh-host-keys: failed to generate ${type} host key" >&2
+    fi
+  done
+}
+
+case "$1" in
+  start|restart)
+    ensure_host_keys
+    ;;
+  stop)
+    ;;
+  *)
+    echo "Usage: $0 {start|stop|restart}" >&2
+    exit 1
+    ;;
+esac

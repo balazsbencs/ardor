@@ -4,10 +4,17 @@
 #include "audio/MiniaudioBackend.h"
 #include "audio/WdwRoutingBuilder.h"
 
+#include <condition_variable>
+#include <cstdint>
+#include <deque>
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <mutex>
+#include <optional>
 #include <string>
+#include <thread>
+#include <vector>
 
 namespace ardor {
 
@@ -58,6 +65,32 @@ PresetActivationOutcome prepareAndActivateWdwDraft(
   const EngineReplaceCallback& replaceEngine,
   WdwRoutingBuildReport* report = nullptr);
 
+struct PreparedPresetEngine {
+  std::unique_ptr<PedalEngine> engine;
+  std::string error;
+
+  bool ready() const noexcept { return static_cast<bool>(engine); }
+};
+
+// Off-audio-thread preset preparation (NAM parsing/prewarm, IR convolution
+// plans, worker creation). Safe to call on a background worker thread.
+PreparedPresetEngine preparePresetEngine(
+  const Preset& targetPreset,
+  const std::filesystem::path& dataRoot,
+  const EngineLoadOptions& options);
+
+// Activates an already-prepared PedalEngine on the control thread. When
+// `retiredEngine` is provided, the previous liveEngine is moved there instead
+// of being destroyed synchronously on the caller thread.
+PresetActivationOutcome activatePreparedPreset(
+  std::unique_ptr<PedalEngine>& liveEngine,
+  ActivePresetSelection& activeSelection,
+  std::unique_ptr<PedalEngine> preparedEngine,
+  ActivePresetSelection targetSelection,
+  float masterVolume,
+  const EngineReplaceCallback& replaceEngine,
+  std::unique_ptr<PedalEngine>* retiredEngine = nullptr);
+
 // Builds a complete replacement while liveEngine remains audible, then asks the
 // backend to activate it. Preparation or backend failure leaves both liveEngine
 // and activeSelection unchanged. DeviceStopped is returned to the caller so it
@@ -71,6 +104,67 @@ PresetActivationOutcome prepareAndActivatePreset(
   const EngineLoadOptions& options,
   float masterVolume,
   const EngineReplaceCallback& replaceEngine);
+
+struct AsyncPresetRequest {
+  ActivePresetSelection selection;
+  std::filesystem::path dataRoot;
+  EngineLoadOptions options;
+  std::string applyId;
+  std::string sceneId;
+  std::string revision;
+  std::optional<Preset> presetOverride;
+};
+
+struct AsyncPresetPreparationResult {
+  std::uint64_t token = 0;
+  ActivePresetSelection selection;
+  std::string applyId;
+  std::string sceneId;
+  std::string revision;
+  std::string loadedRevision;
+  Preset preset;
+  std::unique_ptr<PedalEngine> engine;
+  std::string error;
+  bool superseded = false;
+  bool loadFailed = false;
+};
+
+// Dedicated background worker for preset loading, NAM/IR preparation, and
+// off-thread destruction of retired engines. Coalesces rapid switch requests
+// (latest-wins) so the touchscreen, footswitches, MIDI, and expression loop
+// stay responsive while heavy captures parse and prewarm.
+class AsyncPresetPreparer {
+public:
+  AsyncPresetPreparer();
+  ~AsyncPresetPreparer();
+  AsyncPresetPreparer(const AsyncPresetPreparer&) = delete;
+  AsyncPresetPreparer& operator=(const AsyncPresetPreparer&) = delete;
+
+  std::uint64_t submit(AsyncPresetRequest request,
+                       std::vector<AsyncPresetRequest>* superseded = nullptr);
+  void cancelPending(std::vector<AsyncPresetRequest>* superseded = nullptr);
+  std::optional<AsyncPresetPreparationResult> pollResult();
+  void retireEngine(std::unique_ptr<PedalEngine> engine);
+  bool busy() const;
+
+private:
+  struct QueuedRequest {
+    std::uint64_t token = 0;
+    AsyncPresetRequest request;
+  };
+
+  void workerLoop();
+
+  mutable std::mutex mutex_;
+  std::condition_variable cv_;
+  bool stop_ = false;
+  bool inFlight_ = false;
+  std::uint64_t latestToken_ = 0;
+  std::optional<QueuedRequest> pending_;
+  std::deque<AsyncPresetPreparationResult> completed_;
+  std::vector<std::unique_ptr<PedalEngine>> retired_;
+  std::thread worker_;
+};
 
 // Recalls a saved loop as one prepared unit: stored preset, preallocated loop
 // memory, and decoded track audio. The current engine remains audible unless

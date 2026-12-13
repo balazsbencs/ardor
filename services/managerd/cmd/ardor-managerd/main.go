@@ -62,6 +62,7 @@ func main() {
 		go claimGate.Run(ctx)
 		agent, err := cloudagent.New(cloudagent.Config{
 			BaseURL: cfg.CloudURL, ClaimGate: claimGate, DataRoot: cfg.DataRoot,
+			RuntimeDir:             cfg.ResolvedRuntimeDir(),
 			RemoteMutationsEnabled: cfg.CloudRemoteMutationsEnabled,
 		}, identity)
 		if err != nil {
@@ -71,7 +72,7 @@ func main() {
 		log.Printf("ardor cloud connection enabled (remote mutations=%t)", cfg.CloudRemoteMutationsEnabled)
 	}
 	addr := server.ListenAddress(cfg)
-	log.Printf("ardor-managerd listening on %s dataRoot=%s auth=%t", addr, cfg.DataRoot, cfg.AuthEnabled)
+	log.Printf("ardor-managerd listening on %s dataRoot=%s runtimeDir=%s auth=%t", addr, cfg.DataRoot, cfg.ResolvedRuntimeDir(), cfg.AuthEnabled)
 	handler, err := server.Build(ctx, cfg, webui.Files())
 	if err != nil {
 		log.Fatal(err)

@@ -22,19 +22,9 @@ else
     rm -f "${TARGET}/etc/ardor-update.pub"
 fi
 
-# Generate SSH host keys into the target rootfs if not present.
-# The rootfs is read-only at runtime so sshd cannot generate them on first boot.
-SSH_DIR="${TARGET}/etc/ssh"
-mkdir -p "${SSH_DIR}"
-
-for type in rsa ecdsa ed25519; do
-    key="${SSH_DIR}/ssh_host_${type}_key"
-    if [ ! -f "${key}" ]; then
-        ssh-keygen -q -t "${type}" -N "" -f "${key}"
-        chmod 600 "${key}"
-        chmod 644 "${key}.pub"
-    fi
-done
+# Never bake static SSH host keys into the read-only rootfs; S49ssh-host-keys
+# generates unique per-device keys under /opt/ardor-pedal/system/ssh on first boot.
+rm -f "${TARGET}/etc/ssh"/ssh_host_*_key*
 
 # Drop the framebuffer console getty. The DSI panel is owned by the LVGL UI;
 # a login prompt on tty1 just overdraws the app (and reappears on logout).

@@ -61,6 +61,7 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 	mux := http.NewServeMux()
 	assetStore := assets.NewStore(cfg.DataRoot)
 	presetStore := presets.NewStore(cfg.DataRoot)
+	runtimeStore := runtimecontrol.NewStore(cfg.ResolvedRuntimeDir())
 	wifiStore := wifi.NewStore(cfg.DataRoot, cfg.WiFiInterface, cfg.WiFiControlScript)
 	updateManager := update.NewManager(update.ManagerConfig{
 		DataRoot: cfg.DataRoot, PublicKeyPath: cfg.UpdatePublicKey,
@@ -244,7 +245,7 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 				"backup":   true, "sceneRecall": true, "sceneTelemetry": true,
 			},
 		}
-		if active, err := runtimecontrol.ReadActivePreset(cfg.DataRoot); err == nil {
+		if active, err := runtimeStore.ReadActivePreset(); err == nil {
 			active.StoredRevisionMatches = false
 			if stored, loadErr := presetStore.Load(active.Bank, active.Slot); loadErr == nil {
 				active.StoredRevisionMatches = !active.PreviewActive && active.Revision != "" && active.Revision == stored.Revision
@@ -332,7 +333,7 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 		if !decodeLocalJSON(w, r, &body, 1024) {
 			return
 		}
-		info, err := localTone3000.install(r.Context(), r.PathValue("flowId"), body.ModelID, assetStore, cfg.DataRoot)
+		info, err := localTone3000.install(r.Context(), r.PathValue("flowId"), body.ModelID, assetStore, runtimeStore)
 		if err != nil {
 			writeError(w, http.StatusBadGateway, "tone3000_install_failed", err.Error())
 			return
@@ -490,7 +491,7 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 			writeError(w, status, code, err.Error())
 			return
 		}
-		if err := runtimecontrol.QueueAssetReload(cfg.DataRoot); err != nil {
+		if err := runtimeStore.QueueAssetReload(); err != nil {
 			// The asset is already durable and listed by the API. Keep the upload
 			// successful, but make a missed runtime refresh diagnosable on-device.
 			log.Printf("queue asset reload: %v", err)
@@ -511,7 +512,7 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 			writeError(w, http.StatusNotFound, "asset_delete_failed", err.Error())
 			return
 		}
-		_ = runtimecontrol.QueueAssetReload(cfg.DataRoot)
+		_ = runtimeStore.QueueAssetReload()
 		w.WriteHeader(http.StatusNoContent)
 	})
 
@@ -542,7 +543,7 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 				}
 				return
 			}
-			_ = runtimecontrol.QueueAssetReload(cfg.DataRoot)
+			_ = runtimeStore.QueueAssetReload()
 			writeJSON(w, http.StatusOK, map[string]any{"updated": true})
 			return
 		}
@@ -564,7 +565,7 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 			writeError(w, http.StatusInternalServerError, "asset_reference_update_failed", err.Error())
 			return
 		}
-		if err := runtimecontrol.QueueAssetReload(cfg.DataRoot); err != nil {
+		if err := runtimeStore.QueueAssetReload(); err != nil {
 			log.Printf("queue asset reload: %v", err)
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"asset": info, "updatedPresetCount": updated})
@@ -633,7 +634,7 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 			writeError(w, http.StatusBadRequest, "invalid_backup", err.Error())
 			return
 		}
-		if err := runtimecontrol.QueueAssetReload(cfg.DataRoot); err != nil {
+		if err := runtimeStore.QueueAssetReload(); err != nil {
 			log.Printf("queue asset reload after restore: %v", err)
 		}
 		writeJSON(w, http.StatusOK, result)
@@ -717,7 +718,7 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 			writeError(w, http.StatusBadRequest, "scene_not_found", "Scene does not exist in this preset revision")
 			return
 		}
-		id, err := runtimecontrol.QueueApplyPresetSceneWithID(cfg.DataRoot, bank, slot, request.SceneID, preset.Revision)
+		id, err := runtimeStore.QueueApplyPresetSceneWithID(bank, slot, request.SceneID, preset.Revision)
 		if err != nil {
 			writeError(w, http.StatusServiceUnavailable, "runtime_command_failed", err.Error())
 			return
@@ -732,7 +733,7 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 		if !authorized(w, r, cfg, authStore) {
 			return
 		}
-		status, err := runtimecontrol.ReadApplyStatus(cfg.DataRoot, r.PathValue("id"))
+		status, err := runtimeStore.ReadApplyStatus(r.PathValue("id"))
 		if errors.Is(err, os.ErrNotExist) {
 			writeError(w, http.StatusNotFound, "apply_not_found", "Apply request was not found")
 			return
@@ -752,7 +753,7 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 		if !authorized(w, r, cfg, authStore) {
 			return
 		}
-		active, err := runtimecontrol.ReadActivePreset(cfg.DataRoot)
+		active, err := runtimeStore.ReadActivePreset()
 		if err != nil || active.Generation == 0 {
 			writeError(w, http.StatusConflict, "scene_runtime_unavailable", "No scene-capable preset revision is active")
 			return
@@ -795,7 +796,7 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 			writeError(w, http.StatusNotFound, "scene_not_found", "Scene does not exist in the active preset")
 			return
 		}
-		if err := runtimecontrol.QueueSceneRecall(cfg.DataRoot, request.Generation, sceneID, request.RequestID); err != nil {
+		if err := runtimeStore.QueueSceneRecall(request.Generation, sceneID, request.RequestID); err != nil {
 			writeError(w, http.StatusServiceUnavailable, "runtime_command_failed", err.Error())
 			return
 		}
@@ -810,7 +811,7 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 			return
 		}
 		generation, parseErr := strconv.ParseUint(r.URL.Query().Get("generation"), 10, 64)
-		active, err := runtimecontrol.ReadActivePreset(cfg.DataRoot)
+		active, err := runtimeStore.ReadActivePreset()
 		if parseErr != nil || err != nil || generation == 0 || generation != active.Generation {
 			writeError(w, http.StatusConflict, "stale_scene_generation", "The pedal is running a different preset revision")
 			return

@@ -12,7 +12,8 @@ namespace ardor {
 class LivePreview {
 public:
   using Handler = std::function<nlohmann::json(const nlohmann::json&)>;
-  explicit LivePreview(const std::filesystem::path& dataRoot);
+  explicit LivePreview(const std::filesystem::path& dataRoot,
+                       const std::filesystem::path& runtimeDir = {});
   ~LivePreview();
   LivePreview(const LivePreview&) = delete;
   LivePreview& operator=(const LivePreview&) = delete;

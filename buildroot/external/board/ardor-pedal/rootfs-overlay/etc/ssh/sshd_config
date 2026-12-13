@@ -1,7 +1,7 @@
 Port 22
-HostKey /etc/ssh/ssh_host_rsa_key
-HostKey /etc/ssh/ssh_host_ecdsa_key
-HostKey /etc/ssh/ssh_host_ed25519_key
+HostKey /opt/ardor-pedal/system/ssh/ssh_host_rsa_key
+HostKey /opt/ardor-pedal/system/ssh/ssh_host_ecdsa_key
+HostKey /opt/ardor-pedal/system/ssh/ssh_host_ed25519_key
 PermitRootLogin yes
 PasswordAuthentication yes
 PermitEmptyPasswords no

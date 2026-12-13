@@ -182,6 +182,24 @@ int main()
   require(near(left[3], 0.125f, 0.001f), "scene trim was not applied to preset output");
   require(engine.sceneTransitionTelemetry().currentSceneIndex == 2,
           "engine scene telemetry did not settle");
+  // Repeat an idle block to verify cached scene gains remain bit-stable.
+  engine.processBlock(input, left, right, 4);
+  for (float sample : left) {
+    require(near(sample, 0.125f, 0.001f), "idle scene gain cache drifted across blocks");
+  }
+  // Timed transition across blocks should ramp smoothly and settle cleanly.
+  require(engine.tryRequestScene({42, 3, 4, 1}), "timed engine scene request failed");
+  engine.processBlock(input, left, right, 4);
+  require(near(left[0], 0.125f, 0.001f), "timed ramp should start at previous scene level");
+  require(left[1] > left[0] && left[2] > left[1] && left[3] > left[2],
+          "timed ramp should advance monotonically within the block");
+  engine.processBlock(input, left, right, 4);
+  for (float sample : left) {
+    require(near(sample, 0.5f, 0.001f), "settled timed scene did not reach destination gain");
+  }
+  // Restore scene 2 and let instant gain smoothing settle before snapshot assertion.
+  require(engine.tryRequestScene({42, 4, 0, 2}), "restore scene 2 request failed");
+  for (int block = 0; block < 62; ++block) engine.processBlock(input, left, right, 4);
   engine.requestSceneValueSnapshot();
   engine.processBlock(input, left, right, 4);
   std::uint64_t snapshotSerial = 0;

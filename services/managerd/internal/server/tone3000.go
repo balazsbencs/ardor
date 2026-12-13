@@ -323,7 +323,7 @@ func (integration *localTone3000) snapshot(id string) *localTone3000Flow {
 	return &copyFlow
 }
 
-func (integration *localTone3000) install(ctx context.Context, flowID string, modelID int64, store assets.Store, dataRoot string) (assets.Info, error) {
+func (integration *localTone3000) install(ctx context.Context, flowID string, modelID int64, store assets.Store, runtimeStore runtimecontrol.Store) (assets.Info, error) {
 	integration.mu.Lock()
 	integration.removeExpiredLocked(time.Now().UTC())
 	flow := integration.flows[flowID]
@@ -377,7 +377,7 @@ func (integration *localTone3000) install(ctx context.Context, flowID string, mo
 		integration.retry(flowID)
 		return assets.Info{}, errors.New("TONE3000 model download exceeds the size limit")
 	}
-	_ = runtimecontrol.QueueAssetReload(dataRoot)
+	_ = runtimeStore.QueueAssetReload()
 	integration.mu.Lock()
 	delete(integration.flows, flowID)
 	integration.mu.Unlock()
