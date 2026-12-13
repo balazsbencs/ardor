@@ -5,7 +5,6 @@
 #include "dsp/DenormalGuard.h"
 #include "pog3_pipeline_probe.h"
 #include <alsa/asoundlib.h>
-#include <fftw3.h>
 #include <linux/perf_event.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
@@ -128,8 +127,8 @@ struct Row {
 };
 }
 int main(int argc,char** argv){try{
-  require(argc==9,"usage: probe core|chain|combined|pipeline|pipeline2|noop seconds none|count|sample 64|128 wisdom data-root output-prefix alsa|offline");
-  const std::string mode=argv[1],profile=argv[3],prefix=argv[7],io=argv[8];
+  require(argc==8,"usage: probe core|chain|combined|pipeline|pipeline2|noop seconds none|count|sample 64|128 data-root output-prefix alsa|offline");
+  const std::string mode=argv[1],profile=argv[3],prefix=argv[6],io=argv[7];
   const unsigned seconds=static_cast<unsigned>(std::stoul(argv[2])),block=static_cast<unsigned>(std::stoul(argv[4]));
   require(seconds>0 && seconds<=600 && (block==64 || block==128),"duration/block");
   require(mode=="core"||mode=="chain"||mode=="combined"||mode=="pipeline"||mode=="pipeline2"||mode=="noop","mode");
@@ -141,16 +140,15 @@ int main(int argc,char** argv){try{
   require(!pipelined || (io=="alsa" && profile=="none"),"pipeline requires paced, ordinary timing");
   const bool hasCore=mode=="core"||mode=="combined"||pipelined,hasChain=mode=="chain"||mode=="combined"||pipelined;
   cpu_set_t mask;CPU_ZERO(&mask);CPU_SET(2,&mask);require(sched_setaffinity(0,sizeof(mask),&mask)==0,"CPU2 affinity");
-  require(fftwf_import_wisdom_from_filename(argv[5])!=0,"wisdom import");
   ardor::pog3::Pog3Processor core;
   std::string error;
   if(hasCore)require(core.configure({{"expression_mode",0},{"focus",1},{"dry_level",.25},{"down2_level",.25},
     {"down1_level",.25},{"fifth_level",.25},{"up1_level",.25},{"up2_level",.25},{"attack",.11},
     {"dry_attack",1},{"dry_filter",1},{"dry_detune",1},{"detune",1},{"spread",1},{"filter_q",1}},48000,error),error);
   ardor::PedalEngine chain;
-  if(hasChain){ardor::PresetStore store(argv[6]);ardor::EngineLoadOptions options;options.blockSize=block;
+  if(hasChain){ardor::PresetStore store(argv[5]);ardor::EngineLoadOptions options;options.blockSize=block;
     options.parallelRigs=true;options.rigWorkerCpu=3;options.wdwAudioCpu=2;options.wdwDryWorkerCpu=0;options.wdwWetWorkerCpu=1;
-    require(ardor::applyPresetSlot(chain,store,{0,0},argv[6],options,error),error);}
+    require(ardor::applyPresetSlot(chain,store,{0,0},argv[5],options,error),error);}
   std::vector<std::array<float,2>> input(4*48000);
   std::uint32_t random=0x504f4733;
   for(std::size_t i=0;i<input.size();++i){

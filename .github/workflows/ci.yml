@@ -133,11 +133,6 @@ jobs:
       - name: Use GitHub mirror for Eigen
         run: git config --global url."https://github.com/eigen-mirror/eigen.git".insteadOf https://gitlab.com/libeigen/eigen
 
-      - name: Install FFTW development files
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes libfftw3-dev
-
       - name: Configure headless build
         run: cmake -S . -B build-ci -DARDOR_UI_BACKEND=none -DCMAKE_BUILD_TYPE=Release
 
@@ -156,10 +151,10 @@ jobs:
       - name: Use GitHub mirror for Eigen
         run: git config --global url."https://github.com/eigen-mirror/eigen.git".insteadOf https://gitlab.com/libeigen/eigen
 
-      - name: Install SDL and FFTW development files
+      - name: Install SDL development files
         run: |
           sudo apt-get update
-          sudo apt-get install --yes libsdl2-dev libfftw3-dev
+          sudo apt-get install --yes libsdl2-dev
 
       - name: Configure SDL build
         run: cmake -S . -B build-ui-ci -DARDOR_UI_BACKEND=sdl -DCMAKE_BUILD_TYPE=Release
@@ -179,10 +174,8 @@ jobs:
       - name: Use GitHub mirror for Eigen
         run: git config --global url."https://github.com/eigen-mirror/eigen.git".insteadOf https://gitlab.com/libeigen/eigen
 
-      - name: Install FFTW development files and Rust toolchain
+      - name: Install Rust toolchain
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes libfftw3-dev
           rustup update stable
           rustup default stable
           rustc --version

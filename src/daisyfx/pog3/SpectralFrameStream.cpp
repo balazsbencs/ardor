@@ -4,98 +4,46 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
-#include <mutex>
+#include <cstdint>
+#include <cstring>
 #include <stdexcept>
-
-#include <fftw3.h>
 #include <utility>
+
+#include <pffft/pffft.h>
 
 namespace ardor::pog3 {
 
-namespace {
-// Share the global FFTW planner mutex with RealtimeFft so planning and plan
-// destruction across POG3 and convolution stay strictly serialized.
-std::mutex& fftwPlannerMutex() {
-  return ardor::fftwPlannerMutex();
-}
-} // namespace
-
-struct SpectralPlan::FftwPlans {
-  fftwf_plan forward = nullptr, inverse = nullptr;
-  fftwf_plan unalignedForward = nullptr, unalignedInverse = nullptr;
-  fftwf_plan realForward = nullptr, realInverse = nullptr;
-  fftwf_plan unalignedRealForward = nullptr, unalignedRealInverse = nullptr;
-  int alignment = 0;
+struct SpectralPlan::PffftPlans {
+  static constexpr std::size_t kMaxProductionSize = 4096;
+  PFFFT_Setup* realSetup = nullptr;
+  PFFFT_Setup* complexSetup = nullptr;
   float realLimit = 0;
 
-  explicit FftwPlans(std::size_t n) {
-    // Real codelets can double intermediates that the complex plan does not.
+  explicit PffftPlans(std::size_t n) {
+    // Real transforms can double intermediates that the complex plan does not.
     // Keep generous headroom for all stages; extreme generic inputs retain
     // their original complex arithmetic rather than changing overflow behavior.
     realLimit = std::numeric_limits<float>::max() / (2.0f * n);
-    // Planning may overwrite its input. Ordinary vector storage also gives
-    // the planner the alignment used by our analysis/renderer workspaces.
-    std::vector<std::complex<float>> dummy(n);
-    auto* data = reinterpret_cast<fftwf_complex*>(dummy.data());
-    std::lock_guard lock(fftwPlannerMutex());
-#if defined(__aarch64__) && defined(__linux__)
-    // The pedal installs the same NEON planning seed used for device timing.
-    // Import only during serialized preparation, never during FFT execution.
-    static const bool wisdomImported = [] {
-      fftwf_import_wisdom_from_filename("/usr/share/ardor-pedal/pog3-fftw.wisdom");
-      return true;
-    }();
-    (void)wisdomImported;
-#endif
-    alignment = fftwf_alignment_of(reinterpret_cast<float*>(dummy.data()));
-    // Default MEASURE can select dft-buffered plans that allocate/free an
-    // execution buffer on every transform. Exclude that solver explicitly.
-    // The C-allocation regression checks actual execution, not just C++ new.
-    constexpr unsigned flags = FFTW_MEASURE | FFTW_NO_BUFFERING;
-    forward = fftwf_plan_dft_1d(static_cast<int>(n), data, data, FFTW_FORWARD, flags);
-    inverse = fftwf_plan_dft_1d(static_cast<int>(n), data, data, FFTW_BACKWARD, flags);
-    // The public vector API permits a different alignment class. Prepare a
-    // scalar-compatible alternative now, instead of copying, allocating or
-    // replanning on the callback. Normal aligned execution retains SIMD.
-    unalignedForward = fftwf_plan_dft_1d(static_cast<int>(n), data, data, FFTW_FORWARD,
-                                        FFTW_ESTIMATE | FFTW_UNALIGNED | FFTW_NO_BUFFERING);
-    unalignedInverse = fftwf_plan_dft_1d(static_cast<int>(n), data, data, FFTW_BACKWARD,
-                                        FFTW_ESTIMATE | FFTW_UNALIGNED | FFTW_NO_BUFFERING);
-    // The N complex workspace has 2N floats: enough for the N+2 padding of
-    // an even-sized in-place real transform. Keep complex plans for general
-    // inputs; no shared mutable execution scratch is added to the plan.
-    auto* realData = reinterpret_cast<float*>(dummy.data());
-    realForward = fftwf_plan_dft_r2c_1d(static_cast<int>(n), realData, data, flags);
-    realInverse = fftwf_plan_dft_c2r_1d(static_cast<int>(n), data, realData, flags);
-    constexpr unsigned unalignedFlags = FFTW_ESTIMATE | FFTW_UNALIGNED | FFTW_NO_BUFFERING;
-    unalignedRealForward = fftwf_plan_dft_r2c_1d(static_cast<int>(n), realData, data, unalignedFlags);
-    unalignedRealInverse = fftwf_plan_dft_c2r_1d(static_cast<int>(n), data, realData, unalignedFlags);
-    if (!forward || !inverse || !unalignedForward || !unalignedInverse
-        || !realForward || !realInverse || !unalignedRealForward || !unalignedRealInverse) {
+    realSetup = pffft_new_setup(static_cast<int>(n), PFFFT_REAL);
+    complexSetup = pffft_new_setup(static_cast<int>(n), PFFFT_COMPLEX);
+    if (!realSetup || !complexSetup) {
       destroy();
-      throw std::runtime_error("POG3 FFTW planning failed");
+      throw std::runtime_error("POG3 PFFFT planning failed");
     }
   }
-  ~FftwPlans() {
-    std::lock_guard lock(fftwPlannerMutex());
-    destroy();
-  }
-  FftwPlans(const FftwPlans&) = delete;
-  FftwPlans& operator=(const FftwPlans&) = delete;
+  ~PffftPlans() { destroy(); }
+  PffftPlans(const PffftPlans&) = delete;
+  PffftPlans& operator=(const PffftPlans&) = delete;
 
   void destroy() noexcept {
-    for (auto plan : {forward, inverse, unalignedForward, unalignedInverse,
-                      realForward, realInverse, unalignedRealForward, unalignedRealInverse})
-      if (plan) fftwf_destroy_plan(plan);
-    // Never call fftwf_cleanup(): it invalidates other live plans.
+    if (realSetup) { pffft_destroy_setup(realSetup); realSetup = nullptr; }
+    if (complexSetup) { pffft_destroy_setup(complexSetup); complexSetup = nullptr; }
   }
+
   bool execute(std::vector<std::complex<float>>& values, bool backwards,
                bool packedInverse = false) const noexcept {
-    auto* data = reinterpret_cast<fftwf_complex*>(values.data());
-    // FFTW 3.3.10 alignment_of is pure address arithmetic (kernel/align.c),
-    // with no planner state, allocation or synchronization.
-    const bool aligned = fftwf_alignment_of(reinterpret_cast<float*>(values.data())) == alignment;
     const auto n = values.size(), half = n / 2;
+    assert(n <= kMaxProductionSize);
     bool real = true;
     if (backwards) {
       real = values[0].imag() == 0 && values[half].imag() == 0
@@ -107,10 +55,21 @@ struct SpectralPlan::FftwPlans {
       for (const auto value : values)
         if (value.imag() != 0 || !(std::fabs(value.real()) <= realLimit)) { real = false; break; }
     }
+    const bool aligned = (reinterpret_cast<std::uintptr_t>(values.data()) & 15u) == 0;
     if (real) {
+      alignas(64) float work[kMaxProductionSize];
       auto* packed = reinterpret_cast<float*>(values.data());
       if (backwards) {
-        fftwf_execute_dft_c2r(aligned ? realInverse : unalignedRealInverse, data, packed);
+        if (aligned) {
+          packed[1] = values[half].real();
+          pffft_transform_ordered(realSetup, packed, packed, work, PFFFT_BACKWARD);
+        } else {
+          alignas(64) float scratch[kMaxProductionSize];
+          std::memcpy(scratch, packed, n * sizeof(float));
+          scratch[1] = values[half].real();
+          pffft_transform_ordered(realSetup, scratch, scratch, work, PFFFT_BACKWARD);
+          std::memcpy(packed, scratch, n * sizeof(float));
+        }
         const float scale = 1.0f / static_cast<float>(n);
         if (packedInverse) {
           for (std::size_t i = 0; i < n; ++i) packed[i] *= scale;
@@ -119,19 +78,36 @@ struct SpectralPlan::FftwPlans {
         // Descending expansion does not overwrite unread packed output.
         for (std::size_t i = n; i-- > 0;) values[i] = {packed[i] * scale, 0};
       } else {
-        // Ascending packing consumes each complex real component before a
-        // later packed write can overlap it. FFTW writes N/2+1 complex bins.
-        for (std::size_t i = 0; i < n; ++i) packed[i] = values[i].real();
-        fftwf_execute_dft_r2c(aligned ? realForward : unalignedRealForward, packed, data);
+        if (aligned) {
+          for (std::size_t i = 0; i < n; ++i) packed[i] = values[i].real();
+          pffft_transform_ordered(realSetup, packed, packed, work, PFFFT_FORWARD);
+        } else {
+          alignas(64) float scratch[kMaxProductionSize];
+          for (std::size_t i = 0; i < n; ++i) scratch[i] = values[i].real();
+          pffft_transform_ordered(realSetup, scratch, scratch, work, PFFFT_FORWARD);
+          std::memcpy(packed, scratch, n * sizeof(float));
+        }
+        // PFFFT packs F(0) and F(N/2) into packed[0] and packed[1].
+        const float nyquist = packed[1];
+        values[0] = {packed[0], 0};
+        values[half] = {nyquist, 0};
         for (std::size_t k = 1; k < half; ++k) values[n - k] = std::conj(values[k]);
       }
       return false;
     }
-    const auto plan = backwards ? (aligned ? inverse : unalignedInverse)
-                                : (aligned ? forward : unalignedForward);
-    fftwf_execute_dft(plan, data, data);
+    alignas(64) float work[2 * kMaxProductionSize];
+    auto* data = reinterpret_cast<float*>(values.data());
+    const pffft_direction_t direction = backwards ? PFFFT_BACKWARD : PFFFT_FORWARD;
+    if (aligned) {
+      pffft_transform_ordered(complexSetup, data, data, work, direction);
+    } else {
+      alignas(64) float scratch[2 * kMaxProductionSize];
+      std::memcpy(scratch, data, 2 * n * sizeof(float));
+      pffft_transform_ordered(complexSetup, scratch, scratch, work, direction);
+      std::memcpy(data, scratch, 2 * n * sizeof(float));
+    }
     if (backwards) {
-      const float scale = 1.0f / static_cast<float>(values.size());
+      const float scale = 1.0f / static_cast<float>(n);
       for (auto& value : values) value *= scale;
     }
     return false;
@@ -144,7 +120,7 @@ SpectralPlan::SpectralPlan(std::size_t frameSize, std::size_t hopSize) : hopSize
     throw std::invalid_argument("POG3 spectral plan requires a power-of-two frame and a dividing hop <= N/2");
   constexpr double kTwoPi = 6.2831853071795864769;
   if (frameSize == 1024 || frameSize == 2048 || frameSize == 4096)
-    fftw_ = std::make_shared<const FftwPlans>(frameSize);
+    pffft_ = std::make_shared<const PffftPlans>(frameSize);
   else fft_.prepare(frameSize);
   window_.resize(frameSize);
   synthesis_.resize(frameSize);
@@ -163,13 +139,13 @@ SpectralPlan::SpectralPlan(std::size_t frameSize, std::size_t hopSize) : hopSize
 
 void SpectralPlan::transform(std::vector<std::complex<float>>& values, bool inverse) const {
   assert(values.size() == frameSize());
-  if (fftw_) fftw_->execute(values, inverse);
+  if (pffft_) pffft_->execute(values, inverse);
   else fft_.transform(values, inverse);
 }
 
 bool SpectralPlan::inverseForSynthesis(std::vector<std::complex<float>>& values) const noexcept {
   assert(values.size() == frameSize());
-  if (fftw_) return fftw_->execute(values, true, true);
+  if (pffft_) return pffft_->execute(values, true, true);
   fft_.transform(values, true);
   return false;
 }

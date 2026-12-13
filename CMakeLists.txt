@@ -157,25 +157,35 @@ target_include_directories(ardor_daisyfx_runtime PUBLIC
 )
 target_compile_features(ardor_daisyfx_runtime PUBLIC cxx_std_20)
 
+# Vendored single-precision PFFFT (permissive BSD-like FFTPACK license) backs
+# both RealtimeFft (convolution / fallback) and POG3 spectral processing.
+add_library(ardor_pffft STATIC
+  third_party/pffft/src/pffft.c
+  third_party/pffft/src/pffft_common.c
+)
+target_include_directories(ardor_pffft
+  PUBLIC third_party/pffft/include
+  PRIVATE third_party/pffft/include/pffft third_party/pffft/src
+)
+target_compile_definitions(ardor_pffft
+  PUBLIC PFFFT_STATIC_DEFINE
+  PRIVATE PFFFT_COMMON_NO_DOUBLE
+)
+target_compile_features(ardor_pffft PRIVATE c_std_11)
+set_target_properties(ardor_pffft PROPERTIES POSITION_INDEPENDENT_CODE ON)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(ardor_pffft PRIVATE "$<$<CONFIG:Release>:-O3>")
+endif()
+if(UNIX)
+  target_link_libraries(ardor_pffft PRIVATE m)
+endif()
+
 add_library(ardor_realtime_fft src/dsp/RealtimeFft.cpp)
 target_include_directories(ardor_realtime_fft PUBLIC src)
 target_compile_features(ardor_realtime_fft PUBLIC cxx_std_20)
 set_property(SOURCE src/dsp/RealtimeFft.cpp APPEND PROPERTY
   COMPILE_OPTIONS "$<$<AND:$<CONFIG:Release>,$<CXX_COMPILER_ID:GNU,Clang>>:-O3>")
-
-# Single-precision FFTW is a GPL-2.0-or-later dependency of the POG3 DSP and
-# convolution engine.
-# Use the platform package (Buildroot: fftw-single); never link worker-thread
-# or OpenMP FFT libraries into this real-time path. Explicit cache paths also
-# support SDKs and cross sysroots without fetching/building a host library.
-find_path(ARDOR_FFTW_INCLUDE_DIR NAMES fftw3.h REQUIRED)
-find_library(ARDOR_FFTW_LIBRARY NAMES fftw3f REQUIRED)
-add_library(ardor_fftw_single UNKNOWN IMPORTED)
-set_target_properties(ardor_fftw_single PROPERTIES
-  IMPORTED_LOCATION "${ARDOR_FFTW_LIBRARY}"
-  INTERFACE_INCLUDE_DIRECTORIES "${ARDOR_FFTW_INCLUDE_DIR}"
-)
-target_link_libraries(ardor_realtime_fft PRIVATE ardor_fftw_single)
+target_link_libraries(ardor_realtime_fft PRIVATE ardor_pffft)
 find_package(Threads REQUIRED)
 
 add_library(ardor_parallel_stereo src/dsp/ParallelStereoStageExecutor.cpp)
@@ -201,7 +211,7 @@ target_include_directories(ardor_pog3 PUBLIC
 )
 target_compile_features(ardor_pog3 PUBLIC cxx_std_20)
 target_compile_definitions(ardor_pog3 PUBLIC ARDOR_POG3_EXPERIMENTAL_FREEZE=$<BOOL:${ARDOR_POG3_EXPERIMENTAL_FREEZE}>)
-target_link_libraries(ardor_pog3 PUBLIC ardor_realtime_fft ardor_parallel_stereo PRIVATE ardor_fftw_single Threads::Threads)
+target_link_libraries(ardor_pog3 PUBLIC ardor_realtime_fft ardor_parallel_stereo PRIVATE ardor_pffft Threads::Threads)
 
 add_library(ardor_daisyfx
   src/daisyfx/DaisyFxCatalog.cpp
@@ -601,9 +611,9 @@ add_executable(pedal-pog3-quality tests/pog3_quality.cpp)
 target_link_libraries(pedal-pog3-quality PRIVATE ardor_pog3 ardor_daisyfx_runtime)
 
 add_executable(pedal-pog3-bench tests/pog3_bench.cpp)
-target_link_libraries(pedal-pog3-bench PRIVATE ardor_pog3 ardor_daisyfx_runtime ardor_fftw_single)
+target_link_libraries(pedal-pog3-bench PRIVATE ardor_pog3 ardor_daisyfx_runtime)
 
-# FFTW allocates through C, outside the benchmark's C++ new counter. Verify
+# C libraries allocate outside the benchmark's C++ new counter. Verify
 # the complete prepared stream through a test-only libc interposer on glibc.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_executable(pedal-pog3-hosted-quality tests/pog3_hosted_quality.cpp)
@@ -1088,13 +1098,13 @@ option(ARDOR_BUILD_POG3_HEADROOM_PROBE "Build device POG3 headroom and live audi
 if(ARDOR_BUILD_POG3_HEADROOM_PROBE)
   find_package(ALSA REQUIRED)
   add_executable(pedal-pog3-headroom EXCLUDE_FROM_ALL tests/pog3_device_headroom.cpp)
-  target_include_directories(pedal-pog3-headroom PRIVATE ${ALSA_INCLUDE_DIRS} ${ARDOR_FFTW_INCLUDE_DIR})
+  target_include_directories(pedal-pog3-headroom PRIVATE ${ALSA_INCLUDE_DIRS})
   # Link DSP objects directly so NAM's static architecture registrars survive.
   target_link_libraries(pedal-pog3-headroom PRIVATE ardor_audio ardor_dsp ardor_pog3 ${ALSA_LIBRARIES})
   # Stable executable addresses allow offline attribution of sampled PCs.
   target_link_options(pedal-pog3-headroom PRIVATE -no-pie)
   add_executable(pedal-pog3-audition EXCLUDE_FROM_ALL tests/pog3_device_audition.cpp)
-  target_include_directories(pedal-pog3-audition PRIVATE ${ALSA_INCLUDE_DIRS} ${ARDOR_FFTW_INCLUDE_DIR})
+  target_include_directories(pedal-pog3-audition PRIVATE ${ALSA_INCLUDE_DIRS})
   target_link_libraries(pedal-pog3-audition PRIVATE ardor_pog3 ${ALSA_LIBRARIES} Threads::Threads)
 endif()
 
