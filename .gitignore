@@ -1,6 +1,12 @@
 /build/
 /build-*/
 /output/
+/ardor-managerd
+/ardor-pedal
+/ardor-pedal-*
+/ardor-splash
+/audio-probe-*
+/pedal-*
 /.AAAAsecrets/
 /.secrets/
 /secrets/

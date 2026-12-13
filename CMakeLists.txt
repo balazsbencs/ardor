@@ -545,6 +545,11 @@ target_link_libraries(pedal-runtime-commands-smoke PRIVATE ardor_preset)
 add_executable(pedal-cli-dispatch-smoke tests/pedal_cli_dispatch_smoke.cpp)
 target_link_libraries(pedal-cli-dispatch-smoke PRIVATE ardor_pedal_runtime)
 
+add_executable(pedal-preset-contract-smoke tests/preset_contract_smoke.cpp)
+target_link_libraries(pedal-preset-contract-smoke PRIVATE ardor_preset)
+target_compile_definitions(pedal-preset-contract-smoke PRIVATE
+  ARDOR_PRESET_CONTRACT_CORPUS="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/preset-contract/corpus.json")
+
 add_executable(pedal-daisy-fx-catalog-smoke tests/daisy_fx_catalog_smoke.cpp)
 target_link_libraries(pedal-daisy-fx-catalog-smoke PRIVATE ardor_daisyfx)
 
@@ -967,6 +972,7 @@ add_test(NAME pedal-scene-transition-smoke COMMAND pedal-scene-transition-smoke)
 add_test(NAME pedal-preset-activation-smoke COMMAND pedal-preset-activation-smoke)
 add_test(NAME pedal-runtime-commands-smoke COMMAND pedal-runtime-commands-smoke)
 add_test(NAME pedal-cli-dispatch-smoke COMMAND pedal-cli-dispatch-smoke)
+add_test(NAME pedal-preset-contract-smoke COMMAND pedal-preset-contract-smoke)
 add_test(NAME pedal-daisy-fx-catalog-smoke COMMAND pedal-daisy-fx-catalog-smoke)
 add_test(NAME pedal-manager-effect-catalog-smoke COMMAND pedal-manager-effect-catalog-smoke)
 add_test(NAME pedal-daisy-fx-smoke COMMAND pedal-daisy-fx-smoke)

@@ -7,8 +7,8 @@ audio engine, touchscreen/footswitch UI, preset storage, a browser-based manager
 served by the device, and a reproducible Buildroot firmware image.
 
 The signal chain supports Neural Amp Modeler `.nam` files, cabinet impulse
-responses, 35 hosted modulation/delay/reverb effects, compression, noise
-gating, five-band parametric EQ with high-pass and low-pass filters, global gain,
+responses, 52 built-in effects (drive, dynamics and tone, modulation, delay,
+and reverb, defined in `apps/manager/src/effects/catalog.v1.json`), global gain,
 and a safety limiter. The same
 LVGL interface runs in the SDL desktop simulator and on the Raspberry Pi Touch
 Display 2.
@@ -16,8 +16,11 @@ Display 2.
 Presets support serial chains, Dual Rig's separate left and right paths, and
 Wet/Dry/Wet routing with a mono amp lane mixed alongside a stereo effects lane.
 
-The pedal is an appliance rather than a plugin host. Plugin formats and an OTA
-update workflow are outside the current scope.
+The pedal itself is a standalone appliance rather than a third-party plugin
+host. Signed OTA updates replace the Ardor device applications on-device, and
+the repository also builds optional CLAP plugins (`plugins/ardor-clap`,
+`plugins/nam-clap`) and a macOS desktop app (`apps/ardor-desktop`) from the
+same DSP engine.
 
 <p align="center">
   <img src="website/src/assets/device/01-preset.png" alt="Preset screen with four footswitch presets, the live preset lit in red, and the master level meter" width="100%">
@@ -597,10 +600,12 @@ callback and publishes the manifest last, so a failed replacement preserves
 the previous durable revision. Closing a session releases its preset lock and
 restores the preset that was active before a recalled loop.
 
-The planned TRS-A MIDI and expression-pedal interface, message mapping, GPIO
+The TRS-A MIDI and expression-pedal interface, message mapping, GPIO
 allocation, and preset expression schema are documented in
-[`docs/midi-expression-control.md`](docs/midi-expression-control.md). Its
-native KiCad schematic is under [`hardware/control-io`](hardware/control-io/README.md).
+[`docs/midi-expression-control.md`](docs/midi-expression-control.md). The
+companion KiCad hardware designs live under
+[`hardware/ardor-io-revc`](hardware/ardor-io-revc/README.md) and the modular
+boards under [`hardware/ardor-modules-tht`](hardware/ardor-modules-tht/README.md).
 
 ## Manager Daemon
 
@@ -740,8 +745,9 @@ responses and audit events are persisted in the same SQLite transaction.
 The React manager in `apps/manager` connects to `ardor-managerd` and provides
 bank/slot browsing, drag-and-drop chain editing, block validation and
 inspection, undo/redo, Save/Apply, asset upload/rename/delete, and light/dark
-themes. The device serves it over LAN HTTP, so no installation is needed. There
-is no desktop application.
+themes. The device serves it over LAN HTTP, so no installation is needed. A standalone
+macOS desktop beta sharing the same DSP engine and UI also lives under
+`apps/ardor-desktop`.
 
 Run the app against a device during development:
 

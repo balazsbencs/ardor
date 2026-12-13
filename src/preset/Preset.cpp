@@ -308,9 +308,13 @@ void validateSceneSet(const Preset& preset)
   }
 }
 
-void validateBlockAssets(const std::vector<PresetBlock>& blocks, int version, bool insideLane = false)
+void validateBlockAssets(const std::vector<PresetBlock>& blocks, int version,
+                         std::set<std::string>& seenIds, bool insideLane = false)
 {
   for (const auto& block : blocks) {
+    if (!block.id.empty() && !seenIds.insert(block.id).second) {
+      throw std::invalid_argument("duplicate block ID: " + block.id);
+    }
     if (block.sceneBypass == PresetSceneBypassPolicy::LetRing
         && (version != 4 || (block.type != "delay" && block.type != "reverb"
                             && block.type != "irreverb"))) {
@@ -329,8 +333,8 @@ void validateBlockAssets(const std::vector<PresetBlock>& blocks, int version, bo
       if (block.lanes[0].empty() || block.lanes[1].empty()) {
         throw std::invalid_argument("dual rig requires non-empty left and right lanes");
       }
-      validateBlockAssets(block.lanes[0], version, true);
-      validateBlockAssets(block.lanes[1], version, true);
+      validateBlockAssets(block.lanes[0], version, seenIds, true);
+      validateBlockAssets(block.lanes[1], version, seenIds, true);
       continue;
     }
     if (block.type != "dualAmp") {
@@ -351,7 +355,8 @@ void validateBlockAssets(const std::vector<PresetBlock>& blocks, int version, bo
   }
 }
 
-void validateWdwLane(const WdwLane& lane, int version, const char* name, bool dry)
+void validateWdwLane(const WdwLane& lane, int version, const char* name, bool dry,
+                     std::set<std::string>& seenIds)
 {
   if (!std::isfinite(lane.levelDb) || lane.levelDb < -60.0f || lane.levelDb > 12.0f) {
     throw std::invalid_argument(std::string{"WDW "} + name + " lane level must be between -60 and 12 dB");
@@ -368,7 +373,7 @@ void validateWdwLane(const WdwLane& lane, int version, const char* name, bool dr
   if (dry && (!std::isfinite(lane.width) || std::fabs(lane.width - 1.0f) > 1.0e-6f)) {
     throw std::invalid_argument(std::string{"WDW "} + name + " lane does not support width");
   }
-  validateBlockAssets(lane.blocks, version, true);
+  validateBlockAssets(lane.blocks, version, seenIds, true);
 }
 
 nlohmann::json blockToJson(const PresetBlock& block, int version)
@@ -593,13 +598,14 @@ nlohmann::json toJson(const Preset& preset)
   if (preset.routing == "wdw" && !preset.wdw) {
     throw std::invalid_argument("wet/dry/wet preset requires dry and wet lanes");
   }
-  validateBlockAssets(preset.blocks, preset.version);
+  std::set<std::string> seenBlockIds;
+  validateBlockAssets(preset.blocks, preset.version, seenBlockIds);
   if (preset.wdw) {
     if (!preset.blocks.empty()) {
       throw std::invalid_argument("wet/dry/wet presets must keep top-level blocks empty");
     }
-    validateWdwLane(preset.wdw->dry, preset.version, "dry", true);
-    validateWdwLane(preset.wdw->wet, preset.version, "wet", false);
+    validateWdwLane(preset.wdw->dry, preset.version, "dry", true, seenBlockIds);
+    validateWdwLane(preset.wdw->wet, preset.version, "wet", false, seenBlockIds);
   }
   validateExpression(preset);
   validateMidiBindings(preset);
@@ -724,7 +730,8 @@ Preset presetFromJson(const nlohmann::json& json)
     preset.blocks.push_back(blockFromJson(blockJson, false, preset.version));
   }
 
-  validateBlockAssets(preset.blocks, preset.version);
+  std::set<std::string> seenBlockIds;
+  validateBlockAssets(preset.blocks, preset.version, seenBlockIds);
   if (preset.routing == "wdw" && !preset.blocks.empty()) {
     throw std::invalid_argument("wet/dry/wet presets must keep top-level blocks empty");
   }
@@ -748,7 +755,7 @@ Preset presetFromJson(const nlohmann::json& json)
       for (const auto& child : laneJson.at("blocks")) {
         lane.blocks.push_back(blockFromJson(child, true, preset.version));
       }
-      validateWdwLane(lane, preset.version, name, dry);
+      validateWdwLane(lane, preset.version, name, dry, seenBlockIds);
       return lane;
     };
     preset.wdw = WdwRouting{

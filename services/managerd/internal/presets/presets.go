@@ -67,7 +67,8 @@ func validatePreset(preset Preset, checkSceneCapabilities bool) error {
 	if !ok {
 		return errors.New("preset blocks must be an array")
 	}
-	if err := validateBlocks(blocks, version, false); err != nil {
+	seenBlockIDs := map[string]struct{}{}
+	if err := validateBlocks(blocks, version, false, seenBlockIDs); err != nil {
 		return err
 	}
 	if routing != "wdw" {
@@ -89,7 +90,7 @@ func validatePreset(preset Preset, checkSceneCapabilities bool) error {
 		if !ok {
 			return fmt.Errorf("WDW %s lane must contain a blocks array", laneName)
 		}
-		if err := validateBlocks(children, version, true); err != nil {
+		if err := validateBlocks(children, version, true, seenBlockIDs); err != nil {
 			return err
 		}
 		if level, ok := lane["levelDb"]; ok {
@@ -663,11 +664,17 @@ func stringIn(value string, choices ...string) bool {
 	return false
 }
 
-func validateBlocks(blocks []any, version float64, insideLane bool) error {
+func validateBlocks(blocks []any, version float64, insideLane bool, seenIDs map[string]struct{}) error {
 	for _, item := range blocks {
 		block, ok := item.(map[string]any)
 		if !ok {
 			return errors.New("preset block must be an object")
+		}
+		if id, ok := block["id"].(string); ok && id != "" {
+			if _, exists := seenIDs[id]; exists {
+				return fmt.Errorf("duplicate block ID: %s", id)
+			}
+			seenIDs[id] = struct{}{}
 		}
 		asset, _ := block["asset"].(string)
 		if asset != "" && !validRelativeAsset(asset) {
@@ -727,7 +734,7 @@ func validateBlocks(blocks []any, version float64, insideLane bool) error {
 				if !ok || len(children) == 0 {
 					return fmt.Errorf("dual rig %s lane must contain blocks", laneName)
 				}
-				if err := validateBlocks(children, version, true); err != nil {
+				if err := validateBlocks(children, version, true, seenIDs); err != nil {
 					return err
 				}
 			}
