@@ -21,7 +21,6 @@ import (
 	"ardor.local/cloudprotocol"
 	"ardor.local/managerd/internal/assets"
 	"ardor.local/managerd/internal/presets"
-	"ardor.local/managerd/internal/runtimecontrol"
 	"github.com/coder/websocket"
 )
 
@@ -118,7 +117,7 @@ func (agent *Agent) executeAssetOperation(request cloudprotocol.Envelope) (any, 
 			return nil, assetFailure(code, err)
 		}
 		agent.assets.removeMetadata(kind, payload.ID)
-		_ = runtimecontrol.QueueAssetReload(agent.config.DataRoot)
+		_ = agent.runtimeStore().QueueAssetReload()
 		return map[string]any{"deleted": true}, nil
 	case cloudprotocol.OperationAssetRename:
 		var payload struct {
@@ -141,7 +140,7 @@ func (agent *Agent) executeAssetOperation(request cloudprotocol.Envelope) (any, 
 				}
 				return nil, assetFailure("asset_library_edit_failed", err)
 			}
-			_ = runtimecontrol.QueueAssetReload(agent.config.DataRoot)
+			_ = agent.runtimeStore().QueueAssetReload()
 			return map[string]any{"updated": true}, nil
 		}
 		oldPath := assetRelativePath(kind, payload.ID)
@@ -160,7 +159,7 @@ func (agent *Agent) executeAssetOperation(request cloudprotocol.Envelope) (any, 
 			return nil, assetFailure("asset_reference_update_failed", err)
 		}
 		agent.assets.renameMetadata(kind, payload.ID, info.ID)
-		_ = runtimecontrol.QueueAssetReload(agent.config.DataRoot)
+		_ = agent.runtimeStore().QueueAssetReload()
 		return map[string]any{"asset": info, "updatedPresetCount": updated}, nil
 	case cloudprotocol.OperationAssetBegin:
 		return agent.assets.begin(request.Payload)
@@ -169,7 +168,7 @@ func (agent *Agent) executeAssetOperation(request cloudprotocol.Envelope) (any, 
 	case cloudprotocol.OperationAssetCommit:
 		result, failure := agent.assets.commit(request.Payload)
 		if failure == nil {
-			_ = runtimecontrol.QueueAssetReload(agent.config.DataRoot)
+			_ = agent.runtimeStore().QueueAssetReload()
 		}
 		return result, failure
 	case cloudprotocol.OperationAssetAbort:

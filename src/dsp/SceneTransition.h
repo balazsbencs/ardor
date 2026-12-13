@@ -167,6 +167,7 @@ public:
   std::span<const float> currentValues() const noexcept { return currentValues_; }
   std::span<const SceneTransitionTarget> targets() const noexcept { return program_.targets; }
   float currentOutputTrimDb() const noexcept { return currentOutputTrimDb_; }
+  bool transitioning() const noexcept { return transitioning_; }
   std::uint64_t presetGeneration() const noexcept { return program_.presetGeneration; }
   SceneTransitionTelemetry telemetry() const noexcept;
 

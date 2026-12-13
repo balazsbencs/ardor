@@ -409,6 +409,7 @@ void PedalEngine::clearEffects()
 {
   sceneTransition_.reset();
   sceneInputGainTarget_ = static_cast<std::size_t>(-1);
+  invalidateSceneGainCache();
   flexibleRouting_.reset();
   wdwRouting_.reset();
   chain_.clear();
@@ -505,6 +506,7 @@ bool PedalEngine::installPreparedScenes(SceneTransitionProgram program, std::str
   }
   sceneTransition_ = std::move(controller);
   sceneInputGainTarget_ = static_cast<std::size_t>(-1);
+  invalidateSceneGainCache();
   const auto& targets = sceneTransition_->targets();
   for (std::size_t index = 0; index < targets.size(); ++index) {
     if (targets[index].address.kind == SceneRuntimeTargetKind::InputGainDb) {
@@ -717,6 +719,7 @@ void PedalEngine::replacePreparedProgram(PedalEngine&& prepared)
   sceneTrimBlock_ = std::move(prepared.sceneTrimBlock_);
   sceneTransition_ = std::move(prepared.sceneTransition_);
   sceneInputGainTarget_ = prepared.sceneInputGainTarget_;
+  invalidateSceneGainCache();
   sampleRate_ = prepared.sampleRate_;
   gainSmoothingCoefficient_ = prepared.gainSmoothingCoefficient_;
 
@@ -766,6 +769,7 @@ bool PedalEngine::installPreparedRouting(
   wdwRouting_.reset();
   sceneTransition_.reset();
   sceneInputGainTarget_ = static_cast<std::size_t>(-1);
+  invalidateSceneGainCache();
   chain_.clear();
   flexibleRouting_ = std::move(program);
   return true;
@@ -780,6 +784,7 @@ void PedalEngine::clearPreparedRouting()
 {
   sceneTransition_.reset();
   sceneInputGainTarget_ = static_cast<std::size_t>(-1);
+  invalidateSceneGainCache();
   flexibleRouting_.reset();
   wdwRouting_.reset();
 }
@@ -808,6 +813,7 @@ bool PedalEngine::installPreparedWdwRouting(
   wdwRouting_.reset();
   sceneTransition_.reset();
   sceneInputGainTarget_ = static_cast<std::size_t>(-1);
+  invalidateSceneGainCache();
   chain_.clear();
   wdwRouting_ = std::move(program);
   return true;
@@ -822,6 +828,7 @@ void PedalEngine::clearPreparedWdwRouting()
 {
   sceneTransition_.reset();
   sceneInputGainTarget_ = static_cast<std::size_t>(-1);
+  invalidateSceneGainCache();
   wdwRouting_.reset();
 }
 
@@ -891,6 +898,23 @@ StereoSample PedalEngine::bypassMix(StereoSample dry, StereoSample wet, float we
           dry.right * dryGain + wet.right * clampedMix};
 }
 
+float PedalEngine::cachedDbToLinear(float db, float& cachedDb, float& cachedLinear) noexcept
+{
+  if (db != cachedDb) {
+    cachedDb = db;
+    cachedLinear = std::pow(10.0f, db / 20.0f);
+  }
+  return cachedLinear;
+}
+
+void PedalEngine::invalidateSceneGainCache() noexcept
+{
+  cachedSceneInputGainDb_ = std::numeric_limits<float>::quiet_NaN();
+  cachedSceneInputGainLinear_ = 1.0f;
+  cachedSceneTrimDb_ = std::numeric_limits<float>::quiet_NaN();
+  cachedSceneTrimLinear_ = 1.0f;
+}
+
 std::pair<float, float> PedalEngine::process(float input)
 {
   const ScopedDenormalGuard denormalGuard;
@@ -912,7 +936,8 @@ std::pair<float, float> PedalEngine::process(float input)
   const bool limiterEnabled = safetyLimiterEnabled_.load(std::memory_order_relaxed);
   const float safetyLimit = safetyLimit_.load(std::memory_order_relaxed);
   const float sceneInputGain = sceneTransition_ && sceneInputGainTarget_ < sceneTransition_->currentValues().size()
-    ? std::pow(10.0f, sceneTransition_->currentValues()[sceneInputGainTarget_] / 20.0f)
+    ? cachedDbToLinear(sceneTransition_->currentValues()[sceneInputGainTarget_],
+                       cachedSceneInputGainDb_, cachedSceneInputGainLinear_)
     : smoothGain(currentInputGain_, inputGain);
   const float afterGain = input * sceneInputGain;
   observeLevel(inputPeakBits_, inputOverloadFrames_, afterGain, afterGain);
@@ -941,7 +966,8 @@ std::pair<float, float> PedalEngine::process(float input)
   StereoSample mixed = bypassMix({input, input}, {wet.left * output, wet.right * output},
                                  smoothedEffectsMix);
   if (sceneTransition_) {
-    const float trim = std::pow(10.0f, sceneTransition_->currentOutputTrimDb() / 20.0f);
+    const float trim = cachedDbToLinear(sceneTransition_->currentOutputTrimDb(),
+                                        cachedSceneTrimDb_, cachedSceneTrimLinear_);
     mixed.left *= trim;
     mixed.right *= trim;
     sceneTransition_->advanceFrame();
@@ -991,27 +1017,64 @@ void PedalEngine::processBlock(const float* input, float* left, float* right, si
   const bool limiterEnabled = safetyLimiterEnabled_.load(std::memory_order_relaxed);
   const float safetyLimit = safetyLimit_.load(std::memory_order_relaxed);
   uint64_t nonFiniteSamples = 0;
-  for (size_t i = 0; i < frames; ++i) {
-    const bool finite = std::isfinite(input[i]);
-    const float safeInput = finite ? input[i] : 0.0f;
-    if (!finite) {
-      ++nonFiniteSamples;
+  if (sceneTransition_ && !sceneTransition_->transitioning()) {
+    const auto values = sceneTransition_->currentValues();
+    const bool hasSceneInputGain = sceneInputGainTarget_ < values.size();
+    const float fixedSceneInputGain = hasSceneInputGain
+      ? cachedDbToLinear(values[sceneInputGainTarget_],
+                         cachedSceneInputGainDb_, cachedSceneInputGainLinear_)
+      : 1.0f;
+    const float fixedSceneTrim = cachedDbToLinear(sceneTransition_->currentOutputTrimDb(),
+                                                  cachedSceneTrimDb_, cachedSceneTrimLinear_);
+    for (size_t i = 0; i < frames; ++i) {
+      const bool finite = std::isfinite(input[i]);
+      const float safeInput = finite ? input[i] : 0.0f;
+      if (!finite) {
+        ++nonFiniteSamples;
+      }
+      sanitizedInput_[i] = safeInput;
+      sceneInputGainBlock_[i] = hasSceneInputGain
+        ? fixedSceneInputGain
+        : smoothGain(currentInputGain_, inputGain);
+      sceneTrimBlock_[i] = fixedSceneTrim;
+      gainedInput_[i] = safeInput * sceneInputGainBlock_[i];
+      cabLevelBlock_[i] = smoothGain(currentCabLevel_, cabLevel);
+      cabMixBlock_[i] = smoothGain(currentCabMix_, cabMix);
     }
-    sanitizedInput_[i] = safeInput;
-    if (sceneTransition_) {
+  } else if (sceneTransition_) {
+    for (size_t i = 0; i < frames; ++i) {
+      const bool finite = std::isfinite(input[i]);
+      const float safeInput = finite ? input[i] : 0.0f;
+      if (!finite) {
+        ++nonFiniteSamples;
+      }
+      sanitizedInput_[i] = safeInput;
       const auto values = sceneTransition_->currentValues();
       sceneInputGainBlock_[i] = sceneInputGainTarget_ < values.size()
-        ? std::pow(10.0f, values[sceneInputGainTarget_] / 20.0f)
+        ? cachedDbToLinear(values[sceneInputGainTarget_],
+                           cachedSceneInputGainDb_, cachedSceneInputGainLinear_)
         : smoothGain(currentInputGain_, inputGain);
-      sceneTrimBlock_[i] = std::pow(10.0f, sceneTransition_->currentOutputTrimDb() / 20.0f);
+      sceneTrimBlock_[i] = cachedDbToLinear(sceneTransition_->currentOutputTrimDb(),
+                                            cachedSceneTrimDb_, cachedSceneTrimLinear_);
       sceneTransition_->advanceFrame();
-    } else {
+      gainedInput_[i] = safeInput * sceneInputGainBlock_[i];
+      cabLevelBlock_[i] = smoothGain(currentCabLevel_, cabLevel);
+      cabMixBlock_[i] = smoothGain(currentCabMix_, cabMix);
+    }
+  } else {
+    for (size_t i = 0; i < frames; ++i) {
+      const bool finite = std::isfinite(input[i]);
+      const float safeInput = finite ? input[i] : 0.0f;
+      if (!finite) {
+        ++nonFiniteSamples;
+      }
+      sanitizedInput_[i] = safeInput;
       sceneInputGainBlock_[i] = smoothGain(currentInputGain_, inputGain);
       sceneTrimBlock_[i] = 1.0f;
+      gainedInput_[i] = safeInput * sceneInputGainBlock_[i];
+      cabLevelBlock_[i] = smoothGain(currentCabLevel_, cabLevel);
+      cabMixBlock_[i] = smoothGain(currentCabMix_, cabMix);
     }
-    gainedInput_[i] = safeInput * sceneInputGainBlock_[i];
-    cabLevelBlock_[i] = smoothGain(currentCabLevel_, cabLevel);
-    cabMixBlock_[i] = smoothGain(currentCabMix_, cabMix);
   }
   if (nonFiniteSamples > 0) {
     nonFiniteInputSamples_.fetch_add(nonFiniteSamples, std::memory_order_relaxed);

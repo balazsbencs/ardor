@@ -60,7 +60,12 @@ bool writeJsonAtomically(const std::filesystem::path& path, const nlohmann::json
 
 } // namespace
 
-std::vector<RuntimeCommand> consumeRuntimeCommands(const std::filesystem::path& dataRoot)
+std::filesystem::path defaultRuntimeDir(const std::filesystem::path& dataRoot)
+{
+  return dataRoot / "runtime";
+}
+
+std::vector<RuntimeCommand> consumeRuntimeCommandsAt(const std::filesystem::path& runtimeDir)
 {
   namespace fs = std::filesystem;
   std::vector<RuntimeCommand> commands;
@@ -118,9 +123,30 @@ std::vector<RuntimeCommand> consumeRuntimeCommands(const std::filesystem::path& 
       fs::remove(path, ec);
     }
   };
-  consume(dataRoot / "runtime" / "commands", false);
-  consume(dataRoot / "runtime" / "live-commands", true);
+  consume(runtimeDir / "commands", false);
+  consume(runtimeDir / "live-commands", true);
   return commands;
+}
+
+std::vector<RuntimeCommand> consumeRuntimeCommands(const std::filesystem::path& dataRoot)
+{
+  return consumeRuntimeCommandsAt(defaultRuntimeDir(dataRoot));
+}
+
+bool writeRuntimeApplyResultAt(const std::filesystem::path& runtimeDir,
+                               const std::string& id, const std::string& state,
+                               int bank, int slot, const std::string& message,
+                               std::string& error)
+{
+  if (!validApplyId(id)) {
+    error = "invalid runtime apply id";
+    return false;
+  }
+  const auto path = runtimeDir / "apply-results" / (id + ".json");
+  return writeJsonAtomically(path, nlohmann::json{
+    {"id", id}, {"state", state}, {"bank", bank}, {"slot", slot},
+    {"message", message},
+  }, error);
 }
 
 bool writeRuntimeApplyResult(const std::filesystem::path& dataRoot,
@@ -128,25 +154,18 @@ bool writeRuntimeApplyResult(const std::filesystem::path& dataRoot,
                              int bank, int slot, const std::string& message,
                              std::string& error)
 {
-  if (!validApplyId(id)) {
-    error = "invalid runtime apply id";
-    return false;
-  }
-  const auto path = dataRoot / "runtime" / "apply-results" / (id + ".json");
-  return writeJsonAtomically(path, nlohmann::json{
-    {"id", id}, {"state", state}, {"bank", bank}, {"slot", slot},
-    {"message", message},
-  }, error);
+  return writeRuntimeApplyResultAt(defaultRuntimeDir(dataRoot), id, state, bank, slot,
+                                   message, error);
 }
 
-bool writeRuntimeActivePreset(const std::filesystem::path& dataRoot,
-                              int bank, int slot, const std::string& name,
-                              std::string& error, std::uint64_t generation,
-                              const std::string& liveSceneId, int liveSceneIndex,
-                              const std::string& revision, const RuntimeSceneStatus* scenes,
-                              const std::string& activationId, bool previewAvailable, bool previewActive)
+bool writeRuntimeActivePresetAt(const std::filesystem::path& runtimeDir,
+                                int bank, int slot, const std::string& name,
+                                std::string& error, std::uint64_t generation,
+                                const std::string& liveSceneId, int liveSceneIndex,
+                                const std::string& revision, const RuntimeSceneStatus* scenes,
+                                const std::string& activationId, bool previewAvailable, bool previewActive)
 {
-  const auto path = dataRoot / "runtime" / "active-preset.json";
+  const auto path = runtimeDir / "active-preset.json";
   nlohmann::json state{
     {"bank", bank}, {"slot", slot}, {"name", name},
   };
@@ -173,17 +192,35 @@ bool writeRuntimeActivePreset(const std::filesystem::path& dataRoot,
   return writeJsonAtomically(path, state, error);
 }
 
-bool clearRuntimeActivePreset(const std::filesystem::path& dataRoot,
-                              std::string& error)
+bool writeRuntimeActivePreset(const std::filesystem::path& dataRoot,
+                              int bank, int slot, const std::string& name,
+                              std::string& error, std::uint64_t generation,
+                              const std::string& liveSceneId, int liveSceneIndex,
+                              const std::string& revision, const RuntimeSceneStatus* scenes,
+                              const std::string& activationId, bool previewAvailable, bool previewActive)
+{
+  return writeRuntimeActivePresetAt(defaultRuntimeDir(dataRoot), bank, slot, name, error,
+                                    generation, liveSceneId, liveSceneIndex, revision, scenes,
+                                    activationId, previewAvailable, previewActive);
+}
+
+bool clearRuntimeActivePresetAt(const std::filesystem::path& runtimeDir,
+                                std::string& error)
 {
   error.clear();
   std::error_code ec;
-  std::filesystem::remove(dataRoot / "runtime" / "active-preset.json", ec);
+  std::filesystem::remove(runtimeDir / "active-preset.json", ec);
   if (ec) {
     error = "could not clear active preset state: " + ec.message();
     return false;
   }
   return true;
+}
+
+bool clearRuntimeActivePreset(const std::filesystem::path& dataRoot,
+                              std::string& error)
+{
+  return clearRuntimeActivePresetAt(defaultRuntimeDir(dataRoot), error);
 }
 
 } // namespace ardor

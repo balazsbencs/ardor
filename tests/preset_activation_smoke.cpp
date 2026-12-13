@@ -4,12 +4,14 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <thread>
 
 namespace {
 
@@ -444,6 +446,86 @@ int main()
     require(previewReplacements == replacementsBeforeStress + 100,
             "stress edits should produce exactly one activation each");
     requireFiniteOutput(*previewEngine, "live edit preview lifecycle");
+
+    // Asynchronous preset preparation must prepare off-thread, coalesce rapid
+    // requests latest-wins without dropping superseded applyIds, and retire old
+    // engines cleanly.
+    {
+      const auto asyncRoot = root / "async-preparer";
+      std::filesystem::remove_all(asyncRoot);
+      ardor::PresetStore asyncStore(asyncRoot);
+      asyncStore.save({0, 0}, tremPreset("Async Slot 0"));
+      asyncStore.save({0, 1}, tremPreset("Async Slot 1"));
+      asyncStore.save({0, 2}, tremPreset("Async Slot 2"));
+
+      ardor::AsyncPresetPreparer preparer;
+      auto asyncLive = std::make_unique<ardor::PedalEngine>();
+      ardor::ActivePresetSelection asyncSelection{0, 0};
+      require(ardor::applyPreset(*asyncLive, tremPreset("Async Initial"), asyncRoot, options, error),
+              error);
+      const auto* initialPtr = asyncLive.get();
+
+      std::string slot2Revision;
+      (void)asyncStore.loadOrEmpty({0, 2}, &slot2Revision);
+      std::vector<ardor::AsyncPresetRequest> superseded;
+      preparer.submit({{0, 1}, asyncRoot, options, "apply-1001", "", "", std::nullopt},
+                      &superseded);
+      preparer.submit({{0, 2}, asyncRoot, options, "apply-1002", "", slot2Revision, std::nullopt},
+                      &superseded);
+
+      bool sawSuperseded1001 = std::any_of(
+        superseded.begin(), superseded.end(),
+        [](const ardor::AsyncPresetRequest& req) { return req.applyId == "apply-1001"; });
+      std::optional<ardor::AsyncPresetPreparationResult> finalResult;
+      const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+      while (std::chrono::steady_clock::now() < deadline && !finalResult.has_value()) {
+        while (auto polled = preparer.pollResult()) {
+          if (polled->superseded) {
+            if (polled->applyId == "apply-1001") sawSuperseded1001 = true;
+            continue;
+          }
+          finalResult = std::move(*polled);
+        }
+        if (!finalResult.has_value()) {
+          std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+      }
+      require(finalResult.has_value(), "async preparer did not complete latest request");
+      require(sawSuperseded1001, "async preparer dropped superseded applyId");
+      require(finalResult->selection.bank == 0 && finalResult->selection.slot == 2
+                && finalResult->applyId == "apply-1002" && finalResult->engine != nullptr,
+              "async preparer did not deliver the latest requested slot");
+
+      std::unique_ptr<ardor::PedalEngine> retired;
+      const auto outcome = ardor::activatePreparedPreset(
+        asyncLive, asyncSelection, std::move(finalResult->engine), finalResult->selection, 0.75f,
+        [](ardor::PedalEngine&) { return ardor::EngineReplaceResult::Activated; },
+        &retired);
+      require(outcome.activated(), "activatePreparedPreset failed on async result");
+      require(asyncLive.get() != initialPtr && retired.get() == initialPtr,
+              "activatePreparedPreset must swap engines and return the retired engine");
+      require(asyncSelection.bank == 0 && asyncSelection.slot == 2,
+              "activatePreparedPreset must commit the new selection");
+      preparer.retireEngine(std::move(retired));
+      requireFiniteOutput(*asyncLive, "async activated engine");
+
+      // Invalid preset must report preparation failure cleanly off-thread.
+      preparer.submit({{0, 3}, asyncRoot, options, "apply-1003", "", "",
+                       tremPreset("Bad Async", "bogus")});
+      std::optional<ardor::AsyncPresetPreparationResult> badResult;
+      const auto badDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+      while (std::chrono::steady_clock::now() < badDeadline && !badResult.has_value()) {
+        if (auto polled = preparer.pollResult()) {
+          if (!polled->superseded) badResult = std::move(*polled);
+        } else {
+          std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+      }
+      require(badResult.has_value() && badResult->engine == nullptr && !badResult->error.empty(),
+              "invalid async preset must report an error without an engine");
+      std::filesystem::remove_all(asyncRoot);
+    }
+
     return 0;
   } catch (const std::exception& e) {
     std::cerr << "preset_activation_smoke failed: " << e.what() << '\n';

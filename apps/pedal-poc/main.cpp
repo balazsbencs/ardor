@@ -203,6 +203,44 @@ void publishRuntimeTelemetry(const std::filesystem::path& path,
   }
 }
 
+void clearAudioReadyFile(const std::filesystem::path& path)
+{
+  if (path.empty()) return;
+  std::error_code ec;
+  std::filesystem::remove(path, ec);
+}
+
+void writeAudioReadyFile(const std::filesystem::path& path)
+{
+  if (path.empty()) return;
+  std::error_code ec;
+  if (!path.parent_path().empty()) {
+    std::filesystem::create_directories(path.parent_path(), ec);
+  }
+  auto temporary = path;
+  temporary += ".tmp";
+  {
+    std::ofstream output(temporary, std::ios::trunc);
+    if (!output) return;
+    output << "ready\n";
+    output.flush();
+    if (!output) return;
+  }
+  std::filesystem::rename(temporary, path, ec);
+  if (ec) {
+    std::filesystem::remove(temporary, ec);
+  }
+}
+
+void waitForFirstAudioCallback(const ardor::MiniaudioBackend& backend)
+{
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
+  while (backend.callbackCount() == 0 && !backend.deviceStopped()
+         && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  }
+}
+
 const char* replaceResultName(ardor::EngineReplaceResult result)
 {
   switch (result) {
@@ -376,7 +414,9 @@ struct Args {
   ardor::OutputChannel outputChannel = ardor::OutputChannel::Both;
   std::filesystem::path preset;
   std::filesystem::path dataRoot = ".";
+  std::filesystem::path runtimeDir;
   std::filesystem::path telemetryFile;
+  std::filesystem::path audioReadyFile;
   bool presetSlotMode = false;
   int bank = 0;
   int slot = 0;
@@ -443,10 +483,18 @@ bool parse(int argc, char** argv, Args& args)
         const char* v = value();
         if (!v) return false;
         args.dataRoot = v;
+      } else if (a == "--runtime-dir") {
+        const char* v = value();
+        if (!v) return false;
+        args.runtimeDir = v;
       } else if (a == "--telemetry-file") {
         const char* v = value();
         if (!v) return false;
         args.telemetryFile = v;
+      } else if (a == "--audio-ready-file") {
+        const char* v = value();
+        if (!v) return false;
+        args.audioReadyFile = v;
       } else if (a == "--bank") {
         const char* v = value();
         if (!v) return false;
@@ -881,6 +929,8 @@ int main(int argc, char** argv)
                 << "            [--capture-device N] [--playback-device N] [--input-channel left|right]\n"
                 << "            [--output-channel both|left|right] [--ir-samples N]\n"
                 << "            [--telemetry-file /run/ardor-pedal.telemetry]\n"
+                << "            [--runtime-dir /run/ardor-pedal]\n"
+                << "            [--audio-ready-file /run/ardor-pedal.ready]\n"
                 << "            [--input-gain-db DB] [--output-gain-db DB]\n"
                 << "            [--input-reference-dbu DBU] (enables NAM input calibration)\n"
                 << "            [--safety-limit-db DB] [--no-safety-limit]\n"
@@ -1051,6 +1101,9 @@ int main(int argc, char** argv)
         std::cerr << "mlockall failed (running without locked memory): " << std::strerror(errno) << "\n";
       }
 #endif
+      const std::filesystem::path runtimeDir = args.runtimeDir.empty()
+        ? ardor::defaultRuntimeDir(args.dataRoot) : args.runtimeDir;
+      clearAudioReadyFile(args.audioReadyFile);
       ardor::MiniaudioBackend backend;
       if (!backend.start(*liveEngine, options)) {
         std::cerr << "Failed to start realtime audio";
@@ -1058,8 +1111,11 @@ int main(int argc, char** argv)
         std::cerr << "\n";
         return 1;
       }
+      waitForFirstAudioCallback(backend);
+      writeAudioReadyFile(args.audioReadyFile);
+      ardor::AsyncPresetPreparer presetPreparer;
       DeviceRecoveryController deviceRecovery;
-      managerPreview = std::make_unique<ardor::PreviewSession>(args.dataRoot, loadOptions);
+      managerPreview = std::make_unique<ardor::PreviewSession>(args.dataRoot, loadOptions, runtimeDir);
 
       ardor::ControlState controls{args.slot, 80};
       ardor::FootswitchGesture footswitchGesture;
@@ -1105,12 +1161,12 @@ int main(int argc, char** argv)
         const std::string sceneId = activePreset.sceneSet && sceneIndex < 4
           ? activePreset.sceneSet->scenes[sceneIndex].id : std::string{};
         const bool published = initialPresetLoaded
-          ? ardor::writeRuntimeActivePreset(args.dataRoot, activeSelection.bank,
-                                            activeSelection.slot, activePreset.name,
-                                            stateError, liveEngine->scenePresetGeneration(),
-                                            sceneId, sceneId.empty() ? -1 : static_cast<int>(sceneIndex),
-                                            activePresetRevision)
-          : ardor::clearRuntimeActivePreset(args.dataRoot, stateError);
+          ? ardor::writeRuntimeActivePresetAt(runtimeDir, activeSelection.bank,
+                                              activeSelection.slot, activePreset.name,
+                                              stateError, liveEngine->scenePresetGeneration(),
+                                              sceneId, sceneId.empty() ? -1 : static_cast<int>(sceneIndex),
+                                              activePresetRevision)
+          : ardor::clearRuntimeActivePresetAt(runtimeDir, stateError);
         if (!published && !stateError.empty()) {
           std::cerr << "Warning: could not publish active preset state: " << stateError << "\n";
         }
@@ -1768,10 +1824,16 @@ int main(int argc, char** argv)
                                            int bank, int slot, const std::string& message) {
         if (id.empty()) return;
         std::string stateError;
-        if (!ardor::writeRuntimeApplyResult(args.dataRoot, id, state, bank, slot,
-                                            message, stateError)) {
+        if (!ardor::writeRuntimeApplyResultAt(runtimeDir, id, state, bank, slot,
+                                              message, stateError)) {
           std::cerr << "Warning: could not publish apply result " << id << ": "
                     << stateError << "\n";
+        }
+      };
+      const auto publishSupersededRequests = [&](const std::vector<ardor::AsyncPresetRequest>& superseded) {
+        for (const auto& item : superseded) {
+          publishApplyResult(item.applyId, "superseded", item.selection.bank,
+                             item.selection.slot, "a newer apply request replaced it");
         }
       };
       auto nextTelemetry = nextRuntimeCommandPoll;
@@ -1865,7 +1927,7 @@ int main(int argc, char** argv)
                                        revision, generation, current, status, managerPreview->activationId(), managerPreview->active()};
         if (published == lastPublishedSceneStatus) return;
         std::string error;
-        if (ardor::writeRuntimeActivePreset(args.dataRoot, activeSelection.bank, activeSelection.slot,
+        if (ardor::writeRuntimeActivePresetAt(runtimeDir, activeSelection.bank, activeSelection.slot,
               activePreset.name, error, generation, sceneId, current, revision, &status,
               managerPreview->activationId(), managerPreview->available(), managerPreview->active())) {
           lastPublishedSceneStatus = std::move(published);
@@ -2215,6 +2277,9 @@ int main(int argc, char** argv)
         }
 
         if (requestedLoopLoadId) {
+          std::vector<ardor::AsyncPresetRequest> superseded;
+          presetPreparer.cancelPending(&superseded);
+          publishSupersededRequests(superseded);
           const auto id = std::exchange(requestedLoopLoadId, std::nullopt);
           ardor::LooperLoadedSet loaded;
           std::string loopError;
@@ -2324,6 +2389,9 @@ int main(int argc, char** argv)
         if (backend.deviceStopped()) {
           interruptManagerPreview("Audio is unavailable");
           const bool startingRecovery = !deviceRecovery.pending();
+          if (startingRecovery) {
+            clearAudioReadyFile(args.audioReadyFile);
+          }
           const auto recoveryResult = deviceRecovery.service(backend, *liveEngine, options);
 #if defined(ARDOR_HAS_UI)
           if (args.enableUi && ui && startingRecovery) {
@@ -2340,6 +2408,8 @@ int main(int argc, char** argv)
             return 1;
           }
           if (recoveryResult == DeviceRecoveryResult::Restarted) {
+            waitForFirstAudioCallback(backend);
+            writeAudioReadyFile(args.audioReadyFile);
             previousCallbacks = 0;
             previousOverBudget = 0;
             previousTotalProcessingMs = 0.0;
@@ -2633,6 +2703,9 @@ int main(int argc, char** argv)
             ardor::setMasterVolume(uiState, controls.masterVolume);
           }
           if (const auto* pendingPreview = ardor::pendingStructuralPreview(uiState)) {
+            std::vector<ardor::AsyncPresetRequest> superseded;
+            presetPreparer.cancelPending(&superseded);
+            publishSupersededRequests(superseded);
             const auto operation = pendingPreview->operation;
             const auto blockCount = uiState.bank.presets[uiState.activePreset].blocks.size();
             const auto preparationStarted = std::chrono::steady_clock::now();
@@ -2772,9 +2845,9 @@ int main(int argc, char** argv)
 #endif
         }
         if (now >= nextRuntimeCommandPoll) {
-          nextRuntimeCommandPoll = now + std::chrono::milliseconds(100);
+          nextRuntimeCommandPoll = now + std::chrono::milliseconds(25);
           bool reloadAssets = false;
-          for (const auto& command : ardor::consumeRuntimeCommands(args.dataRoot)) {
+          for (const auto& command : ardor::consumeRuntimeCommandsAt(runtimeDir)) {
             if (command.type == ardor::RuntimeCommandType::ReloadAssets) {
               reloadAssets = true;
             } else if (command.type == ardor::RuntimeCommandType::ApplyPreset) {
@@ -2844,10 +2917,23 @@ int main(int argc, char** argv)
 #endif
             if (!blocked.empty()) {
               publishApplyResult(applyId, "rejected", targetBank, nextSlot, blocked);
-              continue;
+            } else {
+              std::vector<ardor::AsyncPresetRequest> superseded;
+              presetPreparer.submit({
+                {targetBank, nextSlot},
+                args.dataRoot,
+                loadOptions,
+                applyId,
+                applySceneId,
+                applyRevision,
+                std::nullopt,
+              }, &superseded);
+              publishSupersededRequests(superseded);
             }
-          }
-          if (tunerMode) {
+          } else if (tunerMode) {
+            std::vector<ardor::AsyncPresetRequest> superseded;
+            presetPreparer.cancelPending(&superseded);
+            publishSupersededRequests(superseded);
             if (!deferredTunerApplyId.empty()) {
               publishApplyResult(deferredTunerApplyId, "superseded", deferredTunerBank,
                                  deferredTunerSlot, "a newer apply request replaced it");
@@ -2857,17 +2943,65 @@ int main(int argc, char** argv)
             deferredTunerApplyId = applyId;
             deferredTunerSceneId = applySceneId;
             deferredTunerRevision = applyRevision;
+          } else {
+            // Prepare the candidate preset off the main loop so NAM parsing,
+            // prewarming, and IR setup never freeze LVGL, footswitches, MIDI,
+            // or expression tracking. Rapid taps coalesce latest-wins.
+            std::vector<ardor::AsyncPresetRequest> superseded;
+            presetPreparer.submit({
+              {targetBank, nextSlot},
+              args.dataRoot,
+              loadOptions,
+              applyId,
+              applySceneId,
+              applyRevision,
+              std::nullopt,
+            }, &superseded);
+            publishSupersededRequests(superseded);
+          }
+        }
+
+        while (auto prepared = presetPreparer.pollResult()) {
+          if (prepared->superseded) {
+            publishApplyResult(prepared->applyId, "superseded", prepared->selection.bank,
+                               prepared->selection.slot, "a newer apply request replaced it");
             continue;
           }
-          ardor::Preset targetPreset;
-          std::string targetRevision;
-          try {
-            targetPreset = store.loadOrEmpty({targetBank, nextSlot}, &targetRevision);
-            if (!applyRevision.empty() && targetRevision != applyRevision)
-              throw std::runtime_error("Preset changed before Apply. Reload it and try again.");
-          } catch (const std::exception& e) {
-            std::cerr << "Preset switch rejected before activation: " << e.what() << "\n";
-            publishApplyResult(applyId, "rejected", targetBank, nextSlot, e.what());
+          const int targetBank = prepared->selection.bank;
+          const int targetSlot = prepared->selection.slot;
+          const std::string& applyId = prepared->applyId;
+          const std::string& applySceneId = prepared->sceneId;
+          const std::string& applyRevision = prepared->revision;
+          if (!applyId.empty()) {
+            std::string blocked;
+            if (tunerMode) blocked = "Tuner is active.";
+            else if (looperController.sessionLocked()) blocked = "Close the loop session before applying a preset.";
+#if defined(ARDOR_HAS_UI)
+            else if (args.enableUi && ui && (uiState.dirty || !ardor::previewIsSynchronized(uiState)))
+              blocked = "Resolve the unsaved pedal edits before applying a preset.";
+#endif
+            if (!blocked.empty()) {
+              presetPreparer.retireEngine(std::move(prepared->engine));
+              publishApplyResult(applyId, "rejected", targetBank, targetSlot, blocked);
+              continue;
+            }
+          }
+          if (tunerMode) {
+            presetPreparer.retireEngine(std::move(prepared->engine));
+            if (!deferredTunerApplyId.empty()) {
+              publishApplyResult(deferredTunerApplyId, "superseded", deferredTunerBank,
+                                 deferredTunerSlot, "a newer apply request replaced it");
+            }
+            deferredTunerBank = targetBank;
+            deferredTunerSlot = targetSlot;
+            deferredTunerApplyId = applyId;
+            deferredTunerSceneId = applySceneId;
+            deferredTunerRevision = applyRevision;
+            continue;
+          }
+          if (prepared->loadFailed) {
+            std::cerr << "Preset switch rejected before activation: " << prepared->error << "\n";
+            publishApplyResult(applyId, "rejected", targetBank, targetSlot, prepared->error);
 #if defined(ARDOR_HAS_UI)
             if (args.enableUi && ui) {
               if (uiState.dirty) {
@@ -2875,34 +3009,43 @@ int main(int argc, char** argv)
               } else {
                 ardor::loadBankFromStore(uiState, store, args.bank);
                 ardor::synchronizePresetSelection(uiState, static_cast<std::size_t>(args.slot));
-                ardor::setUiStatus(uiState, "Preset load failed: " + std::string{e.what()}, true);
+                ardor::setUiStatus(uiState, "Preset load failed: " + prepared->error, true);
               }
             }
 #endif
             continue;
           }
-          // prepareAndActivatePreset is the single construction boundary for
-          // a live switch. An earlier WDW preflight built both NAM lanes and
-          // their workers a second time, doubling switch cost and creating a
-          // failure window between validation and the real replacement.
-          auto activationPreset = targetPreset;
-          if (!applySceneId.empty()) {
-            if (!activationPreset.sceneSet || std::none_of(activationPreset.sceneSet->scenes.begin(),
-                  activationPreset.sceneSet->scenes.end(), [&](const auto& scene) { return scene.id == applySceneId; })) {
-              publishApplyResult(applyId, "rejected", targetBank, nextSlot, "Scene does not exist in this preset revision.");
-              continue;
+          if (!prepared->engine) {
+            std::cerr << "Preset switch failed: " << prepared->error << "\n";
+            publishApplyResult(applyId, "rejected", targetBank, targetSlot, prepared->error);
+#if defined(ARDOR_HAS_UI)
+            if (args.enableUi && ui) {
+              if (uiState.dirty) {
+                ardor::setUiStatus(uiState, "Could not switch preset; current edits retained.", true);
+              } else {
+                ardor::loadBankFromStore(uiState, store, args.bank);
+                ardor::synchronizePresetSelection(uiState, static_cast<std::size_t>(args.slot));
+                ardor::setUiStatus(uiState, "Preset unavailable: " + prepared->error
+                                            + ". Current preset retained.", true);
+              }
             }
-            activationPreset.sceneSet->defaultSceneId = applySceneId;
+#endif
+            continue;
           }
+
           interruptManagerPreview("The active preset is changing");
-          const auto activation = ardor::prepareAndActivatePreset(
-            liveEngine, activeSelection, activationPreset, {targetBank, nextSlot}, args.dataRoot,
-            loadOptions, static_cast<float>(controls.masterVolume) / 100.0f,
-            [&](ardor::PedalEngine& prepared) { return backend.replaceEngine(prepared); });
+          std::unique_ptr<ardor::PedalEngine> retiredEngine;
+          const auto activation = ardor::activatePreparedPreset(
+            liveEngine, activeSelection, std::move(prepared->engine), prepared->selection,
+            static_cast<float>(controls.masterVolume) / 100.0f,
+            [&](ardor::PedalEngine& candidate) { return backend.replaceEngine(candidate); },
+            &retiredEngine);
+          presetPreparer.retireEngine(std::move(retiredEngine));
           if (!activation.activated()) {
-            if (activation.status == ardor::PresetActivationStatus::PreparationFailed) {
+            if (activation.status == ardor::PresetActivationStatus::LooperLocked
+                || activation.status == ardor::PresetActivationStatus::PreparationFailed) {
               std::cerr << "Preset switch failed: " << activation.error << "\n";
-              publishApplyResult(applyId, "rejected", targetBank, nextSlot, activation.error);
+              publishApplyResult(applyId, "rejected", targetBank, targetSlot, activation.error);
 #if defined(ARDOR_HAS_UI)
               if (args.enableUi && ui) {
                 if (uiState.dirty) {
@@ -2924,21 +3067,22 @@ int main(int argc, char** argv)
               requestedApplySceneId = applySceneId;
               requestedApplyRevision = applyRevision;
               requestedApplyBank = targetBank;
-              requestedApplySlot = nextSlot;
+              requestedApplySlot = targetSlot;
               requestedBank.store(targetBank, std::memory_order_relaxed);
-              requestedSlot.store(nextSlot, std::memory_order_relaxed);
+              requestedSlot.store(targetSlot, std::memory_order_relaxed);
               continue;
             }
-            publishApplyResult(applyId, "rejected", targetBank, nextSlot,
+            publishApplyResult(applyId, "rejected", targetBank, targetSlot,
                                replaceResultName(activation.replacementResult));
+            clearAudioReadyFile(args.audioReadyFile);
             return 1;
           }
           managerControlAltered = false;
           managerPerformanceTargets.clear();
           runtime.changePreset();
           liveEngine->setEffectsBypassed(runtime.effectsBypassed());
-          activePreset = std::move(targetPreset);
-          activePresetRevision = std::move(targetRevision);
+          activePreset = std::move(prepared->preset);
+          activePresetRevision = std::move(prepared->loadedRevision);
           runtimePresetAvailable = true;
           synchronizeFootswitchScenes(true);
 #if defined(__linux__)
@@ -2967,7 +3111,6 @@ int main(int argc, char** argv)
 #endif
           publishSceneStatus(liveEngine->sceneTransitionTelemetry());
           publishApplyResult(applyId, "applied", activeSelection.bank, activeSelection.slot, {});
-          continue;
         }
         if (now >= nextTelemetry) {
           nextTelemetry = now + std::chrono::seconds(1);
@@ -3056,6 +3199,7 @@ int main(int argc, char** argv)
 #endif
         }
       }
+      clearAudioReadyFile(args.audioReadyFile);
       backend.stop();
       return 0;
     }
@@ -3143,6 +3287,7 @@ int main(int argc, char** argv)
         std::cerr << "mlockall failed (running without locked memory): " << std::strerror(errno) << "\n";
       }
 #endif
+      clearAudioReadyFile(args.audioReadyFile);
       ardor::MiniaudioBackend backend;
       if (!backend.start(engine, options)) {
         std::cerr << "Failed to start realtime audio";
@@ -3150,6 +3295,8 @@ int main(int argc, char** argv)
         std::cerr << "\n";
         return 1;
       }
+      waitForFirstAudioCallback(backend);
+      writeAudioReadyFile(args.audioReadyFile);
 
       DeviceRecoveryController deviceRecovery;
       ardor::RuntimeState runtime;
@@ -3161,12 +3308,17 @@ int main(int argc, char** argv)
       while (running) {
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
         if (backend.deviceStopped()) {
+          if (!deviceRecovery.pending()) {
+            clearAudioReadyFile(args.audioReadyFile);
+          }
           const auto recoveryResult = deviceRecovery.service(backend, engine, options);
           if (recoveryResult == DeviceRecoveryResult::Failed) {
             std::cerr << "Audio-device restart failed after bounded retries\n";
             return 1;
           }
           if (recoveryResult == DeviceRecoveryResult::Restarted) {
+            waitForFirstAudioCallback(backend);
+            writeAudioReadyFile(args.audioReadyFile);
             previousCallbacks = 0;
             previousOverBudget = 0;
             previousTotalProcessingMs = 0.0;
@@ -3205,6 +3357,7 @@ int main(int argc, char** argv)
           std::cerr << ardor::formatClipDiagnostics(engine.takeClipDiagnostics()) << "\n";
         }
       }
+      clearAudioReadyFile(args.audioReadyFile);
       backend.stop();
       return 0;
     }

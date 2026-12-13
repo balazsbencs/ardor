@@ -55,6 +55,27 @@ func TestCloudFlagsAreStrict(t *testing.T) {
 	}
 }
 
+func TestRuntimeDirDefaultsUnderDataRootAndAcceptsOverride(t *testing.T) {
+	setBaseEnvironment(t)
+	t.Setenv("ARDOR_DATA_ROOT", "/var/lib/ardor")
+	t.Setenv("ARDOR_RUNTIME_DIR", "")
+	cfg, err := LoadFromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.ResolvedRuntimeDir(); got != "/var/lib/ardor/runtime" {
+		t.Fatalf("ResolvedRuntimeDir() = %q, want /var/lib/ardor/runtime", got)
+	}
+	t.Setenv("ARDOR_RUNTIME_DIR", "/run/ardor-pedal")
+	cfg, err = LoadFromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.ResolvedRuntimeDir(); got != "/run/ardor-pedal" {
+		t.Fatalf("ResolvedRuntimeDir() = %q, want /run/ardor-pedal", got)
+	}
+}
+
 func setBaseEnvironment(t *testing.T) {
 	t.Helper()
 	t.Setenv("ARDOR_API_AUTH", "off")

@@ -14,10 +14,12 @@ namespace ardor {
 namespace {
 constexpr std::size_t kMaxMessage = 256 * 1024;
 }
-LivePreview::LivePreview(const std::filesystem::path& dataRoot)
+LivePreview::LivePreview(const std::filesystem::path& dataRoot,
+                         const std::filesystem::path& runtimeDir)
 {
 #if defined(__unix__)
-  path_ = dataRoot / "runtime" / "preview.sock";
+  const auto dir = runtimeDir.empty() ? (dataRoot / "runtime") : runtimeDir;
+  path_ = dir / "preview.sock";
   std::error_code error;
   std::filesystem::create_directories(path_.parent_path(), error);
   sockaddr_un address{};

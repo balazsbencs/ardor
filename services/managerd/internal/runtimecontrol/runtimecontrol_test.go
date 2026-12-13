@@ -111,6 +111,26 @@ func TestQueueSceneRecallUsesEphemeralCommandChannel(t *testing.T) {
 	}
 }
 
+func TestStoreUsesExplicitRuntimeDirOutsideDataRoot(t *testing.T) {
+	dataRoot := t.TempDir()
+	runtimeDir := t.TempDir()
+	store := NewStore(ResolveDir(dataRoot, runtimeDir))
+	id, err := store.QueueApplyPresetWithID(1, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, err := store.ReadApplyStatus(id)
+	if err != nil || status.State != "pending" || status.Bank != 1 || status.Slot != 2 {
+		t.Fatalf("status=%+v err=%v", status, err)
+	}
+	if err := store.QueueSceneRecall(7, "lead", "req-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dataRoot, "runtime")); !os.IsNotExist(err) {
+		t.Fatal("explicit runtimeDir unexpectedly wrote under dataRoot/runtime")
+	}
+}
+
 func mustOnlyEntry(t *testing.T, directory string) string {
 	t.Helper()
 	entries, err := os.ReadDir(directory)
