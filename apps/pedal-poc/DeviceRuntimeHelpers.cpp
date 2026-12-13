@@ -1,0 +1,111 @@
+#include "DeviceRuntimeHelpers.h"
+
+#include <fstream>
+#include <iostream>
+#include <system_error>
+#include <thread>
+
+namespace ardor {
+
+void publishRuntimeTelemetry(const std::filesystem::path& path,
+                             const RuntimeTelemetry& telemetry)
+{
+  if (path.empty()) return;
+  std::string error;
+  if (writeRuntimeTelemetrySnapshot(path, telemetry, error)) return;
+  static bool warningPrinted = false;
+  if (!warningPrinted) {
+    std::cerr << "Runtime telemetry export disabled: " << error << "\n";
+    warningPrinted = true;
+  }
+}
+
+void clearAudioReadyFile(const std::filesystem::path& path)
+{
+  if (path.empty()) return;
+  std::error_code ec;
+  std::filesystem::remove(path, ec);
+}
+
+void writeAudioReadyFile(const std::filesystem::path& path)
+{
+  if (path.empty()) return;
+  std::error_code ec;
+  if (!path.parent_path().empty()) {
+    std::filesystem::create_directories(path.parent_path(), ec);
+  }
+  auto temporary = path;
+  temporary += ".tmp";
+  {
+    std::ofstream output(temporary, std::ios::trunc);
+    if (!output) return;
+    output << "ready\n";
+    output.flush();
+    if (!output) return;
+  }
+  std::filesystem::rename(temporary, path, ec);
+  if (ec) {
+    std::filesystem::remove(temporary, ec);
+  }
+}
+
+void waitForFirstAudioCallback(const MiniaudioBackend& backend)
+{
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
+  while (backend.callbackCount() == 0 && !backend.deviceStopped()
+         && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  }
+}
+
+const char* replaceResultName(EngineReplaceResult result)
+{
+  switch (result) {
+  case EngineReplaceResult::Activated:
+    return "activated";
+  case EngineReplaceResult::Busy:
+    return "another replacement is already pending";
+  case EngineReplaceResult::DeviceStopped:
+    return "the audio device stopped";
+  case EngineReplaceResult::TimedOut:
+    return "the audio callback did not acknowledge the replacement within 2 seconds";
+  }
+  return "unknown replacement result";
+}
+
+DeviceRecoveryResult DeviceRecoveryController::service(MiniaudioBackend& backend,
+                                                       PedalEngine& engine,
+                                                       const RealtimeOptions& options)
+{
+  if (!backend.deviceStopped()) {
+    return DeviceRecoveryResult::NotNeeded;
+  }
+
+  const auto now = std::chrono::steady_clock::now();
+  if (!pending_) {
+    pending_ = true;
+    attempts_ = 0;
+    nextAttempt_ = now;
+  }
+  if (now < nextAttempt_) {
+    return DeviceRecoveryResult::Waiting;
+  }
+
+  backend.stop();
+  ++attempts_;
+  std::cerr << "Attempting audio-device restart " << attempts_ << "/" << kMaxAttempts << "\n";
+  if (backend.start(engine, options)) {
+    pending_ = false;
+    return DeviceRecoveryResult::Restarted;
+  }
+  if (attempts_ == kMaxAttempts) {
+    pending_ = false;
+    return DeviceRecoveryResult::Failed;
+  }
+
+  const auto delay = std::chrono::milliseconds(100 * (1 << (attempts_ - 1)));
+  nextAttempt_ = now + delay;
+  return DeviceRecoveryResult::Waiting;
+}
+
+} // namespace ardor
