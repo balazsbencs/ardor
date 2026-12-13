@@ -1,15 +1,69 @@
 #include "dsp/RealtimeFft.h"
 
-#include <fftw3.h>
+#include <pffft/pffft.h>
+
+#include <atomic>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
 #include <stdexcept>
+#include <utility>
 
 namespace ardor {
 
-std::mutex& fftwPlannerMutex() noexcept
+namespace {
+
+constexpr std::size_t kMinPffftSize = 32;
+constexpr std::size_t kMaxStackSize = 4096;
+constexpr double kTwoPi = 6.2831853071795864769;
+
+inline bool isAligned16(const void* ptr) noexcept
 {
-  static std::mutex mutex;
-  return mutex;
+  return (reinterpret_cast<std::uintptr_t>(ptr) & 15u) == 0;
 }
+
+// In-place radix-2 Cooley-Tukey fallback for tiny power-of-two sizes (< 32)
+// below PFFFT's minimum real transform size of 32.
+void transformSmallComplex(std::complex<float>* data, std::size_t n, bool inverse) noexcept
+{
+  for (std::size_t i = 1, j = 0; i < n; ++i) {
+    std::size_t bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) std::swap(data[i], data[j]);
+  }
+  const double sign = inverse ? 1.0 : -1.0;
+  for (std::size_t len = 2; len <= n; len <<= 1) {
+    const double angle = sign * kTwoPi / static_cast<double>(len);
+    const std::complex<float> wlen(
+        static_cast<float>(std::cos(angle)),
+        static_cast<float>(std::sin(angle)));
+    for (std::size_t i = 0; i < n; i += len) {
+      std::complex<float> w(1.0f, 0.0f);
+      const std::size_t half = len >> 1;
+      for (std::size_t j = 0; j < half; ++j) {
+        const auto u = data[i + j];
+        const auto v = data[i + j + half] * w;
+        data[i + j] = u + v;
+        data[i + j + half] = u - v;
+        w *= wlen;
+      }
+    }
+  }
+}
+
+struct AlignedBuffer {
+  float* ptr = nullptr;
+  bool owned = false;
+
+  AlignedBuffer() = default;
+  AlignedBuffer(float* p, bool own) noexcept : ptr(p), owned(own) {}
+  ~AlignedBuffer() { if (owned && ptr) pffft_aligned_free(ptr); }
+  AlignedBuffer(const AlignedBuffer&) = delete;
+  AlignedBuffer& operator=(const AlignedBuffer&) = delete;
+};
+
+} // namespace
 
 std::size_t nextPowerOfTwo(std::size_t value)
 {
@@ -19,80 +73,53 @@ std::size_t nextPowerOfTwo(std::size_t value)
 }
 
 struct RealtimeFft::Plans {
-  fftwf_plan forwardComplex = nullptr;
-  fftwf_plan inverseComplex = nullptr;
-  fftwf_plan forwardReal = nullptr;
-  fftwf_plan inverseReal = nullptr;
-  fftwf_plan unalignedForwardComplex = nullptr;
-  fftwf_plan unalignedInverseComplex = nullptr;
-  fftwf_plan unalignedForwardReal = nullptr;
-  fftwf_plan unalignedInverseReal = nullptr;
-  int realAlignment = 0;
-  int freqAlignment = 0;
-  int complexAlignment = 0;
+  std::size_t n = 0;
+  PFFFT_Setup* realSetup = nullptr;
+  PFFFT_Setup* complexSetup = nullptr;
+  // Preallocated 64-byte aligned work/scratch buffers for large sizes (> 4096)
+  // so execution never risks overflowing small audio worker thread stacks and
+  // performs zero heap allocations in the uncontended case.
+  float* largeWork = nullptr;
+  float* largeScratch = nullptr;
+  mutable std::atomic_flag largeBusy = ATOMIC_FLAG_INIT;
 
-  explicit Plans(std::size_t n)
+  explicit Plans(std::size_t size) : n(size)
   {
-    std::vector<float> dummyTime(n, 0.0f);
-    std::vector<std::complex<float>> dummyFreq(n / 2 + 1);
-    std::vector<std::complex<float>> dummyComplex(n);
-    auto* timePtr = dummyTime.data();
-    auto* freqPtr = reinterpret_cast<fftwf_complex*>(dummyFreq.data());
-    auto* complexPtr = reinterpret_cast<fftwf_complex*>(dummyComplex.data());
-
-    std::lock_guard lock(fftwPlannerMutex());
-    realAlignment = fftwf_alignment_of(timePtr);
-    freqAlignment = fftwf_alignment_of(reinterpret_cast<float*>(freqPtr));
-    complexAlignment = fftwf_alignment_of(reinterpret_cast<float*>(complexPtr));
-
-    // FFTW_ESTIMATE keeps preset/IR loading instantaneous while still using
-    // SIMD codelets; FFTW_NO_BUFFERING guarantees zero heap allocation during
-    // execute() on the audio thread.
-    constexpr unsigned alignedFlags = FFTW_ESTIMATE | FFTW_NO_BUFFERING;
-    constexpr unsigned unalignedFlags = FFTW_ESTIMATE | FFTW_UNALIGNED | FFTW_NO_BUFFERING;
-    const int sizeInt = static_cast<int>(n);
-
-    forwardReal = fftwf_plan_dft_r2c_1d(sizeInt, timePtr, freqPtr, alignedFlags);
-    inverseReal = fftwf_plan_dft_c2r_1d(sizeInt, freqPtr, timePtr, alignedFlags);
-    unalignedForwardReal = fftwf_plan_dft_r2c_1d(sizeInt, timePtr, freqPtr, unalignedFlags);
-    unalignedInverseReal = fftwf_plan_dft_c2r_1d(sizeInt, freqPtr, timePtr, unalignedFlags);
-
-    forwardComplex = fftwf_plan_dft_1d(sizeInt, complexPtr, complexPtr, FFTW_FORWARD, alignedFlags);
-    inverseComplex = fftwf_plan_dft_1d(sizeInt, complexPtr, complexPtr, FFTW_BACKWARD, alignedFlags);
-    unalignedForwardComplex = fftwf_plan_dft_1d(
-        sizeInt, complexPtr, complexPtr, FFTW_FORWARD, unalignedFlags);
-    unalignedInverseComplex = fftwf_plan_dft_1d(
-        sizeInt, complexPtr, complexPtr, FFTW_BACKWARD, unalignedFlags);
-
-    if (!forwardReal || !inverseReal || !unalignedForwardReal || !unalignedInverseReal
-        || !forwardComplex || !inverseComplex || !unalignedForwardComplex || !unalignedInverseComplex) {
+    if (size < kMinPffftSize) return;
+    realSetup = pffft_new_setup(static_cast<int>(size), PFFFT_REAL);
+    complexSetup = pffft_new_setup(static_cast<int>(size), PFFFT_COMPLEX);
+    if (!realSetup || !complexSetup) {
       destroy();
-      throw std::runtime_error("FFTW3f planning failed");
+      throw std::runtime_error("PFFFT planning failed");
+    }
+    if (size > kMaxStackSize) {
+      largeWork = static_cast<float*>(pffft_aligned_malloc(2 * size * sizeof(float)));
+      largeScratch = static_cast<float*>(pffft_aligned_malloc(2 * size * sizeof(float)));
+      if (!largeWork || !largeScratch) {
+        destroy();
+        throw std::runtime_error("PFFFT workspace allocation failed");
+      }
     }
   }
 
-  ~Plans()
-  {
-    std::lock_guard lock(fftwPlannerMutex());
-    destroy();
-  }
-
+  ~Plans() { destroy(); }
   Plans(const Plans&) = delete;
   Plans& operator=(const Plans&) = delete;
 
   void destroy() noexcept
   {
-    for (auto plan : {forwardComplex, inverseComplex, forwardReal, inverseReal,
-                      unalignedForwardComplex, unalignedInverseComplex,
-                      unalignedForwardReal, unalignedInverseReal}) {
-      if (plan) fftwf_destroy_plan(plan);
-    }
+    if (realSetup) { pffft_destroy_setup(realSetup); realSetup = nullptr; }
+    if (complexSetup) { pffft_destroy_setup(complexSetup); complexSetup = nullptr; }
+    if (largeWork) { pffft_aligned_free(largeWork); largeWork = nullptr; }
+    if (largeScratch) { pffft_aligned_free(largeScratch); largeScratch = nullptr; }
   }
 };
 
 void RealtimeFft::prepare(std::size_t size)
 {
   if (size == size_ && plans_) return;
+  if (size >= 2 && (size & (size - 1)) != 0)
+    throw std::invalid_argument("RealtimeFft requires a power-of-two size");
   size_ = size;
   plans_ = size >= 2 ? std::make_shared<Plans>(size) : nullptr;
 }
@@ -100,12 +127,49 @@ void RealtimeFft::prepare(std::size_t size)
 void RealtimeFft::transform(std::vector<std::complex<float>>& values, bool inverse) const
 {
   if (!plans_ || values.size() != size_) return;
-  auto* data = reinterpret_cast<fftwf_complex*>(values.data());
-  const bool aligned = fftwf_alignment_of(reinterpret_cast<float*>(data)) == plans_->complexAlignment;
-  const auto plan = inverse
-      ? (aligned ? plans_->inverseComplex : plans_->unalignedInverseComplex)
-      : (aligned ? plans_->forwardComplex : plans_->unalignedForwardComplex);
-  fftwf_execute_dft(plan, data, data);
+  if (size_ < kMinPffftSize) {
+    transformSmallComplex(values.data(), size_, inverse);
+    if (inverse) {
+      const float scale = 1.0f / static_cast<float>(size_);
+      for (auto& x : values) x *= scale;
+    }
+    return;
+  }
+
+  auto* data = reinterpret_cast<float*>(values.data());
+  const pffft_direction_t dir = inverse ? PFFFT_BACKWARD : PFFFT_FORWARD;
+  const bool aligned = isAligned16(data);
+
+  if (size_ <= kMaxStackSize) {
+    alignas(64) float work[2 * kMaxStackSize];
+    if (aligned) {
+      pffft_transform_ordered(plans_->complexSetup, data, data, work, dir);
+    } else {
+      alignas(64) float scratch[2 * kMaxStackSize];
+      std::memcpy(scratch, data, 2 * size_ * sizeof(float));
+      pffft_transform_ordered(plans_->complexSetup, scratch, scratch, work, dir);
+      std::memcpy(data, scratch, 2 * size_ * sizeof(float));
+    }
+  } else {
+    const bool locked = !plans_->largeBusy.test_and_set(std::memory_order_acquire);
+    AlignedBuffer work(
+        locked ? plans_->largeWork
+               : static_cast<float*>(pffft_aligned_malloc(2 * size_ * sizeof(float))),
+        !locked);
+    if (aligned) {
+      pffft_transform_ordered(plans_->complexSetup, data, data, work.ptr, dir);
+    } else {
+      AlignedBuffer scratch(
+          locked ? plans_->largeScratch
+                 : static_cast<float*>(pffft_aligned_malloc(2 * size_ * sizeof(float))),
+          !locked);
+      std::memcpy(scratch.ptr, data, 2 * size_ * sizeof(float));
+      pffft_transform_ordered(plans_->complexSetup, scratch.ptr, scratch.ptr, work.ptr, dir);
+      std::memcpy(data, scratch.ptr, 2 * size_ * sizeof(float));
+    }
+    if (locked) plans_->largeBusy.clear(std::memory_order_release);
+  }
+
   if (inverse) {
     const float scale = 1.0f / static_cast<float>(size_);
     for (auto& x : values) x *= scale;
@@ -115,21 +179,107 @@ void RealtimeFft::transform(std::vector<std::complex<float>>& values, bool inver
 void RealtimeFft::forwardReal(float* timeData, std::complex<float>* freqData) const noexcept
 {
   if (!plans_) return;
-  auto* freq = reinterpret_cast<fftwf_complex*>(freqData);
-  const bool aligned = fftwf_alignment_of(timeData) == plans_->realAlignment
-      && fftwf_alignment_of(reinterpret_cast<float*>(freq)) == plans_->freqAlignment;
-  fftwf_execute_dft_r2c(aligned ? plans_->forwardReal : plans_->unalignedForwardReal,
-                        timeData, freq);
+  if (size_ < kMinPffftSize) {
+    std::complex<float> buf[kMinPffftSize];
+    for (std::size_t i = 0; i < size_; ++i) buf[i] = {timeData[i], 0.0f};
+    transformSmallComplex(buf, size_, false);
+    for (std::size_t k = 0; k <= size_ / 2; ++k) freqData[k] = buf[k];
+    return;
+  }
+
+  auto* out = reinterpret_cast<float*>(freqData);
+  const bool aligned = isAligned16(timeData) && isAligned16(out);
+
+  if (size_ <= kMaxStackSize) {
+    alignas(64) float work[kMaxStackSize];
+    if (aligned) {
+      pffft_transform_ordered(plans_->realSetup, timeData, out, work, PFFFT_FORWARD);
+    } else {
+      alignas(64) float scratch[kMaxStackSize];
+      std::memcpy(scratch, timeData, size_ * sizeof(float));
+      pffft_transform_ordered(plans_->realSetup, scratch, scratch, work, PFFFT_FORWARD);
+      std::memcpy(out, scratch, size_ * sizeof(float));
+    }
+  } else {
+    const bool locked = !plans_->largeBusy.test_and_set(std::memory_order_acquire);
+    AlignedBuffer work(
+        locked ? plans_->largeWork
+               : static_cast<float*>(pffft_aligned_malloc(size_ * sizeof(float))),
+        !locked);
+    if (aligned) {
+      pffft_transform_ordered(plans_->realSetup, timeData, out, work.ptr, PFFFT_FORWARD);
+    } else {
+      AlignedBuffer scratch(
+          locked ? plans_->largeScratch
+                 : static_cast<float*>(pffft_aligned_malloc(size_ * sizeof(float))),
+          !locked);
+      std::memcpy(scratch.ptr, timeData, size_ * sizeof(float));
+      pffft_transform_ordered(plans_->realSetup, scratch.ptr, scratch.ptr, work.ptr, PFFFT_FORWARD);
+      std::memcpy(out, scratch.ptr, size_ * sizeof(float));
+    }
+    if (locked) plans_->largeBusy.clear(std::memory_order_release);
+  }
+
+  // PFFFT stores F(0) in out[0] and F(N/2) in out[1]; bins 1..N/2-1 are in place.
+  const float nyquist = out[1];
+  freqData[0] = {out[0], 0.0f};
+  freqData[size_ / 2] = {nyquist, 0.0f};
 }
 
 void RealtimeFft::inverseReal(std::complex<float>* freqData, float* timeData) const noexcept
 {
   if (!plans_) return;
-  auto* freq = reinterpret_cast<fftwf_complex*>(freqData);
-  const bool aligned = fftwf_alignment_of(timeData) == plans_->realAlignment
-      && fftwf_alignment_of(reinterpret_cast<float*>(freq)) == plans_->freqAlignment;
-  fftwf_execute_dft_c2r(aligned ? plans_->inverseReal : plans_->unalignedInverseReal,
-                        freq, timeData);
+  if (size_ < kMinPffftSize) {
+    std::complex<float> buf[kMinPffftSize];
+    const std::size_t half = size_ / 2;
+    buf[0] = {freqData[0].real(), 0.0f};
+    buf[half] = {freqData[half].real(), 0.0f};
+    for (std::size_t k = 1; k < half; ++k) {
+      buf[k] = freqData[k];
+      buf[size_ - k] = std::conj(freqData[k]);
+    }
+    transformSmallComplex(buf, size_, true);
+    for (std::size_t i = 0; i < size_; ++i) timeData[i] = buf[i].real();
+    return;
+  }
+
+  auto* in = reinterpret_cast<float*>(freqData);
+  const float nyquist = freqData[size_ / 2].real();
+  const bool aligned = isAligned16(in) && isAligned16(timeData);
+
+  if (size_ <= kMaxStackSize) {
+    alignas(64) float work[kMaxStackSize];
+    if (aligned) {
+      in[1] = nyquist;
+      pffft_transform_ordered(plans_->realSetup, in, timeData, work, PFFFT_BACKWARD);
+    } else {
+      alignas(64) float scratch[kMaxStackSize];
+      std::memcpy(scratch, in, size_ * sizeof(float));
+      scratch[1] = nyquist;
+      pffft_transform_ordered(plans_->realSetup, scratch, scratch, work, PFFFT_BACKWARD);
+      std::memcpy(timeData, scratch, size_ * sizeof(float));
+    }
+  } else {
+    const bool locked = !plans_->largeBusy.test_and_set(std::memory_order_acquire);
+    AlignedBuffer work(
+        locked ? plans_->largeWork
+               : static_cast<float*>(pffft_aligned_malloc(size_ * sizeof(float))),
+        !locked);
+    if (aligned) {
+      in[1] = nyquist;
+      pffft_transform_ordered(plans_->realSetup, in, timeData, work.ptr, PFFFT_BACKWARD);
+    } else {
+      AlignedBuffer scratch(
+          locked ? plans_->largeScratch
+                 : static_cast<float*>(pffft_aligned_malloc(size_ * sizeof(float))),
+          !locked);
+      std::memcpy(scratch.ptr, in, size_ * sizeof(float));
+      scratch.ptr[1] = nyquist;
+      pffft_transform_ordered(plans_->realSetup, scratch.ptr, scratch.ptr, work.ptr, PFFFT_BACKWARD);
+      std::memcpy(timeData, scratch.ptr, size_ * sizeof(float));
+    }
+    if (locked) plans_->largeBusy.clear(std::memory_order_release);
+  }
 }
 
 } // namespace ardor

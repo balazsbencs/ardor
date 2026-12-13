@@ -3,7 +3,6 @@
 #include "daisyfx/pog3/Pog3Processor.h"
 #include "dsp/DenormalGuard.h"
 #include <alsa/asoundlib.h>
-#include <fftw3.h>
 #include <linux/input.h>
 #include <fcntl.h>
 #include <sched.h>
@@ -247,13 +246,12 @@ int selfTest() {
 int main(int argc, char** argv) {
   try {
     if (argc == 2 && std::string(argv[1]) == "--self-test") return selfTest();
-    require(argc == 4 || (argc == 5 && std::string(argv[4]) == "--silent"),
-            "usage: audition wisdom session-directory seconds [--silent] | --self-test");
-    const unsigned seconds = static_cast<unsigned>(std::stoul(argv[3]));
+    require(argc == 3 || (argc == 4 && std::string(argv[3]) == "--silent"),
+            "usage: audition session-directory seconds [--silent] | --self-test");
+    const unsigned seconds = static_cast<unsigned>(std::stoul(argv[2]));
     require(seconds >= 1 && seconds <= 1800, "audition duration must be 1..1800 seconds");
-    const std::filesystem::path directory = argv[2];
+    const std::filesystem::path directory = argv[1];
     require(std::filesystem::is_directory(directory), "session directory missing");
-    require(fftwf_import_wisdom_from_filename(argv[1]) != 0, "wisdom import");
     ardor::pog3::Pog3Processor core;
     std::string error;
     require(configure(core, error), error);
@@ -262,7 +260,7 @@ int main(int argc, char** argv) {
     Telemetry telemetry;
     Mode mode = Mode::Dry;
     bool focus = false;
-    std::jthread worker([&](std::stop_token stop) { audio(core, telemetry, seconds, argc == 5, stop); });
+    std::jthread worker([&](std::stop_token stop) { audio(core, telemetry, seconds, argc == 4, stop); });
     auto lastStatus = std::chrono::steady_clock::now() - std::chrono::seconds(1);
     std::cout << "F1=dry F2=octave-up F3=octave-down F4=blend; encoder: left=Focus off, right=Focus on\n";
     while (!telemetry.finished.load(std::memory_order_acquire) && !interrupted) {

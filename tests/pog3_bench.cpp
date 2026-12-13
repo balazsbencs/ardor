@@ -4,8 +4,6 @@
 #include "daisyfx/pog3/Pog3Processor.h"
 #include "pog3_granular_reference.h"
 
-#include <fftw3.h>
-
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -416,19 +414,8 @@ void measure(const char* name, std::size_t callback, std::ostream& csv,
 int main(int argc, char** argv) {
   try {
     using namespace ardor::pog3;
-    if (argc == 3 && std::string_view(argv[1]) == "--freeze-wisdom") {
-      Pog3Processor prepared;
-      std::string error;
-      if (!prepared.configure(nlohmann::json::object(), 48000, error)) throw std::runtime_error(error);
-      if (!fftwf_export_wisdom_to_filename(argv[2])) throw std::runtime_error("cannot export prepared FFTW wisdom");
-      return 0;
-    }
-    const bool matched = argc == 4 && std::string_view(argv[1]) == "--freeze-matched";
-    const bool trace = argc == 4 && std::string_view(argv[1]) == "--freeze-trace";
-    if (matched || trace) {
-      const char* wisdom = matched ? argv[3] : argv[2];
-      if (!fftwf_import_wisdom_from_filename(wisdom)) throw std::runtime_error("cannot import shared FFTW wisdom");
-    }
+    const bool matched = argc == 3 && std::string_view(argv[1]) == "--freeze-matched";
+    const bool trace = argc == 3 && std::string_view(argv[1]) == "--freeze-trace";
     if (matched && std::string_view(argv[2]) != "forward" && std::string_view(argv[2]) != "reverse")
       throw std::runtime_error("matched order must be forward or reverse");
     std::ofstream file;
@@ -439,7 +426,7 @@ int main(int argc, char** argv) {
       file.open(argv[2]);
       if (!file) throw std::runtime_error("cannot create benchmark CSV");
     } else if (argc != 1 && !requireCProbe && !matched && !trace)
-      throw std::runtime_error("usage: pedal-pog3-bench [--csv path | --realtime-allocation | --freeze-wisdom path | --freeze-matched forward|reverse wisdom | --freeze-trace wisdom output]");
+      throw std::runtime_error("usage: pedal-pog3-bench [--csv path | --realtime-allocation | --freeze-matched forward|reverse | --freeze-trace output]");
 #if defined(ARDOR_POG3_MALLOC_PROBE)
     if (requireCProbe && (!pog3_malloc_begin || !pog3_malloc_end))
       throw std::runtime_error("real-time C allocation probe was not loaded");
@@ -468,7 +455,7 @@ int main(int argc, char** argv) {
       freezeInput[i] = {l + .1f * input[i].left, r + .1f * input[i].right};
     }
     if (trace) {
-      std::ofstream output(argv[3], std::ios::binary);
+      std::ofstream output(argv[2], std::ios::binary);
       if (!output) throw std::runtime_error("cannot open matched trace");
       MatchedFreezeWorkload<MatchedMode::Off> processor;
       for (const auto sample : freezeInput) (void)processor.process(sample);
@@ -500,8 +487,6 @@ int main(int argc, char** argv) {
           }
         } else measure<MatchedFreezeWorkload<MatchedMode::Off>>("matched_freeze_off", callback, csv, freezeInput);
       }
-      const std::string after = std::string(argv[3]) + (kExperimentalFreezeEnabled ? ".enabled." : ".disabled.") + argv[2] + ".after";
-      if (!fftwf_export_wisdom_to_filename(after.c_str())) throw std::runtime_error("cannot save post-comparison wisdom");
       csv.flush();
       if (!csv) throw std::runtime_error("matched CSV write failed");
       return 0;

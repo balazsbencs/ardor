@@ -81,8 +81,9 @@ void preparedTransform() {
   std::mt19937 random(0x46544654);
   std::uniform_real_distribution<float> uniform(-.3f, .3f);
   std::size_t compared = 0;
-  // FFTW changes butterfly ordering: production sizes have a numerical
-  // accuracy contract. Other sizes retain the shared FFT bit-for-bit.
+  // Production real/complex PFFFT plans change butterfly ordering: production
+  // sizes have a numerical accuracy contract. Other sizes retain the shared
+  // FFT bit-for-bit.
   for (std::size_t n = 32; n <= 32768; n *= 2) {
     SpectralPlan plan(n, n / 8);
     ardor::RealtimeFft reference; reference.prepare(n);
@@ -124,8 +125,8 @@ void preparedTransform() {
       for (bool inverse : {false, true}) {
         expected = actual = source;
         reference.transform(expected, inverse); plan.transform(actual, inverse);
-        const bool fftw = n == 1024 || n == 2048 || n == 4096;
-        if (!fftw) {
+        const bool production = n == 1024 || n == 2048 || n == 4096;
+        if (!production) {
           bool matches = true;
           for (std::size_t i = 0; i < n; ++i) {
             const auto same = [](float a, float b) {
@@ -147,7 +148,7 @@ void preparedTransform() {
           }
           const double quantum = 32.0 * std::numeric_limits<float>::denorm_min();
           require(error <= energy * 1e-11 + n * quantum * quantum,
-                  "FFTW relative L2 error below -110 dB (absolute rounding floor for subnormals)");
+                  "PFFFT relative L2 error below -110 dB (absolute rounding floor for subnormals)");
           if (fixture == 2) {
             // Impulse independently checks DC, sign and the single 1/N gain.
             const auto dc = inverse ? source[0] / static_cast<float>(n) : source[0];
@@ -220,7 +221,7 @@ void sharedPlanExecution() {
           });
         for (auto& worker : workers) worker.join();
         require(results[0] == oracle && results[1] == oracle,
-                "shared complex/real FFTW plans execute concurrently on independent scratch");
+                "shared complex/real PFFFT plans execute concurrently on independent scratch");
       }
       auto recovered = expected;
       plan->transform(recovered, true);
@@ -229,7 +230,7 @@ void sharedPlanExecution() {
         energy += std::norm(std::complex<double>(input[i]));
         error += std::norm(std::complex<double>(recovered[i]) - std::complex<double>(input[i]));
       }
-      require(error < energy * 1e-11, "complex/real FFTW round trip retains gain and phase below -110 dB");
+      require(error < energy * 1e-11, "complex/real PFFFT round trip retains gain and phase below -110 dB");
     }
   }
 }

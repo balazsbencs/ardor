@@ -14,9 +14,9 @@ namespace ardor::pog3 {
 
 // Immutable, shared by an analysis and all of its voice renderers. Construct
 // and destroy off the audio thread. FFTs retain full complex workspaces, with
-// 1/N inverse gain. Real/Hermitian inputs use in-place real FFTW plans;
-// general complex input retains complex transforms. FFTW planning/destruction
-// serialize; execution never locks.
+// 1/N inverse gain. Real/Hermitian inputs use in-place real PFFFT plans;
+// general complex input retains complex transforms. Planning and execution
+// require no global lock.
 class SpectralPlan {
 public:
   SpectralPlan(std::size_t frameSize, std::size_t hopSize);
@@ -31,10 +31,11 @@ private:
   // Consumed synthesis scratch may stay packed after a real inverse; generic
   // transform callers still receive the complete complex-vector representation.
   bool inverseForSynthesis(std::vector<std::complex<float>>& values) const noexcept;
-  // Only the three production resolutions use FFTW. Plans are immutable and
-  // shared; each analysis/renderer supplies its own mutable execution buffer.
-  struct FftwPlans;
-  std::shared_ptr<const FftwPlans> fftw_;
+  // Only the three production resolutions use the dedicated PFFFT real/complex
+  // plans. Plans are immutable and shared; each analysis/renderer supplies its
+  // own mutable execution buffer.
+  struct PffftPlans;
+  std::shared_ptr<const PffftPlans> pffft_;
   RealtimeFft fft_;
   std::size_t hopSize_;
   std::vector<float> window_;

@@ -3,19 +3,15 @@
 #include <complex>
 #include <cstddef>
 #include <memory>
-#include <mutex>
 #include <vector>
 
 namespace ardor {
 
-// Shared serialization lock for FFTW3f plan creation/destruction across all
-// Ardor DSP subsystems (convolution and POG3). Never acquired on audio execution.
-std::mutex& fftwPlannerMutex() noexcept;
-
-// Real-time FFT wrapper backed by single-precision FFTW3f (FFTW_NO_BUFFERING).
+// Real-time FFT wrapper backed by single-precision PFFFT (SIMD SSE/NEON).
 //
-// Plans are created once in prepare() under fftwPlannerMutex(); transform(),
-// forwardReal(), and inverseReal() perform zero allocations and acquire no locks.
+// Plans are created once in prepare() with no global lock; transform(),
+// forwardReal(), and inverseReal() perform zero allocations on the audio thread
+// and acquire no locks.
 class RealtimeFft {
 public:
   // `size` must be a power of two >= 2.
