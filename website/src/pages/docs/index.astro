@@ -6,65 +6,43 @@ import { url } from '../../lib/url';
 
 <DocsLayout
   title="Documentation"
-  description="Guides to every feature of the Ardor pedal: signal chain, effects, the touch UI, presets, and hardware."
-  lede="Start with a ready-made image, learn the screen, and build your sounds. Use the advanced notes only when you need them."
+  description="Guides to the Ardor pedal, its controls, signal chain, effects, and hardware."
+  lede="Start with the release image, learn the controls, then build your first sound."
 >
-  <div class="doc-cards">
-    {docsNav.map((d) => (
-      <a class="doc-card panel" href={url(d.href)}>
-        <h3>{d.label}</h3>
-        <p>{d.blurb}</p>
-        <span class="doc-card-go mono">Open →</span>
+  <nav class="guides" aria-label="All guides">
+    {docsNav.map((guide) => (
+      <a href={url(guide.href)}>
+        <h2>{guide.label}</h2>
+        <span>{guide.blurb}</span>
+        <span class="arrow" aria-hidden="true">→</span>
       </a>
     ))}
-  </div>
-
-  <h2>New here?</h2>
-  <p>
-    Start with <a href={url('/docs/getting-started')}>Getting Started</a>. It shows you how
-    to write a ready-made image to a microSD card, connect the pedal, and make your first
-    sound. Then read <a href={url('/docs/ui-guide')}>UI &amp; Controls</a> to learn the
-    screen. You can return to the other guides when you want to build sounds, use two rigs,
-    or build the hardware.
-  </p>
-
-  <style>
-    .doc-cards {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
-      gap: var(--sp-3);
-      margin-bottom: var(--sp-5);
-    }
-    .doc-card {
-      display: flex;
-      flex-direction: column;
-      gap: 0.4rem;
-      padding: var(--sp-4);
-      color: var(--text);
-    }
-    .doc-card:hover {
-      border-color: var(--hairline-strong);
-      background: var(--elevated);
-      color: var(--text);
-    }
-    .doc-card h3 {
-      margin: 0;
-      color: var(--text-strong);
-      font-size: var(--step-1);
-    }
-    .doc-card p {
-      margin: 0;
-      color: var(--muted);
-      font-size: var(--step-0);
-    }
-    .doc-card-go {
-      margin-top: auto;
-      padding-top: var(--sp-2);
-      color: var(--muted);
-      font-size: var(--step--1);
-    }
-    .doc-card:hover .doc-card-go {
-      color: var(--text-strong);
-    }
-  </style>
+  </nav>
 </DocsLayout>
+
+<style>
+  .guides a {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    align-items: center;
+    gap: 2rem;
+    padding: 1.6rem 0;
+    border-bottom: 1px solid var(--hairline);
+    color: var(--muted);
+  }
+  .guides h2 {
+    padding: 0;
+    margin: 0;
+    font-size: clamp(1.9rem, 3.2vw, 3rem);
+  }
+  .guides a:hover { color: var(--text-strong); }
+  .arrow {
+    font-size: 1.65rem;
+    transition: transform .24s var(--ease-out);
+  }
+  a:hover .arrow { transform: translateX(.22em); }
+  @media (max-width: 700px) {
+    .guides a { grid-template-columns: 1fr auto; gap: .45rem; }
+    .arrow { grid-area: 1 / 2 / 3; }
+  }
+</style>

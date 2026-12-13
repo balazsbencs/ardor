@@ -53,12 +53,12 @@ typography:
     fontSize: "clamp(2.8rem, 1.2rem + 4.2vw, 4.6rem)"
     fontWeight: 800
     lineHeight: 0.9
-    letterSpacing: "0.005em"
+    letterSpacing: "-0.02em"
   headline:
     fontFamily: "Saira Condensed, Arial Narrow, sans-serif"
-    fontSize: "clamp(2.3rem, 1.4rem + 3vw, 4.2rem)"
-    fontWeight: 700
-    lineHeight: 0.95
+    fontSize: "clamp(2.8rem, 7vw, 6.5rem)"
+    fontWeight: 800
+    lineHeight: 0.94
   body:
     fontFamily: "Saira, system-ui, sans-serif"
     fontSize: "clamp(1rem, 0.96rem + 0.16vw, 1.08rem)"
@@ -101,9 +101,9 @@ components:
 
 **Creative North Star: "The lit stage."**
 
-The website uses the pedal's own **Lamp Black** language (chosen 2026-09-25 as direction 1 in `mockups/website-taste/`). The page is a dark stage. The real pedal screens are the objects on it. Lamp red is the one light that means live, and it lights the ground around it. The family colours are the stage lights of the chain.
+The website uses **Headliner** with the pedal’s Lamp Black palette. The front of the pedal overlaps the ARDOR wordmark. The screen changes in place. The angled view closes the page.
 
-The first read is always a guitarist finding their sound: hear it, see the screens, find every block, then build it from open source.
+A guitarist can preview the pedal, explore the interface, follow a signal chain, find every block, then build the rig from source.
 
 **Key characteristics:**
 - Near-black ground, bone type, saturated family colours.
@@ -124,13 +124,13 @@ Source of truth: `website/src/styles/tokens.css`, which uses the device values f
 
 **The One Lamp Rule.** Lamp red means live or selected: the live preset, the current docs page, the Ardor source in the A/B player. It is not a button colour and not decoration. Buttons are bone or plate, and hover never turns red.
 
-**The Glow Rule.** Every glow has a visible source. Red light appears only around something red and live: the live tile on the pedal, the red part of a capture, the A/B tile when Ardor plays, and the stage light under the closing call to build. The family strip lights the section below it in its own colours; the Dual Rig lanes light the ground blue and amber. A glow is a box centred on its source with `radial-gradient(closest-side, ...)`, so it always fades out before its edge. Docs pages have no glows, because nothing there emits light.
+**The Glow Rule.** Light comes from a visible source. Use lamp red near live or selected controls and use lane colors around the Dual Rig capture.
 
-**The Family Bar Rule.** Family colours identify blocks: strips, card headers, chips. They are structural labels, not a rainbow accent system.
+**The Family Bar Rule.** Family colors identify blocks in the signal strip, effect lists, and reference headings.
 
 ### Light theme
 
-The toggle offers a cool neutral light theme (ground `#eef0ef`, lamp `#c73a24`). Rules and letterforms stay. Glows get quieter (`--glow-family` 12% instead of 20%). Device screens stay dark in both themes, and the hero render sits on a dark stage plate, because its own background is dark.
+The light theme uses cool neutral surfaces and dark type. Keep device screens dark in both themes and soften the drop shadow under the transparent pedal render.
 
 ### Device screen: Lamp Black
 
@@ -151,9 +151,9 @@ Device extras beyond the Panel tokens: **raised plate** (`#202326`) for selected
 
 **Display:** Saira Condensed 600 to 800. **Body:** Saira 400 to 600. **Mono:** IBM Plex Mono 400 and 500. All are self-hosted through Fontsource.
 
-- **Display** (800, `clamp(2.8rem, 1.2rem + 4.2vw, 4.6rem)`, 0.9): the hero, two lines at 1440 px.
-- **Headline** (700, `clamp(2.3rem, 1.4rem + 3vw, 4.2rem)`, 0.95): section titles.
-- **Title** (700, `clamp(1.5rem, 1.28rem + 0.9vw, 2.05rem)`): card and pair titles.
+- **Display** (800): the homepage wordmark uses 29cqw on desktop and 31cqw on compact layouts. The product and type scale together.
+- **Headline** (800, `clamp(2.8rem, 7vw, 6.5rem)`, 0.94) for homepage section titles and manual chapters.
+- **Title** (800) for short group headings. Use smaller labels for controls.
 - **Body** (400, `clamp(1rem, 0.96rem + 0.16vw, 1.08rem)`, 1.6) and **lede** (`clamp(1.14rem, 1.06rem + 0.34vw, 1.3rem)`, muted).
 - **Label** (IBM Plex Mono, `0.8rem` to `0.86rem`): footnotes, gesture hints, captions of renders.
 
@@ -162,14 +162,14 @@ Device extras beyond the Panel tokens: **raised plate** (`#202326`) for selected
 ## Layout
 
 - Container `1320px` with a `clamp(16px, 4vw, 48px)` gutter. The page never scrolls sideways: `main` clips horizontal overflow from glows.
-- Homepage order: hero, family strip, listen (only when the demo exists), interface bento, Scenes and Looper pair, chain, tones, effect families, open close. No two neighbouring sections share a layout family.
-- At most one eyebrow on the homepage (the hero). No section numbers.
-- Below 980 px every grid becomes one column.
+- Homepage order goes from the interactive wordmark to optional audio, the interface guide, scenes and looping, signal routing, formats and specifications, effect families, and the open-source build.
+- The docs index lists guides in rows. Guide titles share the stage with a device capture or a render on wide screens.
+- Compact screens put the pedal above the homepage copy and collapse the documentation sidebar.
 
 ## Elevation & Depth
 
-- **Object shadow** (`0 30px 60px -20px rgba(0,0,0,0.8)` plus a 1 px ring): only for device captures and the light-theme stage plate.
-- **Glows**: see the Glow Rule. They are the only gradients on the page, apart from the colour wash that falls from a family header into its card.
+- **Object shadow** frames device captures. Use a drop shadow following the silhouette of each transparent render.
+- **Glows** remain local to the display or the selected control.
 - The pedal screen itself stays flat (RGB565); depth belongs to the page, never to the screen.
 
 ## Shapes
@@ -181,7 +181,7 @@ Square corners (`0`) for every panel, button, bezel, card, and chip. Borders are
 - **Buttons:** primary is a bone fill with ground text; secondary is a surface plate with a hairline. Condensed uppercase, one line, 3.5 rem high. Active state moves down 1 px.
 - **Device captures** (`DeviceScreen.astro`): a real capture in a 10 px `#050506` bezel with the object shadow, an optional caption, and an optional glow at the red part (`glow={{ x, y }}`, or `glow="dual"` for the Dual Rig lanes). Images go through `astro:assets`.
 - **A/B player** (`home/ListenPlayer.astro`): a preset tile. Ardor floods it with lamp red and lights the ground; Dry leaves it dark. Both clips play in sync and the switch only changes which one you hear. The waveform comes from real peaks in `public/audio/demo.json`. The section renders only when that manifest and both clips exist.
-- **Effect families** (`home/EffectFamilies.astro`): module-drawer cards from the catalog, the largest family at double width.
+- **Effect families** (`home/EffectFamilies.astro`) have a row each. Select a family name to open its section in the reference.
 - **Nav:** translucent sticky bar with blur and a solid fallback; red square mark; links match section headings.
 - **Docs:** sidebar with the lamp on the current page; callouts are plates (warnings get a warm tint), never a thick side border; "Advanced" sections are collapsed plates.
 - **Interactive manual:** the simulated pedal screen follows the real Lamp Black preset screen and keeps fixed device values in both themes.
@@ -239,7 +239,7 @@ Counts come from the catalog at build time (`counts.effects`, `effectFamilies`).
 ## Assets
 
 - **Device captures:** `cmake --build build-sdl --target pedal-lvgl-ui-screenshots`, then `./build-sdl/pedal-lvgl-ui-screenshots <dir>`. Convert the PPM files to PNG and copy the ones in use to `website/src/assets/device/`.
-- **Hero:** `website/src/assets/pedal-hero.webp` is the concept render with the real preset capture composited into its screen (screen area x 444 to 1082, y 354 to 691 at 1536 x 1024). Replace it with a photo of the built pedal when one exists.
+- **Hero** uses `website/src/assets/pedal-front.webp`. Its camera defines the screen projection in `Headliner.astro`. The two renders show the 180 × 150 × 55 mm version from the website hardware guide. Both are concepts.
 - **Link preview:** `website/public/og.png` (1200 x 630) repeats the hero. It names no counts, so it cannot drift.
 - **Favicon:** the lamp-red square on the Lamp Black ground.
 
