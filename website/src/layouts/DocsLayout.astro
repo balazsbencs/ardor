@@ -1,4 +1,14 @@
 ---
+import type { ImageMetadata } from 'astro';
+import { Image } from 'astro:assets';
+import angle from '../assets/pedal-angle.webp';
+import front from '../assets/pedal-front.webp';
+import edit from '../assets/device/02-edit.png';
+import preset from '../assets/device/01-preset.png';
+import controls from '../assets/device/20-param-rat.png';
+import dual from '../assets/device/90-dual-rig.png';
+import wetDryWet from '../assets/device/91-wdw.png';
+import modules from '../assets/device/30-modules.png';
 import BaseLayout from './BaseLayout.astro';
 import { docsNav } from '../data/site';
 import { url, isActive } from '../lib/url';
@@ -12,38 +22,54 @@ const { title, description, lede } = Astro.props;
 const current = Astro.url.pathname;
 
 const idx = docsNav.findIndex((d) => isActive(current, d.href));
+const overview = isActive(current, '/docs');
+const illustrations: Record<string, ImageMetadata> = {
+  '/docs/getting-started': front,
+  '/docs/signal-chain': edit,
+  '/docs/effects': modules,
+  '/docs/ui-guide': controls,
+  '/docs/dual-rig': dual,
+  '/docs/wet-dry-wet': wetDryWet,
+  '/docs/presets': preset,
+};
+const illustration = illustrations[docsNav[idx]?.href] ?? angle;
+const hardware = illustration === angle || illustration === front;
 const prev = idx > 0 ? docsNav[idx - 1] : null;
-const next = idx >= 0 && idx < docsNav.length - 1 ? docsNav[idx + 1] : null;
+const next = idx >= 0 ? docsNav[idx + 1] : null;
 ---
 
 <BaseLayout title={title} description={description}>
-  <div class="docs container">
-    <aside class="docs-side">
-      <p class="docs-side-title mono">Documentation</p>
-      <nav aria-label="Documentation">
-        <ul>
-          <li>
-            <a href={url('/docs')} class:list={{ active: isActive(current, '/docs') }}>Overview</a>
-          </li>
-          {docsNav.map((d) => (
-            <li>
-              <a href={url(d.href)} class:list={{ active: isActive(current, d.href) }}>{d.label}</a>
-            </li>
-          ))}
-        </ul>
-      </nav>
-    </aside>
-
-    <article class="docs-main prose">
-      <header class="docs-header">
-        <p class="eyebrow">Docs</p>
+  <header class="docs-header">
+    <div class="container spread">
+      <div>
         <h1>{title}</h1>
         {lede && <p class="docs-lede">{lede}</p>}
-      </header>
+      </div>
+      <div class:list={['art', { hardware }]}>
+        <Image src={illustration} widths={[480, 880, 1200]} sizes="(max-width: 720px) 50vw, 40vw"
+          loading="eager" alt={hardware ? 'Ardor pedal concept render.' : ''} />
+      </div>
+    </div>
+  </header>
+  <div class:list={['docs container', { overview }]}>
+    {!overview && (
+      <aside class="docs-side">
+        <details open>
+          <summary>All guides</summary>
+          <nav aria-label="Documentation">
+            <a href={url('/docs')}>Overview</a>
+            {docsNav.map((d) => (
+              <a href={url(d.href)} aria-current={isActive(current, d.href) ? 'page' : undefined}>{d.label}</a>
+            ))}
+          </nav>
+        </details>
+      </aside>
+    )}
 
+    <article class="docs-main prose">
       <slot />
 
-      <nav class="docs-pager" aria-label="Pagination">
+      {!overview && <nav class="docs-pager" aria-label="Pagination">
         {prev ? (
           <a class="pager prev" href={url(prev.href)}>
             <span class="mono">← Previous</span>
@@ -56,78 +82,83 @@ const next = idx >= 0 && idx < docsNav.length - 1 ? docsNav[idx + 1] : null;
             <span class="pager-label">{next.label}</span>
           </a>
         )}
-      </nav>
+      </nav>}
     </article>
   </div>
 </BaseLayout>
 
+<script>
+  const guides = document.querySelector<HTMLDetailsElement>('.docs-side details');
+  if (guides) {
+    const compact = matchMedia('(max-width: 860px)');
+    const sync = () => { guides.open = !compact.matches; };
+    sync();
+    compact.addEventListener('change', sync);
+  }
+</script>
+
 <style>
-  .docs {
-    display: grid;
-    grid-template-columns: 15rem 1fr;
-    gap: var(--sp-5);
-    padding-block: var(--sp-5) var(--sp-6);
-    align-items: start;
-  }
-  .docs-side {
-    position: sticky;
-    top: 5rem;
-  }
-  .docs-side-title {
-    font-size: var(--step--1);
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    color: var(--muted-2);
-    margin-bottom: var(--sp-2);
-  }
-  .docs-side ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.1rem;
-    border-left: 1px solid var(--hairline);
-  }
-  .docs-side a {
-    display: block;
-    padding: 0.4rem 0.9rem;
-    margin-left: -1px;
-    border-left: 2px solid transparent;
-    color: var(--muted);
-    font-size: var(--step-0);
-  }
-  .docs-side a:hover {
-    color: var(--text-strong);
-  }
-  /* The current page is the selected item, so it takes the lamp. */
-  .docs-side a.active {
-    color: var(--text-strong);
-    border-left-color: var(--accent);
-    font-weight: 600;
-  }
-  .docs-main {
-    min-width: 0;
-    max-width: 52rem;
-  }
   .docs-header {
-    margin-bottom: var(--sp-5);
-    padding-bottom: var(--sp-4);
+    overflow: hidden;
+    background: var(--ground-2);
     border-bottom: 1px solid var(--hairline);
   }
-  .docs-header h1 {
-    margin: 0;
-    font-size: var(--step-4);
+  .spread {
+    display: grid;
+    grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+    gap: 5%;
+    align-items: center;
+    position: relative;
+    isolation: isolate;
+    padding-block: clamp(2.8rem, 5vw, 5rem);
   }
-  .docs-header .eyebrow {
-    margin-bottom: var(--sp-3);
-  }
-  .docs-lede {
-    font-size: var(--step-1);
-    color: var(--muted);
-    margin: var(--sp-3) 0 0;
+  h1 { font-size: clamp(3rem, 7.6vw, 7.2rem); letter-spacing: -.03em; }
+  .docs-lede { font-size: var(--step-1); color: var(--muted); margin: 1.3rem 0 0; max-width: 48ch; }
+  .art { position: relative; z-index: -1; }
+  .art :global(img) {
+    width: 115%;
     max-width: none;
+    position: absolute;
+    top: 50%;
+    transform: translateY(-35%) rotate(-9deg);
+    box-shadow: var(--shadow-object);
   }
+  .hardware :global(img) {
+    width: 150%;
+    left: -15%;
+    transform: translateY(-39%);
+    box-shadow: none;
+    filter: drop-shadow(0 1.5rem 1rem #0005);
+  }
+  .docs {
+    display: grid;
+    grid-template-columns: 15rem minmax(0, 1fr);
+    gap: clamp(2rem, 6vw, 6rem);
+    padding-block: var(--sp-6);
+    align-items: start;
+  }
+  .docs.overview { display: block; padding-top: 1rem; }
+  .docs-side { position: sticky; top: 6rem; max-height: calc(100svh - 7rem); overflow: auto; }
+  summary {
+    cursor: pointer;
+    font: 800 1.5rem/1.2 var(--font-display);
+    text-transform: uppercase;
+    padding-block: .6rem;
+    color: var(--text-strong);
+    border-bottom: 1px solid var(--hairline-strong);
+  }
+  .docs-side a {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    padding: .62rem 0;
+    border-bottom: 1px solid var(--hairline);
+    color: var(--muted);
+  }
+  .docs-side a:hover, .docs-side a[aria-current] { color: var(--text-strong); }
+  .docs-side a[aria-current]::before { content: ''; width: .5rem; height: .5rem; background: var(--accent); }
+  .docs-main { min-width: 0; }
+  .docs:not(.overview) .docs-main { max-width: 52rem; }
   .docs-pager {
     display: flex;
     justify-content: space-between;
@@ -164,37 +195,28 @@ const next = idx >= 0 && idx < docsNav.length - 1 ? docsNav[idx + 1] : null;
   }
 
   @media (max-width: 860px) {
-    .docs {
-      grid-template-columns: 1fr;
-    }
-    .docs-side {
-      position: static;
-    }
-    .docs-side ul {
-      flex-direction: row;
-      flex-wrap: wrap;
-      border-left: 0;
-      gap: 0.3rem;
-    }
-    .docs-side a {
-      margin-left: 0;
-      border: 1px solid var(--hairline);
-    }
-    .docs-side a.active {
-      border-color: var(--accent);
-    }
+    .docs { grid-template-columns: minmax(0, 1fr); gap: 2rem; padding-block: 1rem 4rem; }
+    .docs-side { position: static; max-height: none; }
+    .pager { flex: 1; min-width: 0; padding: .75rem; }
+  }
+  @media (max-width: 720px) {
+    .spread { display: block; padding-block: 2rem; }
+    h1 { font-size: 12.4vw; }
+    .art { display: none; }
+    .docs-lede { font-size: 1rem; }
   }
 </style>
 
 <style is:global>
   /* Prose styling scoped to docs articles. */
   .prose h2 {
-    font-size: var(--step-2);
+    font-size: clamp(2rem, 3.6vw, 3.3rem);
     margin-top: var(--sp-5);
     padding-top: var(--sp-2);
   }
+  .prose > h2:first-child { margin-top: 0; }
   .prose h3 {
-    font-size: var(--step-1);
+    font-size: var(--step-2);
     margin-top: var(--sp-4);
   }
   .prose p,

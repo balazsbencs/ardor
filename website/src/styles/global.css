@@ -58,9 +58,9 @@ h4 {
   margin: 0 0 var(--sp-3);
   color: var(--text-strong);
   font-family: var(--font-display);
-  font-weight: 700;
-  line-height: 0.95;
-  letter-spacing: 0.005em;
+  font-weight: 800;
+  line-height: 0.94;
+  letter-spacing: -0.02em;
   text-transform: uppercase;
   text-wrap: balance;
 }
@@ -72,7 +72,7 @@ h1 {
 }
 
 h2 {
-  font-size: var(--step-3);
+  font-size: var(--headline);
 }
 
 h3 {
@@ -283,8 +283,10 @@ hr {
 
 .text-link {
   display: inline-flex;
-  padding-bottom: 6px;
-  border-bottom: 2px solid var(--accent);
+  gap: .9em;
+  align-items: center;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--hairline-strong);
   color: var(--text-strong);
   font-family: var(--font-display);
   font-size: var(--step-0);
@@ -292,6 +294,15 @@ hr {
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
+
+.text-link::after {
+  content: '→';
+  font: 1.15em/1 var(--font-body);
+  transition: transform .24s var(--ease-out);
+}
+
+.text-link:hover::after { transform: translateX(.2em); }
+.text-link:hover { border-color: currentColor; }
 
 .section {
   position: relative;

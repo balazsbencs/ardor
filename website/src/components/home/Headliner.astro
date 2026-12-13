@@ -1,0 +1,175 @@
+---
+import { Image } from 'astro:assets';
+import { url } from '../../lib/url';
+import pedal from '../../assets/pedal-front.webp';
+import chain from '../../assets/device/02-edit.png';
+import tuner from '../../assets/device/40-tuner.png';
+import looper from '../../assets/device/50-looper.png';
+
+// The preset capture is part of the render, including its glass reflections.
+const modes = [
+  { label: 'Presets', description: 'Clean Lead is live in bank 01.' },
+  { label: 'Chain', description: 'Clean Lead has six blocks in its signal chain.', image: chain },
+  { label: 'Tuner', description: 'E2 is in tune and the output is muted.', image: tuner },
+  { label: 'Looper', description: 'Four loop tracks with one recording.', image: looper },
+];
+---
+
+<section class="headliner" aria-labelledby="hero-heading">
+  <div class="stage">
+    <h1 id="hero-heading">Ardor</h1>
+    <div class="pedal">
+      <Image src={pedal} widths={[800, 1280, 1960]} sizes="(max-width: 760px) 100vw, 52vw"
+        loading="eager" fetchpriority="high" quality={90}
+        alt="Concept render of the Ardor guitar pedal with a touchscreen, four footswitches and a rotary encoder." />
+      {modes.map(({ label, image }) => image && (
+        <Image src={image} class="screen" data-mode={label} alt="" width={640} loading="eager" />
+      ))}
+    </div>
+    <div class="sides">
+      <p>An open-source guitar processor for Raspberry Pi. Four switches control the whole rig.</p>
+      <a class="btn" href={url('/docs/getting-started')}>Get started <span aria-hidden="true">→</span></a>
+    </div>
+  </div>
+  <div class="rail">
+    <div class="container">
+      <fieldset>
+        <legend class="visually-hidden">Preview a pedal screen</legend>
+        {modes.map(({ label, description }, index) => (
+          <label>
+            <input class="visually-hidden" type="radio" name="screen" value={label} checked={index === 0} />
+            <span>{label}</span>
+            <span class="visually-hidden">{description}</span>
+          </label>
+        ))}
+      </fieldset>
+      <a href={url('/user-manual')}>Try the pedal <span aria-hidden="true">→</span></a>
+    </div>
+  </div>
+</section>
+
+<style>
+  .headliner {
+    container-type: inline-size;
+    max-width: min(1480px, max(1060px, 175svh - 126px));
+    margin-inline: auto;
+  }
+  .stage {
+    position: relative;
+    height: 48.6cqw;
+    isolation: isolate;
+  }
+  h1 {
+    margin: 0;
+    font-size: 29cqw;
+    line-height: 1;
+    letter-spacing: -.032em;
+    text-align: center;
+    transform: scaleX(1.24);
+  }
+  .pedal {
+    position: absolute;
+    top: 6.8cqw;
+    left: 24.5%;
+    width: 51%;
+    container-type: inline-size;
+    filter: drop-shadow(0 1.2cqw 1.15cqw rgb(0 0 0 / 65%));
+  }
+  :global([data-theme='light']) .pedal {
+    filter: drop-shadow(0 1.1cqw 1.3cqw rgb(11 12 13 / 32%));
+  }
+  .pedal :global(img:first-child) {
+    width: 100%;
+  }
+  /* Match the four corners of the glass as projected by the front camera. */
+  .pedal :global(.screen) {
+    position: absolute;
+    left: 24.242%;
+    top: 32.24%;
+    width: 51.516%;
+    height: 22.076%;
+    transform-origin: center top;
+    transform: perspective(93.2cqw) rotateX(24.068deg);
+    opacity: 0;
+    transition: opacity .2s ease-out;
+  }
+  .headliner:has([value="Chain"]:checked) :global([data-mode="Chain"]),
+  .headliner:has([value="Tuner"]:checked) :global([data-mode="Tuner"]),
+  .headliner:has([value="Looper"]:checked) :global([data-mode="Looper"]) {
+    opacity: 1;
+  }
+  .sides,
+  .rail .container {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .sides {
+    position: absolute;
+    inset: auto 4.6cqw 5.1cqw;
+    align-items: end;
+  }
+  p {
+    margin: 0;
+    width: 21cqw;
+    font-size: clamp(1rem, 1.58cqw, 1.375rem);
+    line-height: 1.48;
+    color: var(--text);
+  }
+  a span { font: 1.2em/1 var(--font-body); }
+  .rail {
+    border-block: 1px solid var(--hairline);
+  }
+  .rail .container {
+    min-height: clamp(4.5rem, 6.5cqw, 6rem);
+    max-width: none;
+    padding-inline: 4.6cqw;
+  }
+  fieldset {
+    padding: 0;
+    margin: 0;
+    border: 0;
+    display: flex;
+    gap: 2.7cqw;
+    min-width: 0;
+  }
+  label, .rail a {
+    display: inline-flex;
+    align-items: center;
+    gap: .75em;
+    min-height: 44px;
+    color: var(--muted);
+    cursor: pointer;
+    font: 800 clamp(1rem, 1.33cqw, 1.25rem)/1 var(--font-display);
+    text-transform: uppercase;
+    letter-spacing: .045em;
+  }
+  label:hover, .rail a:hover, label:has(:checked) { color: var(--text-strong); }
+  label:has(:focus-visible) { outline: 2px solid currentColor; outline-offset: 3px; }
+  label::before {
+    content: '';
+    width: .5em;
+    height: .5em;
+    background: var(--hairline-strong);
+  }
+  label:has(:checked)::before {
+    background: var(--accent);
+    box-shadow: 0 0 .75em var(--glow-lamp-strong);
+  }
+  @container (max-width: 760px) {
+    .stage { height: auto; padding: 5cqw 0 6cqw; }
+    h1 { font-size: 31cqw; }
+    .pedal { position: relative; top: auto; left: -2%; width: 104%; margin-block: -23cqw -8cqw; }
+    .sides { position: static; align-items: center; padding-inline: 5cqw; gap: 4cqw; }
+    .sides p { width: auto; max-width: 30ch; font-size: clamp(.94rem, 3.75cqw, 1.25rem); }
+    .btn { padding-inline: 3.4cqw; font-size: clamp(.9rem, 3.5cqw, 1.1rem); min-height: 48px; }
+    .rail .container { flex-wrap: wrap; justify-content: center; padding: .5rem 5cqw; }
+    fieldset { justify-content: space-between; width: 100%; }
+    label { gap: .4em; font-size: clamp(.82rem, 3.6cqw, 1.1rem); }
+    .rail a { font-size: .94rem; }
+  }
+  @container (max-width: 360px) {
+    .sides { flex-wrap: wrap; }
+    .sides p { max-width: none; }
+  }
+</style>

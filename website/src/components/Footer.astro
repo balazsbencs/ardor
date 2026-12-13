@@ -53,7 +53,9 @@ import { url } from '../lib/url';
   .footer-brand .brand {
     display: inline-flex;
     align-items: center;
-    gap: 0.6rem;
+    gap: .12em;
+    font-size: clamp(4rem, 10vw, 9.5rem);
+    line-height: .9;
     margin-bottom: var(--sp-2);
     color: var(--text-strong);
     font-family: var(--font-display);
@@ -61,13 +63,12 @@ import { url } from '../lib/url';
     text-transform: uppercase;
   }
   .brand-mark {
-    width: 0.75rem;
-    height: 0.75rem;
+    width: .22em;
+    height: .22em;
     background: var(--accent);
   }
   .brand-name {
-    font-size: 1.3rem;
-    letter-spacing: 0.04em;
+    letter-spacing: -.03em;
   }
   .footer-brand p {
     max-width: 34ch;
@@ -79,9 +80,9 @@ import { url } from '../lib/url';
   .footer-col h4 {
     margin-bottom: var(--sp-2);
     color: var(--muted);
-    font-size: var(--step--1);
-    font-weight: 600;
-    letter-spacing: 0.14em;
+    font-size: 1.35rem;
+    font-weight: 800;
+    letter-spacing: .01em;
   }
   .footer-col ul {
     display: flex;
@@ -106,9 +107,10 @@ import { url } from '../lib/url';
     color: var(--muted-2);
     font-size: var(--step--1);
   }
-  @media (max-width: 720px) {
+  @media (max-width: 860px) {
     .footer-grid {
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+      gap: var(--sp-4);
     }
     .footer-brand {
       grid-column: 1 / -1;

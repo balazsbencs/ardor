@@ -1,7 +1,12 @@
 ---
 import { primaryNav, site } from '../data/site';
-import { url } from '../lib/url';
+import { getDemoAudio } from '../lib/demo-audio';
+import { url, isActive } from '../lib/url';
 import ThemeToggle from './ThemeToggle.astro';
+
+const links = primaryNav.filter(({ href }) => href !== '/#listen' || getDemoAudio());
+const current = Astro.url.pathname;
+const home = isActive(current, '/');
 ---
 
 <header class="site-nav">
@@ -11,9 +16,10 @@ import ThemeToggle from './ThemeToggle.astro';
       <span class="brand-name">{site.name}</span>
     </a>
 
-    <nav class="nav-links" aria-label="Primary">
-      {primaryNav.map((link) => (
-        <a href={link.href.startsWith('/#') ? `${url('/')}${link.href.slice(1)}` : url(link.href)}>
+    <nav id="primary-menu" class="nav-links" aria-label="Primary">
+      {links.map((link) => (
+        <a aria-current={isActive(current, link.href) ? 'page' : undefined}
+          href={home && link.href.startsWith('/#') ? link.href.slice(1) : url(link.href)}>
           {link.label}
         </a>
       ))}
@@ -21,7 +27,7 @@ import ThemeToggle from './ThemeToggle.astro';
 
     <div class="nav-actions">
       <ThemeToggle />
-      <a class="btn btn--ghost btn--small nav-github" href={site.repo} target="_blank" rel="noopener">
+      <a class="btn btn--ghost btn--small nav-github" href={site.repo} target="_blank" rel="noopener" aria-label="GitHub">
         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor">
           <path
             d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"
@@ -35,6 +41,7 @@ import ThemeToggle from './ThemeToggle.astro';
         id="nav-toggle"
         aria-label="Menu"
         aria-expanded="false"
+        aria-controls="primary-menu"
       >
         <span></span><span></span><span></span>
       </button>
@@ -81,8 +88,8 @@ import ThemeToggle from './ThemeToggle.astro';
     background: var(--accent);
   }
   .brand-name {
-    font-size: 1.5rem;
-    letter-spacing: 0.04em;
+    font-size: 2rem;
+    letter-spacing: -.01em;
   }
   .nav-links {
     display: flex;
@@ -93,10 +100,11 @@ import ThemeToggle from './ThemeToggle.astro';
     color: var(--muted);
     font-family: var(--font-display);
     font-size: 1rem;
-    font-weight: 600;
-    letter-spacing: 0.1em;
+    font-weight: 800;
+    letter-spacing: 0.055em;
     text-transform: uppercase;
   }
+  .nav-links a[aria-current],
   .nav-links a:hover {
     color: var(--text-strong);
   }
@@ -125,7 +133,15 @@ import ThemeToggle from './ThemeToggle.astro';
     transition: transform 0.2s ease, opacity 0.2s ease;
   }
 
-  @media (max-width: 820px) {
+  .nav-github {
+    padding-inline: .5rem;
+    border: 0;
+    background: transparent;
+  }
+  @media (max-width: 880px) {
+    .nav-inner { gap: .75rem; }
+    .nav-actions { gap: .4rem; margin-left: auto; }
+    .brand-name { font-size: 1.65rem; }
     .nav-links {
       position: absolute;
       inset: 4.25rem 0 auto 0;
@@ -133,7 +149,8 @@ import ThemeToggle from './ThemeToggle.astro';
       gap: 0;
       background: var(--surface);
       border-bottom: 1px solid var(--hairline);
-      padding: var(--sp-2) var(--sp-4);
+      padding-inline: var(--sp-4);
+      visibility: hidden;
       max-height: 0;
       overflow: hidden;
       transition: max-height 0.25s ease;
@@ -143,7 +160,9 @@ import ThemeToggle from './ThemeToggle.astro';
       border-bottom: 1px solid var(--hairline);
     }
     .site-nav[data-open='true'] .nav-links {
-      max-height: 60vh;
+      visibility: visible;
+      max-height: calc(100svh - 4.25rem);
+      overflow-y: auto;
     }
     .nav-github span {
       display: none;
@@ -156,10 +175,17 @@ import ThemeToggle from './ThemeToggle.astro';
 
 <script>
   const toggle = document.getElementById('nav-toggle');
-  const header = toggle?.closest('.site-nav');
-  toggle?.addEventListener('click', () => {
-    const open = header?.getAttribute('data-open') === 'true';
-    header?.setAttribute('data-open', String(!open));
-    toggle.setAttribute('aria-expanded', String(!open));
+  const header = toggle?.closest<HTMLElement>('.site-nav');
+  function setOpen(open: boolean) {
+    header?.setAttribute('data-open', String(open));
+    toggle?.setAttribute('aria-expanded', String(open));
+  }
+  toggle?.addEventListener('click', () => setOpen(toggle.getAttribute('aria-expanded') !== 'true'));
+  header?.querySelector('nav')?.addEventListener('click', () => setOpen(false));
+  header?.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && toggle?.getAttribute('aria-expanded') === 'true') {
+      setOpen(false);
+      toggle.focus();
+    }
   });
 </script>
