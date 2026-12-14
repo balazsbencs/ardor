@@ -22,9 +22,15 @@ def package_names(version):
     ]
 
 
-def verify(directory, version):
+def verify(directory, version, platforms="all"):
     directory = Path(directory)
     archives = package_names(version)
+    if platforms == "macos":
+        archives = [name for name in archives if name.endswith("-macOS-arm64.zip")]
+    elif platforms == "non-macos":
+        archives = [name for name in archives if not name.endswith("-macOS-arm64.zip")]
+    elif platforms != "all":
+        raise ValueError(f"Unknown CLAP package platform set: {platforms}")
     expected = set(archives) | {name + ".sha256" for name in archives}
     actual = {path.name for path in directory.iterdir()}
     if actual != expected:
@@ -73,9 +79,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, required=True)
     parser.add_argument("--version", required=True)
+    parser.add_argument("--platforms", choices=("all", "macos", "non-macos"), default="all")
     args = parser.parse_args()
     try:
-        verify(args.directory, args.version)
+        verify(args.directory, args.version, args.platforms)
     except (ValueError, OSError, KeyError, EOFError, zipfile.BadZipFile, tarfile.TarError, plistlib.InvalidFileException) as error:
         parser.exit(1, f"CLAP release validation failed: {error}\n")
 

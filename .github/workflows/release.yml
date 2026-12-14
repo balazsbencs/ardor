@@ -99,7 +99,8 @@ jobs:
           {
             echo "Automated build of main at \`${GITHUB_SHA}\`."
             echo
-            echo "Includes Ardor CLAP (Mac, Windows, Linux) and Ardor NAM CLAP (Mac, Linux), with versioned packages and SHA-256 checksums."
+            echo "Includes Ardor CLAP (Windows, Linux) and Ardor NAM CLAP (Linux), with versioned packages and SHA-256 checksums."
+            echo "Apple Silicon CLAP packages and their checksums are added here after the separate macOS builds and validation pass."
             echo
             cat .release-changes.md
           } > .release-notes.md
@@ -197,6 +198,7 @@ jobs:
     uses: ./.github/workflows/clap.yml
     with:
       version: ${{ needs.prepare.outputs.version }}
+      runners: '["ubuntu-24.04", "windows-2022"]'
 
   nam-clap:
     name: Build NAM CLAP release packages
@@ -204,6 +206,7 @@ jobs:
     uses: ./.github/workflows/nam-clap.yml
     with:
       version: ${{ needs.prepare.outputs.version }}
+      runners: '["ubuntu-24.04"]'
 
   firmware:
     name: Build Raspberry Pi image
@@ -388,17 +391,33 @@ jobs:
         uses: ./.github/actions/collect-clap-packages
         with:
           version: ${{ needs.prepare.outputs.version }}
+          platforms: non-macos
 
-      - name: Upload all verified CLAP packages to the draft release
+      - name: Upload verified CLAP packages to the draft release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
         shell: bash
         run: gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" artifacts/clap/* --clobber
 
-      - name: Publish the completed release
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
         shell: bash
         run: gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+
+  dispatch-macos:
+    name: Queue macOS release packages
+    needs: [prepare, publish]
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Start the independent macOS workflow at the release tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/release-macos.yml/dispatches" \
+            -f ref="$RELEASE_TAG"

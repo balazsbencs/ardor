@@ -134,13 +134,22 @@ release workflow only accepts `main` and builds the commit selected when the run
 is requested. Later merges are left for the next release. Each manual run builds
 the full release, even if the latest commit only changes documentation.
 
-The workflow creates its own `v0.1.<run-number>` tag, builds the compressed
-Raspberry Pi image, signed OTA bundle, and CLAP packages, and publishes one GitHub
-Release after all required checks pass. Tags do not need to be created or pushed
-manually. Releases run one at a time without cancelling an active build. To retry
-a failed build with the same version and commit, use **Re-run failed jobs** on
-that run; starting a new workflow run allocates a new version. A failed build can
-leave a draft release, which is not offered to devices as a stable update.
+The workflow creates its own `v0.1.<run-number>` tag and publishes the Raspberry Pi
+image, signed OTA bundle, and Windows and Linux CLAP packages after their required
+checks pass. Releases run one at a time. To retry the same version and commit,
+use **Re-run failed jobs**. Starting a new release run allocates a new version.
+If a build fails before publication, the draft stays hidden from stable updates.
+
+Publishing dispatches the **macOS release packages** workflow at the release tag.
+It builds and validates both Apple Silicon CLAP packages, then adds them and their
+checksums to that release. A queued Mac build can continue while another release
+starts. If the Mac workflow fails, use **Re-run failed jobs** on its own run. If
+the dispatch fails, retry the dispatch job or run the workflow with the published
+tag in place of the example below:
+
+```sh
+gh workflow run release-macos.yml --ref v0.1.123
+```
 
 The compressed Raspberry Pi image is cached by a content hash of its Buildroot
 configuration, build scripts, pedal sources, third-party headers, embedded app

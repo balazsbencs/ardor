@@ -321,9 +321,10 @@ The [standalone NAM loader](plugins/nam-clap/README.md) provides a smaller CLAP
 effect for macOS Apple Silicon, with a native editor for the model's own controls
 and selectable Nano/Standard tiers when exported together. Build it separately
 with `cmake -S plugins/nam-clap -B build-nam-clap -DCMAKE_BUILD_TYPE=Release`.
-Versioned Mac and Linux NAM packages are also included in the main release.
-CI builds and validates both CLAP modules and checks all release packages before
-publishing them alongside firmware.
+Versioned Mac and Linux NAM packages are also distributed through the main release.
+The release publishes firmware and the Windows and Linux CLAP packages first.
+The Apple Silicon packages appear on the same release after the Mac builds and
+validation pass.
 
 For a headless build, configure with `-DARDOR_UI_BACKEND=none`. The Pi firmware
 uses the `fbdev` backend through the Buildroot package.

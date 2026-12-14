@@ -17,9 +17,9 @@ The plugin version matches the containing Ardor release.
 
 The main **Continuous integration** workflow uploads Apple Silicon/macOS 15+,
 Windows 10/11 x64, and Linux/x64 artifacts for PR builds. The **Ardor CLAP**
-workflow can also be run manually. The main release reuses these build, smoke-test,
-full-validator and packaging steps, and waits for all three
-platforms before publishing. Unpack the download and copy
+workflow can also be run manually. Releases publish Windows and Linux packages
+first. The Apple Silicon package is added after its build, smoke tests, and
+validator pass. Unpack the download and copy
 `Ardor.clap` to `~/Library/Audio/Plug-Ins/CLAP/` on Mac or `~/.clap/` on Linux.
 Keep the accompanying license notices. Restart/rescan the DAW and insert Ardor on an audio track. Configure the audio interface and
 monitoring in the DAW. The plugin never opens its own audio device.

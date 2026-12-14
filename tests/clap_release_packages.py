@@ -60,13 +60,34 @@ class Packages(unittest.TestCase):
         digest = hashlib.sha256((self.directory / name).read_bytes()).hexdigest()
         (self.directory / (name + ".sha256")).write_bytes(f"{digest}  {name}{suffix}".encode("ascii"))
 
-    def verify(self, version=VERSION):
+    def verify(self, version=VERSION, platforms="all"):
         with contextlib.redirect_stdout(io.StringIO()):
-            return PACKAGES.verify(self.directory, version)
+            return PACKAGES.verify(self.directory, version, platforms)
 
     def test_complete_set_and_windows_line_endings(self):
         self.checksum(self.names[1], suffix="\r\n")
         self.assertEqual(len(self.verify()), 10)
+
+    def test_release_and_macos_publication_require_their_exact_package_sets(self):
+        for platforms, macos in (("non-macos", False), ("macos", True)):
+            with self.subTest(platforms=platforms):
+                with self.assertRaisesRegex(ValueError, "extra="):
+                    self.verify(platforms=platforms)
+                expected = []
+                removed = []
+                for name in self.names:
+                    if ("macOS" in name) == macos:
+                        expected.extend((name, name + ".sha256"))
+                    else:
+                        (self.directory / name).unlink()
+                        (self.directory / (name + ".sha256")).unlink()
+                        removed.append(name)
+                self.assertEqual([path.name for path in self.verify(platforms=platforms)], sorted(expected))
+                (self.directory / expected[0]).unlink()
+                with self.assertRaisesRegex(ValueError, "missing="):
+                    self.verify(platforms=platforms)
+                for name in [expected[0], *removed]:
+                    self.archive(name)
 
     def test_missing_nam_prevents_publication(self):
         (self.directory / self.names[-1]).unlink()

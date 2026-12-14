@@ -53,6 +53,8 @@ The main [GitHub release](https://github.com/balazsbencs/ardor/releases) include
 `ArdorNAM-<version>-macOS-arm64.zip` and `ArdorNAM-<version>-Linux-x64.tar.gz`,
 each with a SHA-256 checksum. The plugin descriptor and Mac bundle carry that
 same release version. Packages include this guide and license notices.
+The Linux package is available when the release is published. The Apple Silicon
+package is added after the Mac build and validation pass.
 
 The **Continuous integration** workflow builds both modules and verifies the
 complete release package set. The reusable **NAM CLAP** workflow also supports

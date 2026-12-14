@@ -1,5 +1,5 @@
 name: Collect CLAP release packages
-description: Download and validate every tested CLAP archive and checksum before publication.
+description: Download and validate the expected CLAP archives and checksums before publication.
 inputs:
   version:
     description: Exact version expected in package names and Mac bundles
@@ -7,6 +7,9 @@ inputs:
   directory:
     description: Directory for the collected archives and checksums
     default: artifacts/clap
+  platforms:
+    description: Package platforms to verify (all, macos, or non-macos)
+    default: all
 runs:
   using: composite
   steps:
@@ -20,9 +23,12 @@ runs:
         pattern: ArdorNAM-package-*-${{ github.sha }}
         path: ${{ inputs.directory }}
         merge-multiple: true
-    - name: Verify complete release package set
+    - name: Verify expected release package set
       shell: bash
       env:
         PACKAGE_DIRECTORY: ${{ inputs.directory }}
         RELEASE_VERSION: ${{ inputs.version }}
-      run: python3 "$GITHUB_ACTION_PATH/../../../scripts/verify-clap-packages.py" --directory "$PACKAGE_DIRECTORY" --version "$RELEASE_VERSION"
+        PACKAGE_PLATFORMS: ${{ inputs.platforms }}
+      run: |
+        python3 "$GITHUB_ACTION_PATH/../../../scripts/verify-clap-packages.py" \
+          --directory "$PACKAGE_DIRECTORY" --version "$RELEASE_VERSION" --platforms "$PACKAGE_PLATFORMS"

@@ -1,0 +1,66 @@
+name: macOS release packages
+run-name: macOS release packages for ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-macos-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate published release tag
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - name: Read version from the published release tag
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_REF" != refs/tags/* || ! "$GITHUB_REF_NAME" =~ ^v0\.1\.[1-9][0-9]*$ ]]; then
+            echo '::error::Run this workflow at a published Ardor release tag.'
+            exit 1
+          fi
+          test "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = false
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+  clap:
+    name: Build macOS Ardor CLAP
+    needs: validate
+    uses: ./.github/workflows/clap.yml
+    with:
+      version: ${{ needs.validate.outputs.version }}
+      runners: '["macos-26"]'
+
+  nam-clap:
+    name: Build macOS Ardor NAM CLAP
+    needs: validate
+    uses: ./.github/workflows/nam-clap.yml
+    with:
+      version: ${{ needs.validate.outputs.version }}
+      runners: '["macos-26"]'
+
+  attach:
+    name: Attach verified macOS packages
+    needs: [validate, clap, nam-clap]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/collect-clap-packages
+        with:
+          version: ${{ needs.validate.outputs.version }}
+          platforms: macos
+      - name: Upload macOS packages to this release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" artifacts/clap/* --clobber
