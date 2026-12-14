@@ -82,6 +82,34 @@ int main()
     std::cerr << "runtime active preset state was not cleared\n";
     return 1;
   }
+
+  // Verify explicit tmpfs-style runtimeDir operates completely outside dataRoot.
+  const fs::path explicitRuntime = root / "tmpfs-runtime";
+  fs::create_directories(explicitRuntime / "commands");
+  {
+    std::ofstream out(explicitRuntime / "commands" / "command-0001.json");
+    out << R"({"type":"reload_assets"})";
+  }
+  const auto explicitConsumed = ardor::consumeRuntimeCommandsAt(explicitRuntime);
+  if (explicitConsumed.size() != 1
+      || explicitConsumed[0].type != ardor::RuntimeCommandType::ReloadAssets) {
+    std::cerr << "explicit runtimeDir command consume failed\n";
+    return 1;
+  }
+  if (!ardor::writeRuntimeApplyResultAt(explicitRuntime, "apply-456", "applied", 1, 2, "", error)
+      || !fs::exists(explicitRuntime / "apply-results" / "apply-456.json")
+      || fs::exists(root / "runtime" / "apply-results" / "apply-456.json")) {
+    std::cerr << "explicit runtimeDir apply result leaked or failed\n";
+    return 1;
+  }
+  if (!ardor::writeRuntimeActivePresetAt(explicitRuntime, 1, 2, "Tmpfs", error)
+      || !fs::exists(explicitRuntime / "active-preset.json")
+      || !ardor::clearRuntimeActivePresetAt(explicitRuntime, error)
+      || fs::exists(explicitRuntime / "active-preset.json")) {
+    std::cerr << "explicit runtimeDir active preset lifecycle failed\n";
+    return 1;
+  }
+
   fs::remove_all(root);
   return 0;
 }

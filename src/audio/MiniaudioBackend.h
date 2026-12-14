@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -90,12 +91,11 @@ public:
 
   bool start(PedalEngine& engine, const RealtimeOptions& options);
   const std::string& lastError() const { return lastError_; }
-  // Fades the active program out, adopts a preconfigured engine at silence,
-  // then fades in without stopping the device. The caller keeps the previous
-  // engine alive until this returns.
-  // This is a control-thread-only operation. A stopped callback cannot retain
-  // the supplied engine: on device loss or timeout the backend is quiesced
-  // before this method returns.
+  // Single control-thread producer. nullopt means pending. Keep both
+  // engines alive until pollReplacement returns a result or stop completes.
+  std::optional<EngineReplaceResult> beginReplacement(PedalEngine& engine);
+  std::optional<EngineReplaceResult> pollReplacement();
+  // Synchronous convenience for stopped-session workflows.
   EngineReplaceResult replaceEngine(PedalEngine& engine);
   void stop();
   uint64_t callbackCount() const;

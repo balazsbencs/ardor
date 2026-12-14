@@ -6,6 +6,7 @@
 #include "ui/LvglUi.h"
 
 #include <SDL.h>
+#include <src/core/lv_obj_event_private.h>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -76,6 +77,13 @@ public:
     lv_obj_set_style_bg_opa(blocker_, LV_OPA_30, 0);
     lv_obj_set_style_bg_color(blocker_, lv_color_black(), 0);
     lv_obj_add_flag(blocker_, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(blocker_, LV_OBJ_FLAG_ADV_HITTEST);
+    lv_obj_add_event_cb(blocker_, [](lv_event_t* event) {
+      auto& window = *static_cast<DesktopWindow*>(lv_event_get_user_data(event));
+      auto* hit = lv_event_get_hit_test_info(event);
+      if (window.session_.navigating() && window.ui_.hitsPresetNavigation(*hit->point))
+        hit->res = false;
+    }, LV_EVENT_HIT_TEST, this);
     lv_obj_remove_flag(blocker_, LV_OBJ_FLAG_SCROLLABLE);
     resizeBlocker();
     update();

@@ -7,7 +7,8 @@
 namespace ardor {
 class PreviewSession {
 public:
-  PreviewSession(const std::filesystem::path& dataRoot, const EngineLoadOptions& options);
+  PreviewSession(const std::filesystem::path& dataRoot, const EngineLoadOptions& options,
+                 const std::filesystem::path& runtimeDir = {});
   void poll(PedalEngine& engine, Preset& preset, std::string& revision,
             int bank, int slot, std::size_t scene, const std::string& blocked,
             const std::vector<PresetSceneTarget>& performance = {});

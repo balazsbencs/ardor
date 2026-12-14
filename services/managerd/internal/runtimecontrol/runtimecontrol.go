@@ -64,20 +64,41 @@ type ActivePreset struct {
 	SceneRecalls           []SceneRecallStatus `json:"sceneRecalls,omitempty"`
 }
 
-func QueueAssetReload(dataRoot string) error {
-	return queue(dataRoot, Command{Type: TypeReloadAssets})
+// Store reads and writes ephemeral runtime IPC files inside one directory
+// (typically /run/ardor-pedal on tmpfs on device, or <dataRoot>/runtime in dev).
+type Store struct {
+	dir string
 }
 
-func QueueApplyPreset(dataRoot string, bank, slot int) error {
-	_, err := QueueApplyPresetWithID(dataRoot, bank, slot)
+func NewStore(runtimeDir string) Store {
+	return Store{dir: runtimeDir}
+}
+
+func ResolveDir(dataRoot, runtimeDir string) string {
+	if strings.TrimSpace(runtimeDir) != "" {
+		return runtimeDir
+	}
+	return filepath.Join(dataRoot, "runtime")
+}
+
+func (store Store) Dir() string {
+	return store.dir
+}
+
+func (store Store) QueueAssetReload() error {
+	return store.queue(Command{Type: TypeReloadAssets})
+}
+
+func (store Store) QueueApplyPreset(bank, slot int) error {
+	_, err := store.QueueApplyPresetWithID(bank, slot)
 	return err
 }
 
-func QueueApplyPresetWithID(dataRoot string, bank, slot int) (string, error) {
-	return QueueApplyPresetSceneWithID(dataRoot, bank, slot, "", "")
+func (store Store) QueueApplyPresetWithID(bank, slot int) (string, error) {
+	return store.QueueApplyPresetSceneWithID(bank, slot, "", "")
 }
 
-func QueueApplyPresetSceneWithID(dataRoot string, bank, slot int, sceneID, revision string) (string, error) {
+func (store Store) QueueApplyPresetSceneWithID(bank, slot int, sceneID, revision string) (string, error) {
 	id := fmt.Sprintf("apply-%d", time.Now().UnixNano())
 	status := ApplyStatus{
 		ID:        id,
@@ -86,14 +107,14 @@ func QueueApplyPresetSceneWithID(dataRoot string, bank, slot int, sceneID, revis
 		Slot:      slot,
 		UpdatedAt: time.Now().UTC().Format(time.RFC3339Nano),
 	}
-	if err := writeApplyStatus(dataRoot, status); err != nil {
+	if err := store.writeApplyStatus(status); err != nil {
 		return "", err
 	}
-	if err := queue(dataRoot, Command{ID: id, Type: TypeApplyPreset, Bank: bank, Slot: slot, SceneID: sceneID, Revision: revision}); err != nil {
+	if err := store.queue(Command{ID: id, Type: TypeApplyPreset, Bank: bank, Slot: slot, SceneID: sceneID, Revision: revision}); err != nil {
 		status.State = "rejected"
 		status.Message = err.Error()
 		status.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
-		_ = writeApplyStatus(dataRoot, status)
+		_ = store.writeApplyStatus(status)
 		return "", err
 	}
 	return id, nil
@@ -102,20 +123,20 @@ func QueueApplyPresetSceneWithID(dataRoot string, bank, slot int, sceneID, revis
 // QueueSceneRecall publishes a generation-bound, ephemeral performance command.
 // Scene recalls deliberately use a separate mailbox from durable control-plane
 // commands so they cannot be replayed as preset work after a restart.
-func QueueSceneRecall(dataRoot string, generation uint64, sceneID, requestID string) error {
+func (store Store) QueueSceneRecall(generation uint64, sceneID, requestID string) error {
 	if generation == 0 || sceneID == "" || requestID == "" {
 		return fmt.Errorf("scene recall requires generation, scene id, and request id")
 	}
-	return queueAt(filepath.Join(dataRoot, "runtime", "live-commands"), Command{
+	return queueAt(filepath.Join(store.dir, "live-commands"), Command{
 		Type: TypeRecallScene, Generation: generation, SceneID: sceneID, RequestID: requestID,
 	})
 }
 
-func ReadApplyStatus(dataRoot, id string) (ApplyStatus, error) {
+func (store Store) ReadApplyStatus(id string) (ApplyStatus, error) {
 	if !validApplyID(id) {
 		return ApplyStatus{}, os.ErrNotExist
 	}
-	body, err := os.ReadFile(filepath.Join(dataRoot, "runtime", "apply-results", id+".json"))
+	body, err := os.ReadFile(filepath.Join(store.dir, "apply-results", id+".json"))
 	if err != nil {
 		return ApplyStatus{}, err
 	}
@@ -129,8 +150,8 @@ func ReadApplyStatus(dataRoot, id string) (ApplyStatus, error) {
 	return status, nil
 }
 
-func ReadActivePreset(dataRoot string) (ActivePreset, error) {
-	body, err := os.ReadFile(filepath.Join(dataRoot, "runtime", "active-preset.json"))
+func (store Store) ReadActivePreset() (ActivePreset, error) {
+	body, err := os.ReadFile(filepath.Join(store.dir, "active-preset.json"))
 	if err != nil {
 		return ActivePreset{}, err
 	}
@@ -141,8 +162,44 @@ func ReadActivePreset(dataRoot string) (ActivePreset, error) {
 	return active, nil
 }
 
-func queue(dataRoot string, command Command) error {
-	return queueAt(filepath.Join(dataRoot, "runtime", "commands"), command)
+func (store Store) queue(command Command) error {
+	return queueAt(filepath.Join(store.dir, "commands"), command)
+}
+
+func (store Store) writeApplyStatus(status ApplyStatus) error {
+	directory := filepath.Join(store.dir, "apply-results")
+	if err := os.MkdirAll(directory, 0o755); err != nil {
+		return err
+	}
+	return writeJSONAtomic(filepath.Join(directory, status.ID+".json"), status)
+}
+
+func QueueAssetReload(dataRoot string) error {
+	return NewStore(filepath.Join(dataRoot, "runtime")).QueueAssetReload()
+}
+
+func QueueApplyPreset(dataRoot string, bank, slot int) error {
+	return NewStore(filepath.Join(dataRoot, "runtime")).QueueApplyPreset(bank, slot)
+}
+
+func QueueApplyPresetWithID(dataRoot string, bank, slot int) (string, error) {
+	return NewStore(filepath.Join(dataRoot, "runtime")).QueueApplyPresetWithID(bank, slot)
+}
+
+func QueueApplyPresetSceneWithID(dataRoot string, bank, slot int, sceneID, revision string) (string, error) {
+	return NewStore(filepath.Join(dataRoot, "runtime")).QueueApplyPresetSceneWithID(bank, slot, sceneID, revision)
+}
+
+func QueueSceneRecall(dataRoot string, generation uint64, sceneID, requestID string) error {
+	return NewStore(filepath.Join(dataRoot, "runtime")).QueueSceneRecall(generation, sceneID, requestID)
+}
+
+func ReadApplyStatus(dataRoot, id string) (ApplyStatus, error) {
+	return NewStore(filepath.Join(dataRoot, "runtime")).ReadApplyStatus(id)
+}
+
+func ReadActivePreset(dataRoot string) (ActivePreset, error) {
+	return NewStore(filepath.Join(dataRoot, "runtime")).ReadActivePreset()
 }
 
 func queueAt(directory string, command Command) error {
@@ -171,14 +228,6 @@ func queueAt(directory string, command Command) error {
 
 	finalPath := filepath.Join(directory, fmt.Sprintf("command-%020d-%s.json", time.Now().UnixNano(), filepath.Base(temporaryPath)))
 	return os.Rename(temporaryPath, finalPath)
-}
-
-func writeApplyStatus(dataRoot string, status ApplyStatus) error {
-	directory := filepath.Join(dataRoot, "runtime", "apply-results")
-	if err := os.MkdirAll(directory, 0o755); err != nil {
-		return err
-	}
-	return writeJSONAtomic(filepath.Join(directory, status.ID+".json"), status)
 }
 
 func writeJSONAtomic(path string, value any) error {

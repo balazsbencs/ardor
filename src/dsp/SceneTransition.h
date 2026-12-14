@@ -161,12 +161,14 @@ public:
   bool requestOverride(std::size_t targetIndex, float value) noexcept;
   bool publishSceneBank(const SceneTransitionProgram& program) noexcept;
 
-  void beginBlock() noexcept;
+  // True if targets changed, including the final ramp endpoint.
+  bool beginBlock() noexcept;
   void advanceFrame() noexcept;
 
   std::span<const float> currentValues() const noexcept { return currentValues_; }
   std::span<const SceneTransitionTarget> targets() const noexcept { return program_.targets; }
   float currentOutputTrimDb() const noexcept { return currentOutputTrimDb_; }
+  bool transitioning() const noexcept { return transitioning_; }
   std::uint64_t presetGeneration() const noexcept { return program_.presetGeneration; }
   SceneTransitionTelemetry telemetry() const noexcept;
 
@@ -203,6 +205,7 @@ private:
   std::uint32_t totalFrames_ = 0;
   std::uint8_t currentSceneIndex_ = 0;
   std::uint8_t destinationSceneIndex_ = 0;
+  bool valuesChanged_ = false;
   bool transitioning_ = false;
   bool prepared_ = false;
   // Audio publishes a coherent, bounded snapshot for control-thread readers.

@@ -5,11 +5,14 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 )
 
 type Config struct {
 	DataRoot                    string
+	RuntimeDir                  string
 	Bind                        string
 	Port                        int
 	AuthEnabled                 bool
@@ -35,6 +38,7 @@ type Config struct {
 func LoadFromEnv() (Config, error) {
 	cfg := Config{
 		DataRoot:              env("ARDOR_DATA_ROOT", "/opt/ardor-pedal"),
+		RuntimeDir:            strings.TrimSpace(os.Getenv("ARDOR_RUNTIME_DIR")),
 		Bind:                  env("ARDOR_API_BIND", "0.0.0.0"),
 		AuthEnabled:           env("ARDOR_API_AUTH", "on") != "off",
 		WiFiInterface:         env("ARDOR_WIFI_INTERFACE", "wlan0"),
@@ -80,6 +84,13 @@ func LoadFromEnv() (Config, error) {
 	}
 	cfg.Port = port
 	return cfg, nil
+}
+
+func (cfg Config) ResolvedRuntimeDir() string {
+	if strings.TrimSpace(cfg.RuntimeDir) != "" {
+		return cfg.RuntimeDir
+	}
+	return filepath.Join(cfg.DataRoot, "runtime")
 }
 
 func onOff(key, fallback string) (bool, error) {

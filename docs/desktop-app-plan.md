@@ -253,15 +253,16 @@ shared engine in a 48 kHz DAW session. It provides host-generated controls,
 fixed-quantum buffering of arbitrary host blocks, latency reporting, sequential
 WDW, parameter scene recall, native JSON preset loading, and per-instance DAW
 state containing the complete preset plus controls. Library selection and state
-restoration prepare on the main thread and ask the host for a restart; the audio
-callback does not load files or destroy engines.
+restoration prepare on the main thread. Equal-latency replacements crossfade
+inside the existing rate adapter. A latency change requests a host restart.
+The audio callback never loads files or destroys engines.
 
 This first slice uses the pinned native CLAP ABI to make its thread/restart
 contract explicit, while leaving the existing DPF Whammy plugin independent.
 Beta 2 embeds the shared LVGL editor in a native Mac Cocoa view, rendering to
 an instance-owned bitmap with Retina support and no SDL/audio-device owner.
-Live parameter changes update the running engine and per-project draft; chain
-and scene-definition edits use prepared replacements and host restarts. Native
+Live parameter changes update the running engine and per-project draft.
+Chain and scene-definition edits use the same prepared replacement path. Native
 GUI lifecycle/input/multiple-instance checks run in Mac CI, alongside renderer
 checks on both platforms. Linux editor embedding, common-rate conversion,
 portable embedded/relinkable assets, structural scene graphs, full validator

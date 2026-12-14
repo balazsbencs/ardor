@@ -12,12 +12,10 @@ const presets = [
 ---
 
 <section class="manual-simulator" data-manual-simulator aria-labelledby="manual-title">
-  <h1 id="manual-title" class="visually-hidden">Ardor interactive user manual</h1>
-
   <div class="manual-workspace">
     <div class="device-field">
-      <div class="field-rail" aria-hidden="true">
-        <span>TRY THE PEDAL</span>
+      <div class="field-rail">
+        <h1 id="manual-title">User manual</h1>
         <span><i></i><b data-rail-mode>PRESET MODE</b></span>
       </div>
 
@@ -202,9 +200,15 @@ const presets = [
     </aside>
   </div>
 
-  <section class="control-reference" aria-labelledby="reference-title">
+  <nav class="manual-sections" aria-label="Manual sections">
+    <a href="#controls">Controls</a>
+    <a href="#scenes-guide">Scenes</a>
+    <a href="#looper-guide">Looper</a>
+  </nav>
+
+  <section id="controls" class="control-reference" aria-labelledby="reference-title">
     <header>
-      <h2 id="reference-title">Every control, in context.</h2>
+      <h2 id="reference-title">Switches and controls.</h2>
       <p>The same four switches change roles in Looper mode. Tuner keeps one simple escape rule: any switch exits.</p>
     </header>
 
@@ -264,7 +268,7 @@ const presets = [
     display: flex;
     align-items: center;
     justify-content: space-between;
-    min-height: 2.7rem;
+    min-height: clamp(5rem, 8vw, 8rem);
     padding: 0 var(--sp-4);
     border-bottom: 1px solid var(--manual-rule);
     color: var(--manual-muted);
@@ -272,6 +276,12 @@ const presets = [
     font-size: 0.68rem;
     letter-spacing: 0.16em;
     line-height: 1;
+  }
+
+  .field-rail h1 {
+    margin: 0;
+    font-size: clamp(2.15rem, 6.6vw, 6.8rem);
+    letter-spacing: -.025em;
   }
 
   .field-rail > span:last-child {
@@ -1045,6 +1055,23 @@ const presets = [
     text-align: right;
   }
 
+  .manual-sections {
+    display: flex;
+    gap: clamp(1.5rem, 6vw, 5rem);
+    justify-content: center;
+    border-bottom: 1px solid var(--manual-rule);
+  }
+
+  .manual-sections a {
+    padding-block: 1rem;
+    color: var(--manual-muted);
+    font: 800 1.15rem/1.2 var(--font-display);
+    text-transform: uppercase;
+    letter-spacing: .05em;
+  }
+
+  .manual-sections a:hover { color: var(--manual-text); }
+
   .control-reference {
     max-width: 1240px;
     margin: 0 auto;
@@ -1060,9 +1087,9 @@ const presets = [
   }
 
   .control-reference h2 {
-    max-width: 12ch;
+    margin: 0;
     color: var(--manual-text);
-    font-size: var(--step-4);
+    font-size: var(--headline);
   }
 
   .control-reference p {
@@ -1107,7 +1134,7 @@ const presets = [
 
   @media (max-width: 1080px) {
     .manual-workspace {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .device-field {
@@ -1143,8 +1170,10 @@ const presets = [
   @media (max-width: 700px) {
     .field-rail {
       padding-inline: var(--sp-3);
+      min-height: 4.5rem;
       color: var(--manual-text);
-      font-size: 0.7rem;
+      font-size: 0.65rem;
+      letter-spacing: .04em;
     }
 
     .pedal-art {

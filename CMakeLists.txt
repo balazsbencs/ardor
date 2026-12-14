@@ -498,14 +498,26 @@ if(UNIX AND NOT APPLE)
   )
 endif()
 
-add_executable(pedal-poc apps/pedal-poc/main.cpp)
+add_library(ardor_pedal_runtime
+  apps/pedal-poc/DeviceRuntimeHelpers.cpp
+  apps/pedal-poc/PedalCli.cpp
+  apps/pedal-poc/PresetControlDispatch.cpp
+)
+target_include_directories(ardor_pedal_runtime PUBLIC apps/pedal-poc)
+target_compile_features(ardor_pedal_runtime PUBLIC cxx_std_20)
+target_link_libraries(ardor_pedal_runtime PUBLIC ardor_audio ardor_dsp ardor_control)
+
+add_executable(pedal-poc
+  apps/pedal-poc/main.cpp
+  apps/pedal-poc/ManagerUpdateClient.cpp
+)
 if(ARDOR_UI_BACKEND STREQUAL "fbdev")
   add_executable(ardor-splash apps/ardor-splash/main.cpp)
   target_compile_features(ardor-splash PRIVATE cxx_std_20)
 endif()
 target_compile_features(pedal-poc PRIVATE cxx_std_20)
 target_include_directories(pedal-poc PRIVATE ${miniaudio_SOURCE_DIR})
-target_link_libraries(pedal-poc PRIVATE ardor_audio ardor_dsp ardor_control ardor_looper_store)
+target_link_libraries(pedal-poc PRIVATE ardor_pedal_runtime ardor_audio ardor_dsp ardor_control ardor_looper_store)
 target_compile_definitions(pedal-poc PRIVATE
   ARDOR_VERSION="${ARDOR_VERSION}"
   ARDOR_COMMIT="${ARDOR_COMMIT}"
@@ -548,6 +560,9 @@ target_link_libraries(pedal-preset-activation-smoke PRIVATE ardor_audio ardor_ui
 
 add_executable(pedal-runtime-commands-smoke tests/runtime_commands_smoke.cpp)
 target_link_libraries(pedal-runtime-commands-smoke PRIVATE ardor_preset)
+
+add_executable(pedal-cli-dispatch-smoke tests/pedal_cli_dispatch_smoke.cpp)
+target_link_libraries(pedal-cli-dispatch-smoke PRIVATE ardor_pedal_runtime)
 
 add_executable(pedal-daisy-fx-catalog-smoke tests/daisy_fx_catalog_smoke.cpp)
 target_link_libraries(pedal-daisy-fx-catalog-smoke PRIVATE ardor_daisyfx)
@@ -970,6 +985,7 @@ add_test(NAME pedal-scene-plan-smoke COMMAND pedal-scene-plan-smoke)
 add_test(NAME pedal-scene-transition-smoke COMMAND pedal-scene-transition-smoke)
 add_test(NAME pedal-preset-activation-smoke COMMAND pedal-preset-activation-smoke)
 add_test(NAME pedal-runtime-commands-smoke COMMAND pedal-runtime-commands-smoke)
+add_test(NAME pedal-cli-dispatch-smoke COMMAND pedal-cli-dispatch-smoke)
 add_test(NAME pedal-daisy-fx-catalog-smoke COMMAND pedal-daisy-fx-catalog-smoke)
 add_test(NAME pedal-manager-effect-catalog-smoke COMMAND pedal-manager-effect-catalog-smoke)
 add_test(NAME pedal-daisy-fx-smoke COMMAND pedal-daisy-fx-smoke)

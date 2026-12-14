@@ -53,7 +53,7 @@ func previewWebSocket(cfg config.Config, auth *localauth.Store) http.HandlerFunc
 			}
 		}
 		dialer := net.Dialer{Timeout: time.Second}
-		runtime, err := dialer.DialContext(r.Context(), "unix", filepath.Join(cfg.DataRoot, "runtime", "preview.sock"))
+		runtime, err := dialer.DialContext(r.Context(), "unix", filepath.Join(cfg.ResolvedRuntimeDir(), "preview.sock"))
 		if err != nil {
 			_ = socket.Close(websocket.StatusTryAgainLater, "Live preview runtime is unavailable")
 			return

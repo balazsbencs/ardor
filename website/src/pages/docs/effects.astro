@@ -14,7 +14,7 @@ const rigBlocks = [...byCategory('amp'), ...byCategory('cabinet')];
 >
   <h2>Amp and cabinet</h2>
   <p>
-    These blocks are the core of the rig. Add your own amp captures and impulse responses in the
+    These blocks are the core of the rig. Add your own amp captures and impulse responses in the{' '}
     <a href={url('/docs/manager')}>manager</a>, then choose them in the block.
   </p>
   <div class="fx-details" style="--cat: var(--family-amp)">
@@ -63,18 +63,20 @@ const rigBlocks = [...byCategory('amp'), ...byCategory('cabinet')];
 
   <style>
     .fx-group {
-      margin-bottom: var(--sp-4);
-      scroll-margin-top: 5rem;
+      margin-block: var(--sp-5);
+      scroll-margin-top: 1rem;
     }
     .fx-group h3 {
       display: flex;
       align-items: center;
-      gap: 0.6rem;
+      gap: 0.8rem;
+      font-size: clamp(2rem, 4vw, 3.7rem);
+      color: var(--cat);
     }
     .swatch {
       width: 0.8rem;
       height: 0.8rem;
-      background: var(--cat);
+      background: currentColor;
     }
     .count {
       color: var(--muted);
@@ -88,11 +90,11 @@ const rigBlocks = [...byCategory('amp'), ...byCategory('cabinet')];
     }
     details {
       border: 1px solid var(--hairline);
-      border-top: 3px solid var(--cat);
-      background: linear-gradient(to bottom, color-mix(in srgb, var(--cat) 8%, var(--surface)), var(--surface) 3.5rem);
+      background: var(--surface);
       padding: 0 var(--sp-3);
     }
     details[open] {
+      border-color: var(--cat);
       padding-bottom: var(--sp-2);
     }
     summary {

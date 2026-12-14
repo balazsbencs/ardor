@@ -132,6 +132,7 @@ public:
   void endInteraction(bool requestUiRebuild = true);
   void beginParameterInteraction() { beginInteraction(); }
   void endParameterInteraction() { endInteraction(); }
+  bool hitsPresetNavigation(const lv_point_t& point) const;
   void selectPreset(UiState& state, std::size_t presetIndex);
   void selectBlock(UiState& state, std::size_t blockIndex);
   void selectLaneBlock(UiState& state, std::size_t rigIndex, std::size_t laneIndex,

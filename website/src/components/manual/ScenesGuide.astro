@@ -1,7 +1,6 @@
 <section class="scenes-guide" id="scenes-guide" aria-labelledby="scenes-title">
   <header>
-    <p>FOUR SOUNDS · ONE PREPARED RIG</p>
-    <h2 id="scenes-title">Change the whole moment with one switch.</h2>
+    <h2 id="scenes-title">One preset.<br />Four scenes.</h2>
     <span>Scenes recall values inside the current preset without reloading its audio engine.</span>
   </header>
 
@@ -29,16 +28,15 @@
 </section>
 
 <style>
-  .scenes-guide { padding: clamp(4rem, 8vw, 8rem) max(1.25rem, calc((100vw - 1180px) / 2)); color: var(--text-strong); background: var(--ground); }
+  .scenes-guide { padding: clamp(4rem, 8vw, 8rem) max(1.25rem, calc((100vw - 1180px) / 2)); color: var(--text-strong); background: var(--ground-2); }
   .scenes-guide > header { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(16rem, .7fr); gap: 1rem 4rem; align-items: end; padding-bottom: 2rem; border-bottom: 1px solid var(--hairline); }
-  .scenes-guide header p { grid-column: 1 / -1; margin: 0; color: var(--warn); font: 700 .74rem/1.2 var(--font-mono); letter-spacing: .14em; }
-  .scenes-guide h2 { margin: 0; max-width: 16ch; font-size: clamp(2.4rem, 6vw, 5.5rem); line-height: .93; letter-spacing: -.045em; }
+  .scenes-guide h2 { margin: 0; font-size: var(--headline); }
   .scenes-guide header span { color: var(--muted); font-size: 1.05rem; line-height: 1.6; }
   .scene-steps { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--hairline); }
   .scene-steps article { min-height: 15rem; padding: 1.5rem; border-right: 1px solid var(--hairline); }
   .scene-steps article:last-child { border-right: 0; }
-  .scene-steps b { color: var(--warn); font: 700 1rem/1 var(--font-mono); }
-  .scene-steps h3, .scene-notes h3 { margin: 3.5rem 0 .7rem; font-size: 1.1rem; }
+  .scene-steps b { color: var(--muted); font: 700 1rem/1 var(--font-mono); }
+  .scene-steps h3, .scene-notes h3 { margin: 3.5rem 0 .7rem; font-size: 1.6rem; }
   .scene-steps p, .scene-notes p { margin: 0; color: var(--muted); line-height: 1.65; }
   .scene-notes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3rem; padding-top: 2.5rem; }
   .scene-notes h3 { margin-top: 0; }

@@ -13,6 +13,7 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <limits>
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <utility>
@@ -152,6 +153,7 @@ public:
   // Prepared serial/WDW latency, excluding the host's fixed-quantum adapter.
   // Flexible graph hosts must account for their graph separately.
   size_t latencyFrames() const noexcept;
+  bool heavyForOverlap() const noexcept;
 
 private:
   std::atomic<float> inputGain_{1.0f};
@@ -188,6 +190,10 @@ private:
   std::atomic<std::size_t> sceneSnapshotCount_{0};
   std::atomic<std::uint64_t> sceneSnapshotSerial_{0};
   std::size_t sceneInputGainTarget_ = static_cast<std::size_t>(-1);
+  float cachedSceneInputGainDb_ = std::numeric_limits<float>::quiet_NaN();
+  float cachedSceneInputGainLinear_ = 1.0f;
+  float cachedSceneTrimDb_ = std::numeric_limits<float>::quiet_NaN();
+  float cachedSceneTrimLinear_ = 1.0f;
   float sampleRate_ = 48000.0f;
   float gainSmoothingCoefficient_ = 0.004157998f; // 5 ms at 48 kHz.
   float currentInputGain_ = 1.0f;
@@ -204,6 +210,8 @@ private:
   static StereoSample bypassMix(StereoSample dry, StereoSample wet, float wetMix);
   static bool limiterEngaged(float left, float right, bool enabled, float limit);
   static float applySafety(float sample, bool limiterEnabled, float safetyLimit);
+  static float cachedDbToLinear(float db, float& cachedDb, float& cachedLinear) noexcept;
+  void invalidateSceneGainCache() noexcept;
   bool applySceneValues() noexcept;
 };
 

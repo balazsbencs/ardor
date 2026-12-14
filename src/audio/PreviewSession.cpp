@@ -21,8 +21,9 @@ Json failure(const std::string& code, const std::string& message)
 }
 }
 
-PreviewSession::PreviewSession(const std::filesystem::path& root, const EngineLoadOptions& options)
-  : root_(root), options_(options), socket_(root), activationId_(identity()) {}
+PreviewSession::PreviewSession(const std::filesystem::path& root, const EngineLoadOptions& options,
+                               const std::filesystem::path& runtimeDir)
+  : root_(root), options_(options), socket_(root, runtimeDir), activationId_(identity()) {}
 
 void PreviewSession::restore()
 {

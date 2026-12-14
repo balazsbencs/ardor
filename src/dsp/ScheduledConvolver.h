@@ -5,6 +5,7 @@
 #include <complex>
 #include <cstddef>
 #include <vector>
+#include <memory>
 
 namespace ardor {
 
@@ -58,7 +59,7 @@ private:
   std::size_t partitionCount_ = 0;
   RealtimeFft fft_;
 
-  PreparedImpulse impulseSpectra_;
+  std::shared_ptr<const PreparedImpulse> impulseSpectra_;
   std::vector<SplitSpectrum> inputSpectra_;
   std::size_t newestInput_ = 0;
 

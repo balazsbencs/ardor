@@ -29,6 +29,8 @@ export ALSA_CARD
 : "${WDW_DRY_WORKER_CPU:=0}"
 : "${WDW_WET_WORKER_CPU:=1}"
 : "${TELEMETRY_FILE:=/run/ardor-pedal.telemetry}"
+: "${RUNTIME_DIR:=/run/ardor-pedal}"
+: "${AUDIO_READY_FILE:=/run/ardor-pedal.ready}"
 : "${CONTROL_DEVICES:=}"
 # Older pedal images pin event0/event1, but touchscreen and GPIO enumeration
 # can change across boots. Migrate only that shipped default to name discovery.
@@ -70,6 +72,10 @@ parallel_rig_args=""
   parallel_rig_args="--parallel-rigs --audio-cpu $AUDIO_CPU --rig-worker-cpu $RIG_WORKER_CPU --wdw-dry-worker-cpu $WDW_DRY_WORKER_CPU --wdw-wet-worker-cpu $WDW_WET_WORKER_CPU"
 telemetry_args=""
 [ -n "$TELEMETRY_FILE" ] && telemetry_args="--telemetry-file $TELEMETRY_FILE"
+runtime_dir_args=""
+[ -n "$RUNTIME_DIR" ] && runtime_dir_args="--runtime-dir $RUNTIME_DIR"
+audio_ready_args=""
+[ -n "$AUDIO_READY_FILE" ] && audio_ready_args="--audio-ready-file $AUDIO_READY_FILE"
 midi_args=""
 [ -n "$MIDI_DEVICE" ] && \
   midi_args="--midi-device $MIDI_DEVICE --midi-channel $MIDI_CHANNEL --midi-tuner-cc $MIDI_TUNER_CC"
@@ -145,6 +151,7 @@ run_supervised() {
   set_output_relay 0 || echo "Audio-output relay control is unavailable; outputs remain hardware-muted" >&2
   shutdown_supervisor() {
     set_output_relay 0
+    [ -n "$AUDIO_READY_FILE" ] && rm -f "$AUDIO_READY_FILE"
     amixer -q set 'Headphone' mute 2>/dev/null
     if [ -n "${APP:-}" ]; then
       kill "$APP" 2>/dev/null
@@ -178,6 +185,8 @@ run_supervised() {
     if [ -n "$INPUT_REFERENCE_DBU" ]; then
       set -- --input-reference-dbu "$INPUT_REFERENCE_DBU"
     fi
+    [ -n "$RUNTIME_DIR" ] && mkdir -p "$RUNTIME_DIR"
+    [ -n "$AUDIO_READY_FILE" ] && rm -f "$AUDIO_READY_FILE"
     "$PEDAL_BIN" \
       --realtime $ui_arg \
       --data-root "$DATA_ROOT" \
@@ -193,17 +202,34 @@ run_supervised() {
       "$@" \
       $parallel_rig_args \
       $telemetry_args \
+      $runtime_dir_args \
+      $audio_ready_args \
       $midi_args \
       $expression_args \
       $control_args &
     APP=$!
-    sleep 1
-    amixer -q set 'Headphone' unmute 2>/dev/null
-    if ! set_output_relay 1; then
-      echo "Refusing hardware unmute: $RELAY_ENABLE is unavailable" >&2
+    audio_ready=0
+    if [ -n "$AUDIO_READY_FILE" ]; then
+      while kill -0 "$APP" 2>/dev/null; do
+        if [ -f "$AUDIO_READY_FILE" ]; then
+          audio_ready=1
+          break
+        fi
+        sleep 0.1
+      done
+    else
+      sleep 1
+      kill -0 "$APP" 2>/dev/null && audio_ready=1
+    fi
+    if [ "$audio_ready" = "1" ] && kill -0 "$APP" 2>/dev/null; then
+      amixer -q set 'Headphone' unmute 2>/dev/null
+      if ! set_output_relay 1; then
+        echo "Refusing hardware unmute: $RELAY_ENABLE is unavailable" >&2
+      fi
     fi
     wait $APP
     app_status=$?
+    [ -n "$AUDIO_READY_FILE" ] && rm -f "$AUDIO_READY_FILE"
     set_output_relay 0
     echo "ardor-pedal exited ($app_status), respawning" >&2
     amixer -q set 'Headphone' mute 2>/dev/null
@@ -223,6 +249,7 @@ case "$1" in
   stop)
     echo "Stopping ardor-pedal"
     set_output_relay 0
+    [ -n "$AUDIO_READY_FILE" ] && rm -f "$AUDIO_READY_FILE"
     start-stop-daemon -K -p "$PID"
     killall ardor-pedal 2>/dev/null
     # Do not return while either process can still own ALSA. A prompt restart
