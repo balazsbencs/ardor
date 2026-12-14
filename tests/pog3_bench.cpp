@@ -4,6 +4,11 @@
 #include "daisyfx/pog3/Pog3Processor.h"
 #include "pog3_granular_reference.h"
 
+#if defined(_WIN32)
+#include <fcntl.h>
+#include <io.h>
+#endif
+
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -415,7 +420,7 @@ int main(int argc, char** argv) {
   try {
     using namespace ardor::pog3;
     const bool matched = argc == 3 && std::string_view(argv[1]) == "--freeze-matched";
-    const bool trace = argc == 3 && std::string_view(argv[1]) == "--freeze-trace";
+    const bool trace = argc == 2 && std::string_view(argv[1]) == "--freeze-trace";
     if (matched && std::string_view(argv[2]) != "forward" && std::string_view(argv[2]) != "reverse")
       throw std::runtime_error("matched order must be forward or reverse");
     std::ofstream file;
@@ -426,7 +431,7 @@ int main(int argc, char** argv) {
       file.open(argv[2]);
       if (!file) throw std::runtime_error("cannot create benchmark CSV");
     } else if (argc != 1 && !requireCProbe && !matched && !trace)
-      throw std::runtime_error("usage: pedal-pog3-bench [--csv path | --realtime-allocation | --freeze-matched forward|reverse | --freeze-trace output]");
+      throw std::runtime_error("usage: pedal-pog3-bench [--csv path | --realtime-allocation | --freeze-matched forward|reverse | --freeze-trace > output.f32]");
 #if defined(ARDOR_POG3_MALLOC_PROBE)
     if (requireCProbe && (!pog3_malloc_begin || !pog3_malloc_end))
       throw std::runtime_error("real-time C allocation probe was not loaded");
@@ -434,7 +439,7 @@ int main(int argc, char** argv) {
     if (requireCProbe) throw std::runtime_error("C allocation probe requires Linux/glibc");
 #endif
     auto& csv = file.is_open() ? static_cast<std::ostream&>(file) : std::cout;
-    csv << std::fixed << std::setprecision(3)
+    if (!trace) csv << std::fixed << std::setprecision(3)
         << "workload,callback_frames,callbacks,budget_us,median_us,p95_us,p99_us,p999_us,max_us,callback_allocations,preparation_allocated_bytes,reset_us,max_transforms_per_callback,worst_callback_index,worst_callback_end_mod_512,worst_callback_transforms,mean_us,over_budget_callbacks\n";
     std::vector<ardor::StereoSample> input(48000 * 4);
     std::vector<ardor::StereoSample> freezeInput(input.size());
@@ -455,8 +460,11 @@ int main(int argc, char** argv) {
       freezeInput[i] = {l + .1f * input[i].left, r + .1f * input[i].right};
     }
     if (trace) {
-      std::ofstream output(argv[2], std::ios::binary);
-      if (!output) throw std::runtime_error("cannot open matched trace");
+#if defined(_WIN32)
+      if (_setmode(_fileno(stdout), _O_BINARY) == -1)
+        throw std::runtime_error("cannot set binary trace mode");
+#endif
+      auto& output = std::cout;
       MatchedFreezeWorkload<MatchedMode::Off> processor;
       for (const auto sample : freezeInput) (void)processor.process(sample);
       processor.reset();
@@ -465,7 +473,7 @@ int main(int argc, char** argv) {
         for (const float value : {result.left, result.right})
           output.write(reinterpret_cast<const char*>(&value), sizeof(value));
       }
-      if (!output || !processor.healthy()) throw std::runtime_error("matched trace failed");
+      if (!output.flush() || !processor.healthy()) throw std::runtime_error("matched trace failed");
       std::cerr << "matched_trace,samples=" << freezeInput.size() * 2
                 << ",experimental_freeze=" << kExperimentalFreezeEnabled << '\n';
       return 0;

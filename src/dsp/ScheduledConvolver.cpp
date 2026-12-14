@@ -88,6 +88,7 @@ ScheduledConvolver::PreparedImpulse ScheduledConvolver::prepareImpulse(
 {
   if (impulse.size() != impulse_.size())
     throw std::invalid_argument("live convolution kernel must preserve impulse length");
+  const auto preparationFft = fft_;
   PreparedImpulse spectra(partitionCount_);
   std::vector<float> timeWorkspace(fftSize_, 0.0f);
   std::vector<std::complex<float>> freqWorkspace(frequencyBins_);
@@ -99,7 +100,7 @@ ScheduledConvolver::PreparedImpulse ScheduledConvolver::prepareImpulse(
     const std::size_t start = p * partition_;
     const std::size_t count = std::min(partition_, impulse.size() - start);
     std::copy_n(impulse.data() + start, count, timeWorkspace.data());
-    fft_.forwardReal(timeWorkspace.data(), freqWorkspace.data());
+    preparationFft.forwardReal(timeWorkspace.data(), freqWorkspace.data());
     auto& dest = spectra[p];
     dest.re.resize(frequencyBins_);
     dest.im.resize(frequencyBins_);

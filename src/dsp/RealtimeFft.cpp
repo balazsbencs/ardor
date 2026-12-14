@@ -22,9 +22,8 @@ inline bool isAligned16(const void* ptr) noexcept
   return (reinterpret_cast<std::uintptr_t>(ptr) & 15u) == 0;
 }
 
-// In-place radix-2 Cooley-Tukey fallback for tiny power-of-two sizes (< 32)
-// below PFFFT's minimum real transform size of 32.
-void transformSmallComplex(std::complex<float>* data, std::size_t n, bool inverse) noexcept
+// In-place radix-2 fallback for tiny sizes and concurrent large complex transforms.
+void transformRadix2(std::complex<float>* data, std::size_t n, bool inverse) noexcept
 {
   for (std::size_t i = 1, j = 0; i < n; ++i) {
     std::size_t bit = n >> 1;
@@ -35,15 +34,13 @@ void transformSmallComplex(std::complex<float>* data, std::size_t n, bool invers
   const double sign = inverse ? 1.0 : -1.0;
   for (std::size_t len = 2; len <= n; len <<= 1) {
     const double angle = sign * kTwoPi / static_cast<double>(len);
-    const std::complex<float> wlen(
-        static_cast<float>(std::cos(angle)),
-        static_cast<float>(std::sin(angle)));
+    const std::complex<double> wlen(std::cos(angle), std::sin(angle));
     for (std::size_t i = 0; i < n; i += len) {
-      std::complex<float> w(1.0f, 0.0f);
+      std::complex<double> w(1.0, 0.0);
       const std::size_t half = len >> 1;
       for (std::size_t j = 0; j < half; ++j) {
         const auto u = data[i + j];
-        const auto v = data[i + j + half] * w;
+        const auto v = data[i + j + half] * std::complex<float>(w);
         data[i + j] = u + v;
         data[i + j + half] = u - v;
         w *= wlen;
@@ -51,17 +48,6 @@ void transformSmallComplex(std::complex<float>* data, std::size_t n, bool invers
     }
   }
 }
-
-struct AlignedBuffer {
-  float* ptr = nullptr;
-  bool owned = false;
-
-  AlignedBuffer() = default;
-  AlignedBuffer(float* p, bool own) noexcept : ptr(p), owned(own) {}
-  ~AlignedBuffer() { if (owned && ptr) pffft_aligned_free(ptr); }
-  AlignedBuffer(const AlignedBuffer&) = delete;
-  AlignedBuffer& operator=(const AlignedBuffer&) = delete;
-};
 
 } // namespace
 
@@ -78,10 +64,10 @@ struct RealtimeFft::Plans {
   PFFFT_Setup* complexSetup = nullptr;
   // Preallocated 64-byte aligned work/scratch buffers for large sizes (> 4096)
   // so execution never risks overflowing small audio worker thread stacks and
-  // performs zero heap allocations in the uncontended case.
+  // performs zero heap allocations.
   float* largeWork = nullptr;
   float* largeScratch = nullptr;
-  mutable std::atomic_flag largeBusy = ATOMIC_FLAG_INIT;
+  mutable std::atomic_flag complexBusy = ATOMIC_FLAG_INIT;
 
   explicit Plans(std::size_t size) : n(size)
   {
@@ -115,20 +101,35 @@ struct RealtimeFft::Plans {
   }
 };
 
+RealtimeFft::RealtimeFft(const RealtimeFft& other)
+{
+  if (other.size_ > kMaxStackSize) prepare(other.size_);
+  else {
+    size_ = other.size_;
+    plans_ = other.plans_;
+  }
+}
+
+RealtimeFft& RealtimeFft::operator=(const RealtimeFft& other)
+{
+  if (this != &other) *this = RealtimeFft(other);
+  return *this;
+}
+
 void RealtimeFft::prepare(std::size_t size)
 {
   if (size == size_ && plans_) return;
   if (size >= 2 && (size & (size - 1)) != 0)
     throw std::invalid_argument("RealtimeFft requires a power-of-two size");
-  size_ = size;
   plans_ = size >= 2 ? std::make_shared<Plans>(size) : nullptr;
+  size_ = size;
 }
 
 void RealtimeFft::transform(std::vector<std::complex<float>>& values, bool inverse) const
 {
   if (!plans_ || values.size() != size_) return;
   if (size_ < kMinPffftSize) {
-    transformSmallComplex(values.data(), size_, inverse);
+    transformRadix2(values.data(), size_, inverse);
     if (inverse) {
       const float scale = 1.0f / static_cast<float>(size_);
       for (auto& x : values) x *= scale;
@@ -151,23 +152,17 @@ void RealtimeFft::transform(std::vector<std::complex<float>>& values, bool inver
       std::memcpy(data, scratch, 2 * size_ * sizeof(float));
     }
   } else {
-    const bool locked = !plans_->largeBusy.test_and_set(std::memory_order_acquire);
-    AlignedBuffer work(
-        locked ? plans_->largeWork
-               : static_cast<float*>(pffft_aligned_malloc(2 * size_ * sizeof(float))),
-        !locked);
-    if (aligned) {
-      pffft_transform_ordered(plans_->complexSetup, data, data, work.ptr, dir);
+    // SpectralPlan may be shared across renderers. A busy workspace must
+    // never make the other renderer wait or allocate on the audio thread.
+    if (plans_->complexBusy.test_and_set(std::memory_order_acquire)) {
+      transformRadix2(values.data(), size_, inverse);
     } else {
-      AlignedBuffer scratch(
-          locked ? plans_->largeScratch
-                 : static_cast<float*>(pffft_aligned_malloc(2 * size_ * sizeof(float))),
-          !locked);
-      std::memcpy(scratch.ptr, data, 2 * size_ * sizeof(float));
-      pffft_transform_ordered(plans_->complexSetup, scratch.ptr, scratch.ptr, work.ptr, dir);
-      std::memcpy(data, scratch.ptr, 2 * size_ * sizeof(float));
+      auto* buffer = aligned ? data : plans_->largeScratch;
+      if (!aligned) std::memcpy(buffer, data, 2 * size_ * sizeof(float));
+      pffft_transform_ordered(plans_->complexSetup, buffer, buffer, plans_->largeWork, dir);
+      if (!aligned) std::memcpy(data, buffer, 2 * size_ * sizeof(float));
+      plans_->complexBusy.clear(std::memory_order_release);
     }
-    if (locked) plans_->largeBusy.clear(std::memory_order_release);
   }
 
   if (inverse) {
@@ -182,7 +177,7 @@ void RealtimeFft::forwardReal(float* timeData, std::complex<float>* freqData) co
   if (size_ < kMinPffftSize) {
     std::complex<float> buf[kMinPffftSize];
     for (std::size_t i = 0; i < size_; ++i) buf[i] = {timeData[i], 0.0f};
-    transformSmallComplex(buf, size_, false);
+    transformRadix2(buf, size_, false);
     for (std::size_t k = 0; k <= size_ / 2; ++k) freqData[k] = buf[k];
     return;
   }
@@ -201,23 +196,15 @@ void RealtimeFft::forwardReal(float* timeData, std::complex<float>* freqData) co
       std::memcpy(out, scratch, size_ * sizeof(float));
     }
   } else {
-    const bool locked = !plans_->largeBusy.test_and_set(std::memory_order_acquire);
-    AlignedBuffer work(
-        locked ? plans_->largeWork
-               : static_cast<float*>(pffft_aligned_malloc(size_ * sizeof(float))),
-        !locked);
+    auto* work = plans_->largeWork;
+    auto* scratch = plans_->largeScratch;
     if (aligned) {
-      pffft_transform_ordered(plans_->realSetup, timeData, out, work.ptr, PFFFT_FORWARD);
+      pffft_transform_ordered(plans_->realSetup, timeData, out, work, PFFFT_FORWARD);
     } else {
-      AlignedBuffer scratch(
-          locked ? plans_->largeScratch
-                 : static_cast<float*>(pffft_aligned_malloc(size_ * sizeof(float))),
-          !locked);
-      std::memcpy(scratch.ptr, timeData, size_ * sizeof(float));
-      pffft_transform_ordered(plans_->realSetup, scratch.ptr, scratch.ptr, work.ptr, PFFFT_FORWARD);
-      std::memcpy(out, scratch.ptr, size_ * sizeof(float));
+      std::memcpy(scratch, timeData, size_ * sizeof(float));
+      pffft_transform_ordered(plans_->realSetup, scratch, scratch, work, PFFFT_FORWARD);
+      std::memcpy(out, scratch, size_ * sizeof(float));
     }
-    if (locked) plans_->largeBusy.clear(std::memory_order_release);
   }
 
   // PFFFT stores F(0) in out[0] and F(N/2) in out[1]; bins 1..N/2-1 are in place.
@@ -238,7 +225,7 @@ void RealtimeFft::inverseReal(std::complex<float>* freqData, float* timeData) co
       buf[k] = freqData[k];
       buf[size_ - k] = std::conj(freqData[k]);
     }
-    transformSmallComplex(buf, size_, true);
+    transformRadix2(buf, size_, true);
     for (std::size_t i = 0; i < size_; ++i) timeData[i] = buf[i].real();
     return;
   }
@@ -260,25 +247,17 @@ void RealtimeFft::inverseReal(std::complex<float>* freqData, float* timeData) co
       std::memcpy(timeData, scratch, size_ * sizeof(float));
     }
   } else {
-    const bool locked = !plans_->largeBusy.test_and_set(std::memory_order_acquire);
-    AlignedBuffer work(
-        locked ? plans_->largeWork
-               : static_cast<float*>(pffft_aligned_malloc(size_ * sizeof(float))),
-        !locked);
+    auto* work = plans_->largeWork;
+    auto* scratch = plans_->largeScratch;
     if (aligned) {
       in[1] = nyquist;
-      pffft_transform_ordered(plans_->realSetup, in, timeData, work.ptr, PFFFT_BACKWARD);
+      pffft_transform_ordered(plans_->realSetup, in, timeData, work, PFFFT_BACKWARD);
     } else {
-      AlignedBuffer scratch(
-          locked ? plans_->largeScratch
-                 : static_cast<float*>(pffft_aligned_malloc(size_ * sizeof(float))),
-          !locked);
-      std::memcpy(scratch.ptr, in, size_ * sizeof(float));
-      scratch.ptr[1] = nyquist;
-      pffft_transform_ordered(plans_->realSetup, scratch.ptr, scratch.ptr, work.ptr, PFFFT_BACKWARD);
-      std::memcpy(timeData, scratch.ptr, size_ * sizeof(float));
+      std::memcpy(scratch, in, size_ * sizeof(float));
+      scratch[1] = nyquist;
+      pffft_transform_ordered(plans_->realSetup, scratch, scratch, work, PFFFT_BACKWARD);
+      std::memcpy(timeData, scratch, size_ * sizeof(float));
     }
-    if (locked) plans_->largeBusy.clear(std::memory_order_release);
   }
 }
 
