@@ -63,7 +63,7 @@ vulnerabilities should be reported privately according to
 
 ## Requirements
 
-- CMake 3.20+
+- CMake 3.20+ and, for the optional build presets, Ninja
 - C++20 compiler
 - Git access during CMake configure, for `miniaudio` and `NeuralAmpModelerCore`
 - SDL2 for the LVGL desktop simulator (`ARDOR_UI_BACKEND=sdl`)

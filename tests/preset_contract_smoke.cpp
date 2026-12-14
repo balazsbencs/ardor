@@ -12,11 +12,9 @@
 #define ARDOR_PRESET_CONTRACT_CORPUS "tests/fixtures/preset-contract/corpus.json"
 #endif
 
-int main(int argc, char** argv)
+int main()
 {
-  const std::filesystem::path corpusPath = argc > 1
-    ? std::filesystem::path(argv[1])
-    : std::filesystem::path(ARDOR_PRESET_CONTRACT_CORPUS);
+  const std::filesystem::path corpusPath(ARDOR_PRESET_CONTRACT_CORPUS);
 
   std::ifstream input(corpusPath);
   if (!input) {
