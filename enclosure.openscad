@@ -135,7 +135,7 @@ module side_vent_cutouts() {
     for (side_x = [-1, box_width - wall_thickness - 1]) {
         for (i = [0 : vent_slot_count - 1]) {
             translate([side_x, y_start + i * vent_slot_pitch, vent_z_center])
-                rotate([0, 90, 0])
+                rotate([90, 0, 90])
                     linear_extrude(height = wall_thickness + 2)
                         rounded_slot_2d(vent_slot_w, vent_slot_h);
         }
@@ -249,7 +249,7 @@ module bottom_lid() {
         // Corner M3 lid bolts with flush counterbores
         lid_screw_offsets() {
             translate([0, 0, -1]) cylinder(d=3.4, h=wall_thickness + 2);
-            translate([0, 0, wall_thickness - 2.0]) cylinder(d=6.5, h=2.1);
+            translate([0, 0, -0.1]) cylinder(d=6.5, h=2.1);
         }
 
         // Raspberry Pi M2.5 mounting holes

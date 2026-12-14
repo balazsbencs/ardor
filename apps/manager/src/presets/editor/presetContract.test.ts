@@ -1,5 +1,4 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import fixture from "../../../../../tests/fixtures/preset-contract/corpus.json";
 import { describe, expect, it } from "vitest";
 import type { Asset, Preset } from "../../api/types";
 import { validatePreset, type AssetInventory } from "./presetValidation";
@@ -17,8 +16,7 @@ type ContractCorpus = {
   }>;
 };
 
-const corpusPath = resolve(__dirname, "../../../../../tests/fixtures/preset-contract/corpus.json");
-const corpus = JSON.parse(readFileSync(corpusPath, "utf8")) as ContractCorpus;
+const corpus = fixture as unknown as ContractCorpus;
 
 function makeAsset(kind: Asset["kind"], path: string): Asset {
   const filename = path.split("/").pop() ?? path;
@@ -34,7 +32,7 @@ function makeAsset(kind: Asset["kind"], path: string): Asset {
 const fixtureAssets: AssetInventory = {
   models: corpus.assets.models.map((path) => makeAsset("model", path)),
   irs: corpus.assets.irs.map((path) => makeAsset("ir", path)),
-  reverbIrs: corpus.assets.reverbIrs.map((path) => makeAsset("reverb-ir", path)),
+  reverbIrs: corpus.assets.reverbIrs.map((path) => makeAsset("ir", path)),
 };
 
 describe("cross-language preset validation contract corpus", () => {

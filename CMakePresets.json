@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 2,
   "cmakeMinimumRequired": {
     "major": 3,
     "minor": 20,
@@ -9,6 +9,7 @@
     {
       "name": "headless-release",
       "displayName": "Headless Release (CI / DSP tests)",
+      "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/headless-release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
@@ -18,6 +19,7 @@
     {
       "name": "sdl-release",
       "displayName": "SDL Simulator Release",
+      "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/sdl-release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
@@ -27,6 +29,7 @@
     {
       "name": "sdl-debug",
       "displayName": "SDL Simulator Debug",
+      "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/sdl-debug",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
@@ -36,6 +39,7 @@
     {
       "name": "clap-release",
       "displayName": "Full-Chain CLAP Plugin Release",
+      "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/clap-release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
