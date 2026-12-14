@@ -2,16 +2,20 @@
 
 All notable changes are generated from Conventional Commit messages.
 
-## [0.1.143](https://github.com/balazsbencs/ardor/compare/v0.1.141...v0.1.143) (2026-12-10)
+## [0.1.144](https://github.com/balazsbencs/ardor/compare/v0.1.141...v0.1.144) (2026-12-14)
 
 ### Features
 
 * **nam:** fix gain calibration safety and add per-block NAM input/output gain and output modes ([58ceb20](https://github.com/balazsbencs/ardor/commit/58ceb2052bed0c1a9ea71b5018b7002dce47c8c5))
 * **nam:** integrate NeuralAmpModeler-rs backend for Raspberry Pi 4 ([#172](https://github.com/balazsbencs/ardor/issues/172)) ([0c38d37](https://github.com/balazsbencs/ardor/commit/0c38d37dc42bc7abdd0433e7b4899d4eebfc0c44))
+* **website:** bring Headliner to the homepage, docs, and interactive manual ([d64d681](https://github.com/balazsbencs/ardor/commit/d64d68117ddcae774676582823f6fc541caa19e5))
 
 ### Bug Fixes
 
+* **dsp:** isolate FFT scratch, migrate trial builds and stream binary traces to stdout ([da1407d](https://github.com/balazsbencs/ardor/commit/da1407df82f0c153075397af3c10882a9dc59af6))
+* load preset fixtures directly, support CMake 3.20 and orient vents and lid counterbores ([157622a](https://github.com/balazsbencs/ardor/commit/157622af1d6d9d6a1645dea4bcc87409bf936d74))
 * **nam:** address PR review findings for calibration, A2 dual-tier modes, assignment gates, and soft limiter ([d8f5411](https://github.com/balazsbencs/ardor/commit/d8f5411917c1b5fbe5e6dcfa4da547149022ec2c))
+* **pedal:** gate relay unmute, move runtime IPC to tmpfs, cache idle scene gain, and async preset prep ([24694cd](https://github.com/balazsbencs/ardor/commit/24694cd826d44c49ab962962e4459af00b6622a5))
 
 ## [0.1.141](https://github.com/balazsbencs/ardor/compare/v0.1.140...v0.1.141) (2026-12-10)
 
