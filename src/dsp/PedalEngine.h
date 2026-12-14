@@ -153,6 +153,7 @@ public:
   // Prepared serial/WDW latency, excluding the host's fixed-quantum adapter.
   // Flexible graph hosts must account for their graph separately.
   size_t latencyFrames() const noexcept;
+  bool heavyForOverlap() const noexcept;
 
 private:
   std::atomic<float> inputGain_{1.0f};

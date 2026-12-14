@@ -1,5 +1,6 @@
 #define MINIAUDIO_IMPLEMENTATION
 #include "MiniaudioBackend.h"
+#include "EngineTransition.h"
 
 #include "miniaudio.h"
 
@@ -27,8 +28,8 @@ struct MiniaudioBackendState {
   ma_device device{};
   std::atomic<PedalEngine*> engine{nullptr};
   std::atomic<PedalEngine*> pendingEngine{nullptr};
-  std::atomic<bool> swapRequested{false};
-  std::atomic<bool> swapCompleted{false};
+  std::chrono::steady_clock::time_point swapDeadline;
+  bool realtimeBudget = false;
   std::atomic<bool> deviceStopped{false};
   std::atomic<bool> schedulerCaptureStarted{false};
   std::atomic<bool> schedulerCaptured{false};
@@ -54,10 +55,7 @@ struct MiniaudioBackendState {
   ma_uint32 inputFill = 0;
   ma_uint32 outputRead = 0;
   ma_uint32 outputAvailable = 0;
-  // Written only by the audio callback after construction.
-  enum class TransitionPhase { Normal, FadeOut, FadeIn } transitionPhase = TransitionPhase::Normal;
-  ma_uint32 transitionFrame = 0;
-  ma_uint32 transitionFrames = 512; // start() rounds the nominal 10 ms to whole blocks.
+  EngineTransition transition;
   std::vector<float> inputBlock;
   std::vector<float> leftBlock;
   std::vector<float> rightBlock;
@@ -226,19 +224,20 @@ void callback(ma_device* device, void* output, const void* input, ma_uint32 fram
 
   const auto start = std::chrono::steady_clock::now();
 
-  if (state->transitionPhase == MiniaudioBackendState::TransitionPhase::Normal
-      && state->swapRequested.load(std::memory_order_acquire)) {
-    state->transitionPhase = MiniaudioBackendState::TransitionPhase::FadeOut;
-    state->transitionFrame = 0;
-  }
+  // Render whole quanta on both paths. FIFO output is already mixed, so
+  // retiring an engine never discards captured input or buffered samples.
+  const auto render = [&] {
+    auto* next = state->pendingEngine.load(std::memory_order_acquire);
+    const bool overlap = !next || !state->realtimeBudget
+      || !(engine->heavyForOverlap() && next->heavyForOverlap());
+    if (state->transition.render(*engine, next, state->inputBlock.data(),
+                                 state->leftBlock.data(), state->rightBlock.data(), overlap)) {
+      engine = next;
+      state->engine.store(next, std::memory_order_release);
+      state->pendingEngine.store(nullptr, std::memory_order_release);
+    }
+  };
 
-  // The device normally invokes us with the prepared engine quantum. Process
-  // that block before emitting it, rather than feeding the FIFO after taking
-  // its output; this removes the otherwise unavoidable one-quantum latency.
-  // Preset fades stay on this path too. transitionFrames is rounded to a whole
-  // number of engine blocks, so the old engine reaches silence exactly at a
-  // callback boundary and the new engine can start the following block.
-  // Irregular device callbacks continue through the FIFO below.
   if (frameCount == state->blockSize
       && state->inputFill == 0
       && state->outputAvailable == 0) {
@@ -246,38 +245,13 @@ void callback(ma_device* device, void* output, const void* input, ma_uint32 fram
       state->inputBlock[i] = in[i * state->captureChannels + state->inputChannel];
       monitorInput(*state, state->inputBlock[i]);
     }
-    engine->processBlock(state->inputBlock.data(), state->leftBlock.data(), state->rightBlock.data(), frameCount);
+    render();
     for (ma_uint32 i = 0; i < frameCount; ++i) {
-      float transitionGain = 1.0f;
-      if (state->transitionPhase == MiniaudioBackendState::TransitionPhase::FadeOut) {
-        transitionGain = 1.0f - static_cast<float>(state->transitionFrame + 1)
-                                   / static_cast<float>(state->transitionFrames);
-      } else if (state->transitionPhase == MiniaudioBackendState::TransitionPhase::FadeIn) {
-        transitionGain = static_cast<float>(state->transitionFrame + 1)
-                         / static_cast<float>(state->transitionFrames);
-      }
       const float muteGain = nextMuteGain(*state);
-      const float left = state->leftBlock[i] * transitionGain * muteGain;
-      const float right = state->rightBlock[i] * transitionGain * muteGain;
+      const float left = state->leftBlock[i] * muteGain;
+      const float right = state->rightBlock[i] * muteGain;
       out[i * 2] = (state->outputChannel == OutputChannel::Right) ? 0.0f : left;
       out[i * 2 + 1] = (state->outputChannel == OutputChannel::Left) ? 0.0f : right;
-
-      if (state->transitionPhase == MiniaudioBackendState::TransitionPhase::FadeOut
-          && ++state->transitionFrame == state->transitionFrames) {
-        PedalEngine* replacement = state->pendingEngine.exchange(nullptr, std::memory_order_acq_rel);
-        if (replacement) {
-          state->engine.store(replacement, std::memory_order_release);
-          engine = replacement;
-        }
-        state->swapRequested.store(false, std::memory_order_release);
-        state->swapCompleted.store(true, std::memory_order_release);
-        state->transitionPhase = MiniaudioBackendState::TransitionPhase::FadeIn;
-        state->transitionFrame = 0;
-      } else if (state->transitionPhase == MiniaudioBackendState::TransitionPhase::FadeIn
-                 && ++state->transitionFrame == state->transitionFrames) {
-        state->transitionPhase = MiniaudioBackendState::TransitionPhase::Normal;
-        state->transitionFrame = 0;
-      }
     }
     recordCallbackTiming(*state, start, frameCount);
     return;
@@ -300,47 +274,14 @@ void callback(ma_device* device, void* output, const void* input, ma_uint32 fram
       }
     }
 
-    float transitionGain = 1.0f;
-    if (state->transitionPhase == MiniaudioBackendState::TransitionPhase::FadeOut) {
-      transitionGain = 1.0f - static_cast<float>(state->transitionFrame + 1)
-                                 / static_cast<float>(state->transitionFrames);
-    } else if (state->transitionPhase == MiniaudioBackendState::TransitionPhase::FadeIn) {
-      transitionGain = static_cast<float>(state->transitionFrame + 1)
-                       / static_cast<float>(state->transitionFrames);
-    }
     const float muteGain = nextMuteGain(*state);
-    left *= transitionGain * muteGain;
-    right *= transitionGain * muteGain;
+    left *= muteGain;
+    right *= muteGain;
     out[i * 2] = (state->outputChannel == OutputChannel::Right) ? 0.0f : left;
     out[i * 2 + 1] = (state->outputChannel == OutputChannel::Left) ? 0.0f : right;
 
-    if (state->transitionPhase == MiniaudioBackendState::TransitionPhase::FadeOut) {
-      if (++state->transitionFrame == state->transitionFrames) {
-        PedalEngine* replacement = state->pendingEngine.exchange(nullptr, std::memory_order_acq_rel);
-        if (replacement) {
-          // The old output FIFO and partial input quantum belong to the old
-          // program. They are inaudible at this point, so discard them before
-          // the first new-engine sample to keep the handoff block-aligned.
-          state->inputFill = 0;
-          state->outputRead = 0;
-          state->outputAvailable = 0;
-          state->engine.store(replacement, std::memory_order_release);
-          engine = replacement;
-        }
-        state->swapRequested.store(false, std::memory_order_release);
-        state->swapCompleted.store(true, std::memory_order_release);
-        state->transitionPhase = MiniaudioBackendState::TransitionPhase::FadeIn;
-        state->transitionFrame = 0;
-      }
-    } else if (state->transitionPhase == MiniaudioBackendState::TransitionPhase::FadeIn
-               && ++state->transitionFrame == state->transitionFrames) {
-      state->transitionPhase = MiniaudioBackendState::TransitionPhase::Normal;
-      state->transitionFrame = 0;
-    }
-
     if (state->inputFill == state->blockSize) {
-      engine->processBlock(state->inputBlock.data(), state->leftBlock.data(), state->rightBlock.data(),
-                           state->blockSize);
+      render();
       state->inputFill = 0;
       state->outputRead = 0;
       state->outputAvailable = state->blockSize;
@@ -477,10 +418,8 @@ bool MiniaudioBackend::start(PedalEngine& engine, const RealtimeOptions& options
   state_->sampleRate = static_cast<double>(options.sampleRate);
   state_->budgetMs = static_cast<double>(options.blockSize) / static_cast<double>(options.sampleRate) * 1000.0;
   state_->blockSize = options.blockSize;
-  constexpr ma_uint32 kNominalTransitionFrames = 480;
-  state_->transitionFrames = std::max(
-      options.blockSize,
-      ((kNominalTransitionFrames + options.blockSize - 1) / options.blockSize) * options.blockSize);
+  state_->transition.prepare(options.blockSize, options.sampleRate);
+  state_->realtimeBudget = options.requireRealtimeScheduler;
   state_->audioCpu = options.audioCpu;
   state_->inputBlock.assign(options.blockSize, 0.0f);
   state_->leftBlock.assign(options.blockSize, 0.0f);
@@ -637,13 +576,13 @@ bool MiniaudioBackend::start(PedalEngine& engine, const RealtimeOptions& options
   return true;
 }
 
-EngineReplaceResult MiniaudioBackend::replaceEngine(PedalEngine& engine)
+std::optional<EngineReplaceResult> MiniaudioBackend::beginReplacement(PedalEngine& engine)
 {
   if (!state_) {
     return EngineReplaceResult::DeviceStopped;
   }
 
-  if (state_->swapRequested.load(std::memory_order_acquire)) {
+  if (state_->pendingEngine.load(std::memory_order_acquire)) {
     return EngineReplaceResult::Busy;
   }
   if (state_->deviceStopped.load(std::memory_order_acquire)
@@ -651,23 +590,35 @@ EngineReplaceResult MiniaudioBackend::replaceEngine(PedalEngine& engine)
     stop();
     return EngineReplaceResult::DeviceStopped;
   }
-  state_->swapCompleted.store(false, std::memory_order_release);
+  state_->swapDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
   state_->pendingEngine.store(&engine, std::memory_order_release);
-  state_->swapRequested.store(true, std::memory_order_release);
-  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-  while (!state_->swapCompleted.load(std::memory_order_acquire)) {
-    if (state_->deviceStopped.load(std::memory_order_acquire)
-        || ma_device_get_state(&state_->device) != ma_device_state_started) {
-      stop();
-      return EngineReplaceResult::DeviceStopped;
-    }
-    if (std::chrono::steady_clock::now() >= deadline) {
-      stop();
-      return EngineReplaceResult::TimedOut;
-    }
-    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  return std::nullopt;
+}
+
+std::optional<EngineReplaceResult> MiniaudioBackend::pollReplacement()
+{
+  if (!state_) return EngineReplaceResult::DeviceStopped;
+  if (!state_->pendingEngine.load(std::memory_order_acquire)) return EngineReplaceResult::Activated;
+  if (state_->deviceStopped.load(std::memory_order_acquire)
+      || ma_device_get_state(&state_->device) != ma_device_state_started) {
+    stop();
+    return EngineReplaceResult::DeviceStopped;
   }
-  return EngineReplaceResult::Activated;
+  if (std::chrono::steady_clock::now() >= state_->swapDeadline) {
+    stop();
+    return EngineReplaceResult::TimedOut;
+  }
+  return std::nullopt;
+}
+
+EngineReplaceResult MiniaudioBackend::replaceEngine(PedalEngine& engine)
+{
+  auto result = beginReplacement(engine);
+  while (!result) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    result = pollReplacement();
+  }
+  return *result;
 }
 
 void MiniaudioBackend::stop()

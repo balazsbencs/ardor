@@ -48,6 +48,13 @@ bool buildWdwRoutingProgram(const ChainPlan& dryPlan, const ChainPlan& wetPlan,
                            std::unique_ptr<WdwRoutingProgram>& program,
                            WdwRoutingBuildReport& report, std::string& error);
 
+// The destination must be unpublished and discarded on failure.
+bool prepareFreshWdwRouting(PedalEngine& engine, const ChainPlan& dryPlan,
+                            const ChainPlan& wetPlan,
+                            const WdwRoutingBuildOptions& options,
+                            WdwRoutingBuildReport& report, std::string& error,
+                            SceneTransitionProgram* scenes = nullptr);
+
 // Convenience activation helper matching applyChainPlan.  The candidate is
 // fully prepared in a temporary PedalEngine and published only after all WDW
 // validation, model/IR loading, latency derivation, and worker setup pass.

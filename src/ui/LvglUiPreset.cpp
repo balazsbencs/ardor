@@ -196,6 +196,15 @@ void onPresetNameCancelClicked(lv_event_t* event)
 
 } // namespace
 
+bool LvglUi::hitsPresetNavigation(const lv_point_t& point) const
+{
+  const auto hit = [&](lv_obj_t* button) {
+    return button && lv_obj_is_visible(button) && lv_obj_hit_test(button, &point);
+  };
+  return hit(bankDownButton_) || hit(bankUpButton_)
+      || std::any_of(presetCardButtons_.begin(), presetCardButtons_.end(), hit);
+}
+
 void LvglUi::selectPreset(UiState& state, std::size_t presetIndex)
 {
   if (actions_.selectPreset) {

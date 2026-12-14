@@ -450,6 +450,10 @@ int main(int argc, char** argv)
       const std::filesystem::path runtimeDir = args.runtimeDir.empty()
         ? ardor::defaultRuntimeDir(args.dataRoot) : args.runtimeDir;
       clearAudioReadyFile(args.audioReadyFile);
+      // Declared first so even an early return stops audio before either
+      // side of an unfinished handoff is destroyed.
+      std::optional<ardor::AsyncPresetPreparationResult> replacing;
+      std::uint64_t draftToken = 0;
       ardor::MiniaudioBackend backend;
       if (!backend.start(*liveEngine, options)) {
         std::cerr << "Failed to start realtime audio";
@@ -460,6 +464,7 @@ int main(int argc, char** argv)
       waitForFirstAudioCallback(backend);
       writeAudioReadyFile(args.audioReadyFile);
       ardor::AsyncPresetPreparer presetPreparer;
+      presetPreparer.prewarmBank({args.bank, args.slot}, args.dataRoot, loadOptions);
       DeviceRecoveryController deviceRecovery;
       managerPreview = std::make_unique<ardor::PreviewSession>(args.dataRoot, loadOptions, runtimeDir);
 
@@ -812,7 +817,7 @@ int main(int argc, char** argv)
               ardor::enterLooperMode(uiState);
               return;
             }
-            if (!ardor::previewIsSynchronized(uiState) || uiState.dirty) {
+            if (replacing || draftToken || !ardor::previewIsSynchronized(uiState) || uiState.dirty) {
               ardor::setUiStatus(uiState, "Save preset changes before opening Looper", true);
               return;
             }
@@ -1560,44 +1565,14 @@ int main(int argc, char** argv)
       };
       while (running && !audioRestartRequested.load(std::memory_order_relaxed)) {
 #if defined(ARDOR_HAS_UI)
-        if (restorePresetAfterLoopClose && !looperController.sessionLocked()
-            && loopReturnPreset) {
-          auto activationPreset = *loopReturnPreset;
-          if (activationPreset.sceneSet && !loopReturnSceneId.empty())
-            activationPreset.sceneSet->defaultSceneId = loopReturnSceneId;
+        if (!replacing && !draftToken && restorePresetAfterLoopClose
+            && !looperController.sessionLocked() && loopReturnPreset) {
           interruptManagerPreview("The active preset is changing");
-          const auto activation = ardor::prepareAndActivateDraft(
-            liveEngine, activationPreset, args.dataRoot, loadOptions,
-            static_cast<float>(controls.masterVolume) / 100.0f,
-            [&](ardor::PedalEngine& prepared) { return backend.replaceEngine(prepared); });
-          if (activation.activated()) {
-            managerControlAltered = false;
-            managerPerformanceTargets.clear();
-            activePreset = std::move(*loopReturnPreset);
-            activePresetRevision = std::move(loopReturnRevision);
-            loopReturnSceneId.clear();
-            synchronizeFootswitchScenes(true);
-            loopReturnPreset.reset();
-            restorePresetAfterLoopClose = false;
-            activeLoopId.clear();
-            activeLoopName.clear();
-            activeLoopSource = {
-              activeSelection.bank, activeSelection.slot, activePreset.name,
-            };
-            liveEngine->setEffectsBypassed(runtime.effectsBypassed());
-#if defined(__linux__)
-            expressionFilter.reset();
-            expressionPickup.reset();
-            loadPresetMidiMappings();
-#endif
-            ardor::setUiStatus(uiState, "Loop session closed");
-          } else if (activation.replacementResult != ardor::EngineReplaceResult::Busy) {
-            restorePresetAfterLoopClose = false;
-            ardor::setUiStatus(uiState, "Could not restore preset after loop: "
-                                         + (activation.error.empty()
-                                              ? std::string{replaceResultName(activation.replacementResult)}
-                                              : activation.error), true);
-          }
+          std::vector<ardor::AsyncPresetRequest> superseded;
+          draftToken = presetPreparer.submit({
+            activeSelection, args.dataRoot, loadOptions, {}, loopReturnSceneId, {}, *loopReturnPreset,
+          }, &superseded);
+          publishSupersededRequests(superseded);
         }
 
         if (looperSaveFuture.valid()
@@ -1622,7 +1597,7 @@ int main(int argc, char** argv)
           }
         }
 
-        if (requestedLoopLoadId) {
+        if (requestedLoopLoadId && !replacing && !draftToken) {
           std::vector<ardor::AsyncPresetRequest> superseded;
           presetPreparer.cancelPending(&superseded);
           publishSupersededRequests(superseded);
@@ -1732,7 +1707,7 @@ int main(int argc, char** argv)
 #else
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
 #endif
-        if (backend.deviceStopped()) {
+        if (!replacing && backend.deviceStopped()) {
           interruptManagerPreview("Audio is unavailable");
           const bool startingRecovery = !deviceRecovery.pending();
           if (startingRecovery) {
@@ -2048,87 +2023,21 @@ int main(int argc, char** argv)
           if (uiState.masterVolume != controls.masterVolume) {
             ardor::setMasterVolume(uiState, controls.masterVolume);
           }
-          if (const auto* pendingPreview = ardor::pendingStructuralPreview(uiState)) {
-            std::vector<ardor::AsyncPresetRequest> superseded;
-            presetPreparer.cancelPending(&superseded);
-            publishSupersededRequests(superseded);
-            const auto operation = pendingPreview->operation;
-            const auto blockCount = uiState.bank.presets[uiState.activePreset].blocks.size();
-            const auto preparationStarted = std::chrono::steady_clock::now();
-            std::optional<std::chrono::steady_clock::time_point> activationStarted;
+          if (!replacing && !draftToken && ardor::pendingStructuralPreview(uiState)) {
             auto previewPreset = ardor::activePresetToPreset(uiState);
-            const auto authoredDefault = previewPreset.sceneSet ? previewPreset.sceneSet->defaultSceneId : std::string{};
+            std::string sceneId;
             if (previewPreset.sceneSet) {
               const auto identity = liveEngine->sceneTransitionTelemetry().destinationIdentity;
               for (const auto& scene : previewPreset.sceneSet->scenes) {
-                if (ardor::sceneIdentity(scene.id) == identity) previewPreset.sceneSet->defaultSceneId = scene.id;
+                if (ardor::sceneIdentity(scene.id) == identity) sceneId = scene.id;
               }
             }
             interruptManagerPreview("The active preset is changing");
-            const auto activation = ardor::prepareAndActivateDraft(
-              liveEngine, previewPreset, args.dataRoot,
-              loadOptions, static_cast<float>(controls.masterVolume) / 100.0f,
-              [&](ardor::PedalEngine& prepared) {
-                activationStarted = std::chrono::steady_clock::now();
-                return backend.replaceEngine(prepared);
-              });
-            const auto completedAt = std::chrono::steady_clock::now();
-            const auto preparationMs = std::chrono::duration<double, std::milli>(
-              (activationStarted.has_value() ? *activationStarted : completedAt) - preparationStarted).count();
-            const auto activationMs = activationStarted.has_value()
-              ? std::chrono::duration<double, std::milli>(completedAt - *activationStarted).count() : 0.0;
-            const auto totalMs = std::chrono::duration<double, std::milli>(
-              completedAt - preparationStarted).count();
-            std::cerr << std::fixed << std::setprecision(1)
-                      << "Live chain preview operation='" << operation << "' bank=" << activeSelection.bank
-                      << " slot=" << activeSelection.slot << " blocks=" << blockCount
-                      << " prepare_ms=" << preparationMs << " activate_ms=" << activationMs
-                      << " total_ms=" << totalMs << " result="
-                      << (activation.activated() ? "activated" : "rejected") << "\n" << std::defaultfloat;
-            if (totalMs > 500.0) {
-              std::cerr << "Slow live chain preview: " << totalMs << "ms operation='" << operation << "'\n";
-            }
-            if (activation.activated()) {
-              managerControlAltered = false;
-              managerPerformanceTargets.clear();
-              runtime.changePreset();
-              liveEngine->setEffectsBypassed(runtime.effectsBypassed());
-              if (previewPreset.sceneSet) previewPreset.sceneSet->defaultSceneId = authoredDefault;
-              activePreset = std::move(previewPreset);
-              runtimePresetAvailable = true;
-              activePresetRevision.clear();
-              if (!uiState.dirty) {
-                try {
-                  std::string revision;
-                  const auto stored = store.loadOrEmpty({uiState.activeBank, static_cast<int>(uiState.activePreset)}, &revision);
-                  if (ardor::samePreset(stored, activePreset)) activePresetRevision = std::move(revision);
-                } catch (const std::exception&) {
-                  // Leave this runtime unmatched if the slot changed or became unavailable.
-                }
-              }
-              publishedSceneDraft = uiState.sceneDraftRevision;
-              synchronizeFootswitchScenes(false);
-#if defined(__linux__)
-              expressionTargetWarningPrinted = false;
-              loadPresetMidiMappings();
-#endif
-              // Repairing an unavailable preset through a structural edit
-              // makes that draft the audible selection for subsequent saves
-              // and navigation.
-              activeSelection = {uiState.activeBank, static_cast<int>(uiState.activePreset)};
-              args.bank = activeSelection.bank;
-              args.slot = activeSelection.slot;
-              controls.activeSlot = activeSelection.slot;
-              auto telemetry = uiState.telemetry;
-              telemetry.bypassed = runtime.effectsBypassed();
-              ardor::updateRealtimeTelemetry(uiState, telemetry);
-              ardor::completeStructuralPreview(uiState);
-            } else {
-              const std::string reason = activation.error.empty()
-                ? replaceResultName(activation.replacementResult) : activation.error;
-              std::cerr << "Live chain preview failed: " << reason << "\n";
-              ardor::failStructuralPreview(uiState, reason);
-            }
+            std::vector<ardor::AsyncPresetRequest> superseded;
+            draftToken = presetPreparer.submit({
+              activeSelection, args.dataRoot, loadOptions, {}, sceneId, {}, std::move(previewPreset),
+            }, &superseded);
+            publishSupersededRequests(superseded);
           }
           syncSceneDraft();
         }
@@ -2149,6 +2058,7 @@ int main(int argc, char** argv)
         }
 #endif
         std::string previewBlocked = remoteRecallBlock();
+        if (replacing || draftToken) previewBlocked = "The active preset is changing";
         if (previewBlocked.empty() && (!runtimePresetAvailable || managerControlAltered))
           previewBlocked = "Reload the preset to resolve pedal performance edits";
         if (previewBlocked.empty() && looperController.sessionLocked())
@@ -2241,8 +2151,8 @@ int main(int argc, char** argv)
           }
 #endif
         }
-        const int nextBank = requestedBank.exchange(-1, std::memory_order_relaxed);
-        const int nextSlot = requestedSlot.exchange(-1, std::memory_order_relaxed);
+        const int nextBank = draftToken ? -1 : requestedBank.exchange(-1, std::memory_order_relaxed);
+        const int nextSlot = draftToken ? -1 : requestedSlot.exchange(-1, std::memory_order_relaxed);
         if (nextSlot >= 0) {
           const std::string applyId = std::move(requestedApplyId);
           const std::string applySceneId = std::move(requestedApplySceneId);
@@ -2307,7 +2217,11 @@ int main(int argc, char** argv)
           }
         }
 
-        while (auto prepared = presetPreparer.pollResult()) {
+        for (;;) {
+          const bool submitted = replacing.has_value();
+          auto prepared = submitted ? std::exchange(replacing, std::nullopt) : presetPreparer.pollResult();
+          if (!prepared) break;
+          const bool draft = prepared->token == draftToken;
           if (prepared->superseded) {
             publishApplyResult(prepared->applyId, "superseded", prepared->selection.bank,
                                prepared->selection.slot, "a newer apply request replaced it");
@@ -2318,7 +2232,7 @@ int main(int argc, char** argv)
           const std::string& applyId = prepared->applyId;
           const std::string& applySceneId = prepared->sceneId;
           const std::string& applyRevision = prepared->revision;
-          if (!applyId.empty()) {
+          if (!submitted && !applyId.empty()) {
             std::string blocked;
             if (tunerMode) blocked = "Tuner is active.";
             else if (looperController.sessionLocked()) blocked = "Close the loop session before applying a preset.";
@@ -2332,7 +2246,7 @@ int main(int argc, char** argv)
               continue;
             }
           }
-          if (tunerMode) {
+          if (!submitted && !draft && tunerMode) {
             presetPreparer.retireEngine(std::move(prepared->engine));
             if (!deferredTunerApplyId.empty()) {
               publishApplyResult(deferredTunerApplyId, "superseded", deferredTunerBank,
@@ -2345,6 +2259,18 @@ int main(int argc, char** argv)
             deferredTunerRevision = applyRevision;
             continue;
           }
+#if defined(ARDOR_HAS_UI)
+          if (draft && !prepared->engine) {
+            draftToken = 0;
+            if (restorePresetAfterLoopClose) {
+              restorePresetAfterLoopClose = false;
+              ardor::setUiStatus(uiState, "Could not restore preset after loop: " + prepared->error, true);
+            } else {
+              ardor::failStructuralPreview(uiState, prepared->error);
+            }
+            continue;
+          }
+#endif
           if (prepared->loadFailed) {
             std::cerr << "Preset switch rejected before activation: " << prepared->error << "\n";
             publishApplyResult(applyId, "rejected", targetBank, targetSlot, prepared->error);
@@ -2379,14 +2305,103 @@ int main(int argc, char** argv)
             continue;
           }
 
-          interruptManagerPreview("The active preset is changing");
-          std::unique_ptr<ardor::PedalEngine> retiredEngine;
-          const auto activation = ardor::activatePreparedPreset(
-            liveEngine, activeSelection, std::move(prepared->engine), prepared->selection,
-            static_cast<float>(controls.masterVolume) / 100.0f,
-            [&](ardor::PedalEngine& candidate) { return backend.replaceEngine(candidate); },
-            &retiredEngine);
-          presetPreparer.retireEngine(std::move(retiredEngine));
+          if (!submitted) interruptManagerPreview("The active preset is changing");
+          ardor::PresetActivationOutcome activation;
+          if (!submitted && liveEngine->looperSessionOpen()) {
+            activation.status = ardor::PresetActivationStatus::LooperLocked;
+            activation.error = "close the loop session before changing presets";
+          } else {
+            prepared->engine->setMasterVolume(static_cast<float>(controls.masterVolume) / 100.0f);
+            const auto result = submitted ? backend.pollReplacement()
+                                          : backend.beginReplacement(*prepared->engine);
+            if (!result) {
+              replacing = std::move(prepared);
+              break;
+            }
+            activation.replacementResult = *result;
+            if (*result == ardor::EngineReplaceResult::Activated) {
+              activation.status = ardor::PresetActivationStatus::Activated;
+              liveEngine.swap(prepared->engine);
+              if (!draft) activeSelection = prepared->selection;
+            } else {
+              activation.status = ardor::PresetActivationStatus::BackendRejected;
+            }
+          }
+          presetPreparer.retireEngine(std::move(prepared->engine));
+#if defined(ARDOR_HAS_UI)
+          if (draft && restorePresetAfterLoopClose) {
+            draftToken = 0;
+            if (!activation.activated()) {
+              restorePresetAfterLoopClose = false;
+              ardor::setUiStatus(uiState, "Could not restore preset after loop: "
+                + std::string{replaceResultName(activation.replacementResult)}, true);
+              continue;
+            }
+            managerControlAltered = false;
+            managerPerformanceTargets.clear();
+            activePreset = std::move(*loopReturnPreset);
+            activePresetRevision = std::move(loopReturnRevision);
+            loopReturnSceneId.clear();
+            synchronizeFootswitchScenes(true);
+            loopReturnPreset.reset();
+            restorePresetAfterLoopClose = false;
+            activeLoopId.clear();
+            activeLoopName.clear();
+            activeLoopSource = {
+              activeSelection.bank, activeSelection.slot, activePreset.name,
+            };
+            liveEngine->setEffectsBypassed(runtime.effectsBypassed());
+#if defined(__linux__)
+            expressionFilter.reset();
+            expressionPickup.reset();
+            loadPresetMidiMappings();
+#endif
+            ardor::setUiStatus(uiState, "Loop session closed");
+            continue;
+          }
+          if (draft) {
+            draftToken = 0;
+            if (activation.activated()) {
+              managerControlAltered = false;
+              managerPerformanceTargets.clear();
+              runtime.changePreset();
+              liveEngine->setEffectsBypassed(runtime.effectsBypassed());
+              activePreset = std::move(prepared->preset);
+              runtimePresetAvailable = true;
+              activePresetRevision.clear();
+              if (!uiState.dirty) {
+                try {
+                  std::string revision;
+                  const auto stored = store.loadOrEmpty({uiState.activeBank, static_cast<int>(uiState.activePreset)}, &revision);
+                  if (ardor::samePreset(stored, activePreset)) activePresetRevision = std::move(revision);
+                } catch (const std::exception&) {
+                  // Leave this runtime unmatched if the slot changed or became unavailable.
+                }
+              }
+              publishedSceneDraft = uiState.sceneDraftRevision;
+              synchronizeFootswitchScenes(false);
+#if defined(__linux__)
+              expressionTargetWarningPrinted = false;
+              loadPresetMidiMappings();
+#endif
+              // Repairing an unavailable preset through a structural edit
+              // makes that draft the audible selection for subsequent saves
+              // and navigation.
+              activeSelection = {uiState.activeBank, static_cast<int>(uiState.activePreset)};
+              args.bank = activeSelection.bank;
+              args.slot = activeSelection.slot;
+              controls.activeSlot = activeSelection.slot;
+              auto telemetry = uiState.telemetry;
+              telemetry.bypassed = runtime.effectsBypassed();
+              ardor::updateRealtimeTelemetry(uiState, telemetry);
+              ardor::completeStructuralPreview(uiState);
+            } else {
+              ardor::failStructuralPreview(uiState, activation.error.empty()
+                ? std::string{replaceResultName(activation.replacementResult)} : activation.error);
+            }
+            continue;
+          }
+#endif
           if (!activation.activated()) {
             if (activation.status == ardor::PresetActivationStatus::LooperLocked
                 || activation.status == ardor::PresetActivationStatus::PreparationFailed) {
@@ -2427,6 +2442,7 @@ int main(int argc, char** argv)
           managerPerformanceTargets.clear();
           runtime.changePreset();
           liveEngine->setEffectsBypassed(runtime.effectsBypassed());
+          presetPreparer.prewarmBank(activeSelection, args.dataRoot, loadOptions);
           activePreset = std::move(prepared->preset);
           activePresetRevision = std::move(prepared->loadedRevision);
           runtimePresetAvailable = true;

@@ -1,5 +1,6 @@
 #include <clap/clap.h>
 #include "audio/EngineLoader.h"
+#include "audio/EngineTransition.h"
 #include "desktop/DesktopLibrary.h"
 #include "preset/PresetStore.h"
 #include "RateAdapter.h"
@@ -79,6 +80,25 @@ private:
 #endif
   std::unique_ptr<ardor::PedalEngine> engine_, pendingEngine_;
   bool pending_ = false, active_ = false;
+  // Main owns all three slots. Audio only borrows pointers, publishing a
+  // null incoming pointer after its last read of the outgoing program.
+  std::unique_ptr<ardor::PedalEngine> submitted_;
+  std::atomic<ardor::PedalEngine*> incoming_{nullptr};
+  ardor::PedalEngine* rendering_ = nullptr;
+  ardor::EngineTransition transition_;
+  using SceneTimes = std::array<uint32_t, 4>;
+  SceneTimes renderingTimes_{}, incomingTimes_{};
+  std::atomic<bool> hasTail_{false};
+  static SceneTimes sceneTimes(const ardor::Preset& preset)
+  {
+    SceneTimes times{};
+    if (preset.sceneSet) {
+      for (unsigned i = 0; i < times.size(); ++i)
+        times[i] = static_cast<uint32_t>(std::min<uint64_t>(
+          uint64_t(preset.sceneSet->scenes[i].enterTimeMs) * 48, UINT32_MAX));
+    }
+    return times;
+  }
   std::array<std::atomic<double>, Count> values_{};
   std::array<std::atomic<double>, Count> uiValues_{};
   std::atomic<uint32_t> uiEvents_{0};
@@ -89,6 +109,7 @@ private:
   float smoothing_ = .004157998f;
   std::uint32_t latency_ = quantum, maxFrames_ = 0;
   float inputGain_ = 1, outputGain_ = 1, wetMix_ = 1;
+  ardor::PedalEngine* sceneEngine_ = nullptr;
   int appliedScene_ = -1;
   std::uint64_t sceneRequest_ = 0;
 
@@ -127,14 +148,32 @@ private:
     options.blockSize = quantum;
     options.parallelRigs = false;
     std::string error;
-    if (!ardor::applyPreset(*engine, preset, root_, options, error)) throw std::runtime_error(error);
+    if (!ardor::prepareFreshPreset(*engine, preset, root_, options, error)) throw std::runtime_error(error);
     if (engine->flexibleRoutingEnabled())
       throw std::runtime_error("Structural scene graphs are not supported by the CLAP latency contract.");
     return engine;
   }
 
-  // All file reads, parsing, preparation and ownership changes happen on main.
-  // While active, old audio keeps running until the host grants a restart.
+  // Main thread only. If another edit arrives during a fade it replaces
+  // the queued program, never the one already borrowed by the audio thread.
+  void serviceReplacement()
+  {
+    if (!active_ || !pending_ || incoming_.load(std::memory_order_acquire)) return;
+    if (submitted_) engine_ = std::move(submitted_);
+    if (!pendingEngine_) {
+      preset_ = std::move(pendingPreset_);
+      pending_ = false;
+      hasTail_.store(!preset_.blocks.empty() || preset_.wdw.has_value());
+    } else if (pendingEngine_->latencyFrames() != engine_->latencyFrames()) {
+      host_->request_restart(host_);
+    } else {
+      submitted_ = std::move(pendingEngine_);
+      incomingTimes_ = sceneTimes(pendingPreset_);
+      hasTail_.store(true);
+      incoming_.store(submitted_.get(), std::memory_order_release);
+    }
+  }
+
   bool stage(ardor::Preset preset)
   {
     try {
@@ -142,7 +181,7 @@ private:
       pendingPreset_ = std::move(preset);
       pendingEngine_ = std::move(prepared);
       pending_ = true;
-      if (active_) host_->request_restart(host_);
+      serviceReplacement();
       return true;
     } catch (const std::exception& error) { report(error.what()); return false; }
   }
@@ -178,6 +217,10 @@ private:
         if (s.editorDraft_) s.preset_ = *s.editorDraft_;
         s.engine_ = s.prepare(s.preset_);
       }
+      s.rendering_ = s.engine_.get();
+      s.renderingTimes_ = sceneTimes(s.preset_);
+      s.hasTail_.store(!s.preset_.blocks.empty() || s.preset_.wdw.has_value());
+      s.transition_.prepare(quantum, 48000);
       const auto engineLatency = s.engine_->latencyFrames();
       if (engineLatency > 48000 * 10) throw std::runtime_error("Preset latency exceeds the supported 10-second bound.");
       s.rateAdapter_.prepare(rate, static_cast<unsigned>(engineLatency));
@@ -195,18 +238,29 @@ private:
       return true;
     } catch (const std::exception& error) { s.report(error.what()); return false; }
   }
-  static void CLAP_ABI deactivate(const clap_plugin_t* p) noexcept { self(p).active_ = false; }
+  static void CLAP_ABI deactivate(const clap_plugin_t* p) noexcept
+  {
+    auto& s = self(p);
+    s.active_ = false;
+    s.rendering_ = nullptr;
+    s.incoming_.store(nullptr);
+    if (!s.pendingEngine_) s.pendingEngine_ = std::move(s.submitted_);
+    else s.submitted_.reset();
+  }
   static bool CLAP_ABI start(const clap_plugin_t* p) noexcept { return bool(self(p).engine_); }
   static void CLAP_ABI stop(const clap_plugin_t*) noexcept {}
   static void CLAP_ABI reset(const clap_plugin_t* p) noexcept
   {
     auto& s = self(p);
-    if (s.engine_) s.engine_->reset();
+    if (s.rendering_) s.rendering_->reset();
+    if (auto* next = s.incoming_.load(std::memory_order_acquire)) next->reset();
+    s.transition_.reset();
     s.rateAdapter_.reset(static_cast<int>(s.values_[Scene].load()));
     s.inputGain_ = std::pow(10.0, s.values_[InputTrim].load() / 20);
     s.outputGain_ = std::pow(10.0, s.values_[OutputTrim].load() / 20);
     s.wetMix_ = s.values_[Bypass].load() >= .5 ? 0 : 1;
     s.appliedScene_ = -1;
+    s.sceneEngine_ = nullptr;
     // Keep request IDs monotonic: engine.reset() retains the scene controller,
     // whose mailbox rejects IDs already applied before the host reset.
   }
@@ -244,21 +298,30 @@ private:
   static void engineBlock(void* context, const float* input, float* left, float* right, unsigned frames, int scene)
   {
     auto& s = *static_cast<Instance*>(context);
-    if (s.preset_.sceneSet && scene != s.appliedScene_) {
-      const auto duration = static_cast<uint32_t>(std::min<uint64_t>(
-        uint64_t(s.preset_.sceneSet->scenes[scene].enterTimeMs) * 48, UINT32_MAX));
-      s.engine_->tryRequestScene({s.engine_->scenePresetGeneration(), ++s.sceneRequest_, duration,
+    auto* next = s.incoming_.load(std::memory_order_acquire);
+    if (scene != s.appliedScene_ || next != s.sceneEngine_) {
+      auto* target = next ? next : s.rendering_;
+      const auto& times = next ? s.incomingTimes_ : s.renderingTimes_;
+      if (target->scenesPrepared() && scene >= 0 && scene < 4)
+        target->tryRequestScene({target->scenePresetGeneration(), ++s.sceneRequest_, times[scene],
                                  static_cast<uint8_t>(scene)});
       s.appliedScene_ = scene;
+      s.sceneEngine_ = next;
     }
-    s.engine_->processBlock(input, left, right, frames);
+    if (s.transition_.render(*s.rendering_, next, input, left, right)) {
+      s.rendering_ = next;
+      s.renderingTimes_ = s.incomingTimes_;
+      s.sceneEngine_ = nullptr;
+      s.incoming_.store(nullptr, std::memory_order_release);
+      if (!s.callbackQueued_.exchange(true)) s.host_->request_callback(s.host_);
+    }
   }
 
   static clap_process_status CLAP_ABI process(const clap_plugin_t* p, const clap_process_t* block) noexcept
   {
     const ardor::ScopedDenormalGuard denormalGuard;
     auto& s = self(p);
-    if (!block || !s.active_ || !s.engine_ || block->frames_count > s.maxFrames_
+    if (!block || !s.active_ || !s.rendering_ || block->frames_count > s.maxFrames_
         || block->audio_inputs_count != 1 || block->audio_outputs_count != 1
         || !block->audio_inputs || !block->audio_outputs) return CLAP_PROCESS_ERROR;
     const auto& input = block->audio_inputs[0];
@@ -307,6 +370,7 @@ private:
   {
     auto& s = self(p);
     s.callbackQueued_.store(false);
+    s.serviceReplacement();
     const int slot = s.requestedSlot_.exchange(-1, std::memory_order_acq_rel);
     if (slot < 0) return;
     try {
@@ -356,12 +420,12 @@ private:
       if (!s.engine_ && !s.pendingEngine_ && !s.stage(s.editorDraft_ ? *s.editorDraft_ : s.preset_)) return false;
       ardor::clap_editor::Callbacks callbacks;
       callbacks.root = s.root_;
-      callbacks.engine = [&s] { return s.pending_ ? s.pendingEngine_.get() : s.engine_.get(); };
+      callbacks.engine = [&s] { return s.pendingEngine_ ? s.pendingEngine_.get() : s.submitted_ ? s.submitted_.get() : s.engine_.get(); };
       callbacks.waiting = [&s] { return s.active_ && s.pending_; };
       callbacks.sampleRate = [&s] { return s.active_ ? s.hostRate_ : 0.; };
       callbacks.stage = [&s](ardor::Preset preset) { return s.stage(std::move(preset)); };
       callbacks.edited = [&s](ardor::Preset preset) {
-        // The live audio callback reads preset_, never this main-thread draft.
+        // The audio thread uses a private snapshot of scene times.
         if (s.pending_) s.pendingPreset_ = preset;
         s.editorDraft_ = std::move(preset);
         if (s.hostState_) s.hostState_->mark_dirty(s.host_);
@@ -584,7 +648,7 @@ private:
   {
     // Conservative until every feedback algorithm has a verified finite bound.
     const auto& s = self(p);
-    return s.preset_.blocks.empty() && !s.preset_.wdw ? s.rateAdapter_.filterTail() : INT32_MAX;
+    return s.hasTail_.load() ? INT32_MAX : s.rateAdapter_.filterTail();
   }
   static const void* CLAP_ABI extension(const clap_plugin_t*, const char* id) noexcept
   {

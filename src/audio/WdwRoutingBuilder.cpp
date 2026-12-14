@@ -226,6 +226,18 @@ bool applyWdwRouting(PedalEngine& engine, const ChainPlan& dryPlan,
                      WdwRoutingBuildReport& report, std::string& error,
                      SceneTransitionProgram* scenes)
 {
+  PedalEngine prepared;
+  if (!prepareFreshWdwRouting(prepared, dryPlan, wetPlan, options, report, error, scenes)) return false;
+  engine.replacePreparedProgram(std::move(prepared));
+  return true;
+}
+
+bool prepareFreshWdwRouting(PedalEngine& prepared, const ChainPlan& dryPlan,
+                            const ChainPlan& wetPlan,
+                            const WdwRoutingBuildOptions& options,
+                            WdwRoutingBuildReport& report, std::string& error,
+                            SceneTransitionProgram* scenes)
+{
   if (std::fabs(dryPlan.inputGain - wetPlan.inputGain) > 1.0e-6f
       || std::fabs(dryPlan.outputGain - wetPlan.outputGain) > 1.0e-6f
       || std::fabs(dryPlan.safetyLimit - wetPlan.safetyLimit) > 1.0e-6f) {
@@ -238,7 +250,6 @@ bool applyWdwRouting(PedalEngine& engine, const ChainPlan& dryPlan,
     return false;
   }
 
-  PedalEngine prepared;
   prepared.setSampleRate(options.engine.sampleRate);
   prepared.prepareBlockSize(options.engine.blockSize);
   prepared.setInputGain(dryPlan.inputGain);
@@ -249,7 +260,6 @@ bool applyWdwRouting(PedalEngine& engine, const ChainPlan& dryPlan,
     return false;
   }
   if (scenes && !prepared.installPreparedScenes(std::move(*scenes), error)) return false;
-  engine.replacePreparedProgram(std::move(prepared));
   return true;
 }
 

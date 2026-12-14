@@ -459,7 +459,7 @@ Slot-based realtime mode loads presets from `--data-root`:
   --block-size 64 --ir-samples 8192
 ```
 
-While it is running, type `0`, `1`, `2`, or `3`, then Enter, to switch presets in the current bank. The app reloads outside the audio callback, restarts the realtime device, and resumes telemetry.
+While it is running, type `0`, `1`, `2`, or `3`, then Enter, to switch presets in the current bank. The pedal prepares the other three slots in the background. A switch keeps the device running and normally crossfades both engines over 10 ms. With realtime scheduling required, switching between two heavy chains (dual amp, dual rig, WDW, flexible routing or POG3) uses a fade through silence to limit peak CPU demand. Use Scenes with Let Ring for longer delay or reverb tails.
 
 Use `--input-channel left` for input 1 and `--input-channel right` for input 2. On the UMC22, the instrument input is commonly the right/second capture channel.
 

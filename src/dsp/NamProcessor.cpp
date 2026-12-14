@@ -1,4 +1,5 @@
 #include "NamProcessor.h"
+#include "PreparedAssetCache.h"
 
 #include "NAM/dsp.h"
 #include "NAM/get_dsp.h"
@@ -98,6 +99,34 @@ bool NamProcessor::load(const std::filesystem::path& modelPath, double sampleRat
                         float inputGainDb, float outputGainDb, NamOutputMode outputMode)
 {
   try {
+    // Stock C++ captures can retain compact float weights instead of the
+    // JSON tree. NAM consumes the weights during construction, so each
+    // instance gets its own copy and independent recurrent state.
+    static PreparedAssetCache<AssetVersion, nam::dspData> cache;
+    const auto version = assetVersion(modelPath);
+    if (preferredBackend_ == NamBackend::Cpp && version && modelParameters.is_object()
+        && modelParameters.empty() && std::isfinite(sampleRate) && sampleRate > 0
+        && std::isfinite(inputGainDb) && std::isfinite(outputGainDb)) {
+      clear();
+      if (auto hit = cache.find(*version)) {
+        auto config = *hit;
+        model_ = nam::get_dsp(config, {.prewarm = false});
+      } else {
+        std::ifstream stream(modelPath);
+        const auto uploaded = nlohmann::json::parse(stream);
+        const auto& document = playableNamDocument(uploaded);
+        if (!namParameterSpecs(document).empty()
+            || document.value("architecture", std::string{}) == "SlimmableContainer")
+          return loadDocument(uploaded, sampleRate, maxBlockSize, slimmableSize,
+                              inputReferenceLevelDbU, modelParameters, inputGainDb, outputGainDb, outputMode);
+        auto config = std::make_shared<nam::dspData>();
+        model_ = nam::get_dsp(document, *config, {.prewarm = false});
+        if (version->bytes <= 8 * 1024 * 1024 && assetVersion(modelPath) == version)
+          cache.insert(*version, std::move(config));
+      }
+      return finishLoad(nullptr, sampleRate, maxBlockSize, slimmableSize,
+                        inputReferenceLevelDbU, inputGainDb, outputGainDb, outputMode);
+    }
     std::ifstream stream(modelPath);
     return loadDocument(nlohmann::json::parse(stream), sampleRate, maxBlockSize,
                         slimmableSize, inputReferenceLevelDbU, modelParameters,
@@ -157,16 +186,27 @@ bool NamProcessor::loadDocument(const nlohmann::json& uploaded, double sampleRat
         if (model_) activeBackend_ = NamBackend::Rust;
       }
 #endif
-      if (!model_) model_ = nam::get_dsp(document);
+      if (!model_) model_ = nam::get_dsp(document, {.prewarm = false});
     }
-    if (model_->NumInputChannels() != 1 || model_->NumOutputChannels() != 1)
-      throw std::runtime_error("Ardor NAM blocks require mono audio input and output");
   } catch (const std::exception& e) {
     std::cerr << "Failed to load NAM model: " << e.what() << "\n";
     clear();
     return false;
   }
 
+  return finishLoad(isSlimmableContainer ? playable : nullptr, sampleRate, maxBlockSize,
+                    slimmableSize, inputReferenceLevelDbU, inputGainDb, outputGainDb, outputMode);
+}
+
+bool NamProcessor::finishLoad(const nlohmann::json* playable, double sampleRate, int maxBlockSize,
+                              float slimmableSize, std::optional<float> inputReferenceLevelDbU,
+                              float inputGainDb, float outputGainDb, NamOutputMode outputMode)
+{
+  if (model_ && (model_->NumInputChannels() != 1 || model_->NumOutputChannels() != 1)) {
+    std::cerr << "Ardor NAM blocks require mono audio input and output\n";
+    clear();
+    return false;
+  }
   if (!model_) {
     clear();
     return false;
@@ -206,7 +246,7 @@ bool NamProcessor::loadDocument(const nlohmann::json& uploaded, double sampleRat
   outputMode_ = outputMode;
   baseNormGain_ = model_->HasLoudness() ? loudnessToNormGain(model_->GetLoudness()) : 1.0f;
   tierNormGains_.clear();
-  if (isSlimmableContainer && playable && playable->contains("config")
+  if (playable && playable->contains("config")
       && playable->at("config").is_object()
       && playable->at("config").contains("submodels")
       && playable->at("config").at("submodels").is_array()) {

@@ -45,8 +45,9 @@ int main()
   require(controller.currentValues().size() == 3, "prepared target count changed");
   require(near(controller.currentValues()[1], 100.0f), "default scene was not installed");
 
+  require(!controller.beginBlock(), "idle scene requested dispatch");
   require(controller.request({42, 1, 4, 1}), "timed request should publish");
-  controller.beginBlock();
+  require(controller.beginBlock(), "scene recall skipped dispatch");
   require(near(controller.currentValues()[0], 0.0f), "continuous target stepped at recall");
   require(near(controller.currentValues()[2], 1.0f), "stepped target did not apply at recall");
   controller.advanceFrame();
@@ -68,6 +69,8 @@ int main()
           "interrupted logarithmic transition is wrong");
   controller.advanceFrame();
   require(!controller.telemetry().transitioning, "transition did not settle");
+  require(controller.beginBlock(), "settled scene skipped the final target dispatch");
+  require(!controller.beginBlock(), "settled scene repeatedly dispatched targets");
   require(controller.telemetry().currentSceneIndex == 2, "destination did not become current");
 
   ardor::SceneTransitionController repeated;

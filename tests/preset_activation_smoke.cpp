@@ -1,4 +1,5 @@
 #include "audio/PresetActivation.h"
+#include "audio/EngineTransition.h"
 #include "preset/PresetStore.h"
 #include "ui/UiModel.h"
 
@@ -76,6 +77,32 @@ int main()
   try {
     const auto root = std::filesystem::temp_directory_path() / "ardor-preset-activation-smoke";
     const ardor::EngineLoadOptions options{48000, 64, 8192};
+    {
+      ardor::PedalEngine first, second;
+      first.prepareBlockSize(64);
+      second.prepareBlockSize(64);
+      second.setOutputGain(0.5f);
+      ardor::EngineTransition fade;
+      fade.prepare(64, 48000);
+      float input[64], left[64], right[64];
+      std::fill_n(input, 64, 0.2f);
+      for (int block = 0; block < 8; ++block) {
+        const bool adopted = fade.render(first, &second, input, left, right);
+        require(adopted == (block == 7), "handoff must finish on the eighth quantum");
+        for (int i = 0; i < 64; ++i) {
+          const float t = std::min(1.0f, (64 * block + i + 1) / 480.0f);
+          require(std::abs(left[i] - (0.2f - 0.1f * t)) < 1e-5f && left[i] == right[i],
+                  "crossfade lost live input or changed the linear gain ramp");
+        }
+      }
+      for (int block = 0; block < 8; ++block)
+        require(fade.render(second, &first, input, left, right, false) == (block == 7),
+                "fallback handoff completed on the wrong block");
+      require(left[63] == 0.0f, "fallback did not reach zero");
+      for (int block = 0; block < 8; ++block)
+        require(!fade.render(first, nullptr, input, left, right), "fade-in repeated handoff");
+      require(std::abs(left[63] - 0.2f) < 1e-5f, "fallback did not restore full gain");
+    }
     auto liveEngine = std::make_unique<ardor::PedalEngine>();
     std::string error;
     require(ardor::applyPreset(*liveEngine, tremPreset("Active"), root, options, error), error);
@@ -508,6 +535,31 @@ int main()
               "activatePreparedPreset must commit the new selection");
       preparer.retireEngine(std::move(retired));
       requireFiniteOutput(*asyncLive, "async activated engine");
+
+      preparer.prewarmBank(asyncSelection, asyncRoot, options);
+      const auto waitIdle = [&] {
+        const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (preparer.busy() && std::chrono::steady_clock::now() < limit)
+          std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        require(!preparer.busy(), "bank preparation timed out");
+      };
+      waitIdle();
+      require(!preparer.pollResult(), "prewarming published an unsolicited activation");
+      asyncStore.save({0, 0}, tremPreset("Modified after prewarm"));
+      preparer.submit({{0, 0}, asyncRoot, options});
+      waitIdle();
+      auto changed = preparer.pollResult();
+      require(changed && changed->engine && !changed->prewarmed
+              && changed->preset.name == "Modified after prewarm", "stale bank entry was reused");
+      preparer.submit({{0, 1}, asyncRoot, options});
+      waitIdle();
+      auto warm = preparer.pollResult();
+      require(warm && warm->engine && warm->prewarmed, "unchanged bank slot missed cache");
+      requireFiniteOutput(*warm->engine, "prewarmed engine");
+      preparer.submit({{0, 1}, asyncRoot, options});
+      waitIdle();
+      auto fresh = preparer.pollResult();
+      require(fresh && fresh->engine && !fresh->prewarmed, "live engine was reused");
 
       // Invalid preset must report preparation failure cleanly off-thread.
       preparer.submit({{0, 3}, asyncRoot, options, "apply-1003", "", "",
