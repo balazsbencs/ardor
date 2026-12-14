@@ -1,5 +1,8 @@
 #include "audio/PresetActivation.h"
 #include "preset/PresetStore.h"
+#include "dsp/PreparedAssetCache.h"
+
+#include <array>
 
 #include <algorithm>
 #include <cmath>
@@ -24,7 +27,7 @@ PresetActivationOutcome prepareAndActivateDraft(
   }
   auto nextEngine = std::make_unique<PedalEngine>();
   try {
-    if (!applyPreset(*nextEngine, draft, dataRoot, options, outcome.error)) {
+    if (!prepareFreshPreset(*nextEngine, draft, dataRoot, options, outcome.error)) {
       outcome.status = PresetActivationStatus::PreparationFailed;
       return outcome;
     }
@@ -65,7 +68,7 @@ PresetActivationOutcome prepareAndActivateWdwDraft(
   auto nextEngine = std::make_unique<PedalEngine>();
   WdwRoutingBuildReport localReport;
   try {
-    if (!applyWdwRouting(*nextEngine, dryPlan, wetPlan, options, localReport, outcome.error)) {
+    if (!prepareFreshWdwRouting(*nextEngine, dryPlan, wetPlan, options, localReport, outcome.error)) {
       outcome.status = PresetActivationStatus::PreparationFailed;
       return outcome;
     }
@@ -97,7 +100,7 @@ PreparedPresetEngine preparePresetEngine(
   PreparedPresetEngine prepared;
   auto nextEngine = std::make_unique<PedalEngine>();
   try {
-    if (!applyPreset(*nextEngine, targetPreset, dataRoot, options, prepared.error)) {
+    if (!prepareFreshPreset(*nextEngine, targetPreset, dataRoot, options, prepared.error)) {
       return prepared;
     }
   } catch (const std::exception& exception) {
@@ -172,6 +175,74 @@ PresetActivationOutcome prepareAndActivatePreset(
   }
   return activatePreparedPreset(liveEngine, activeSelection, std::move(prepared.engine),
                                 targetSelection, masterVolume, replaceEngine);
+}
+
+namespace {
+
+// Record every file used by the same chain plans as the loader, including
+// the implicit wah table and the nested dual-amp, dual-rig and WDW lanes.
+struct BankKey {
+  int bank;
+  std::filesystem::path root;
+  EngineLoadOptions options;
+  nlohmann::json preset;
+  std::vector<AssetVersion> assets;
+  bool operator==(const BankKey&) const = default;
+};
+
+std::optional<BankKey> bankKey(const AsyncPresetRequest& request, const Preset& preset)
+{
+  const auto& root = request.dataRoot;
+  BankKey key{request.selection.bank, std::filesystem::canonical(root), request.options,
+              toJson(preset), {}};
+  const auto record = [&](const std::filesystem::path& path) {
+    if (path.empty()) return true;
+    auto version = assetVersion(path);
+    if (!version) return false;
+    const auto relative = version->path.lexically_relative(key.root);
+    if (relative.empty() || *relative.begin() == "..") return false;
+    key.assets.push_back(std::move(*version));
+    return true;
+  };
+  const auto visit = [&](auto&& self, const std::vector<ChainBlockPlan>& blocks) -> bool {
+    for (const auto& block : blocks) {
+      if (block.status == ChainBlockStatus::Disabled) continue;
+      if (block.status != ChainBlockStatus::Ready) return false;
+      // Assetless blocks have dataRoot / "" as their plan path.
+      if ((block.type == "nam" || block.type == "namPedal" || block.type == "cab"
+           || block.type == "irreverb" || block.type == "wah") && !record(block.assetPath))
+        return false;
+      for (const auto& lane : block.dualAmpLanes)
+        if (!record(lane.modelPath) || !record(lane.cabPath)) return false;
+      for (const auto& lane : block.lanes)
+        if (!self(self, lane)) return false;
+    }
+    return true;
+  };
+  if (preset.wdw) {
+    for (const auto* lane : {&preset.wdw->dry, &preset.wdw->wet}) {
+      auto plan = buildChainPlanForBlocks(preset.global, lane->blocks, root, preset.midiBindings,
+                                          preset.sceneSet ? &*preset.sceneSet : nullptr);
+      if (!visit(visit, plan.blocks)) return {};
+    }
+  } else if (!visit(visit, buildChainPlan(preset, root).blocks)) return {};
+  return key;
+}
+
+} // namespace
+
+void AsyncPresetPreparer::prewarmBank(ActivePresetSelection active,
+                                      const std::filesystem::path& dataRoot,
+                                      const EngineLoadOptions& options)
+{
+  {
+    std::lock_guard lock(mutex_);
+    warmQueue_.clear();
+    for (int slot = 0; slot < 4; ++slot) {
+      if (slot != active.slot) warmQueue_.push_back({{active.bank, slot}, dataRoot, options});
+    }
+  }
+  cv_.notify_one();
 }
 
 AsyncPresetPreparer::AsyncPresetPreparer()
@@ -290,18 +361,25 @@ void AsyncPresetPreparer::retireEngine(std::unique_ptr<PedalEngine> engine)
 bool AsyncPresetPreparer::busy() const
 {
   std::lock_guard<std::mutex> lock(mutex_);
-  return inFlight_ || pending_.has_value();
+  return inFlight_ || pending_.has_value() || !warmQueue_.empty();
 }
 
 void AsyncPresetPreparer::workerLoop()
 {
+  // Worker-only ownership. A hit consumes a pristine engine. Never recycle
+  // a retired program with live edits, looper state or delay history.
+  struct Slot {
+    std::optional<BankKey> key;
+    std::unique_ptr<PedalEngine> engine;
+  };
+  std::array<Slot, 4> bank;
   for (;;) {
     std::vector<std::unique_ptr<PedalEngine>> toDestroy;
     std::optional<QueuedRequest> current;
     {
       std::unique_lock<std::mutex> lock(mutex_);
       cv_.wait(lock, [this] {
-        return stop_ || pending_.has_value() || !retired_.empty();
+        return stop_ || pending_ || !retired_.empty() || !warmQueue_.empty();
       });
       if (!retired_.empty()) {
         toDestroy.swap(retired_);
@@ -309,6 +387,10 @@ void AsyncPresetPreparer::workerLoop()
       if (!stop_ && pending_.has_value()) {
         current = std::move(pending_);
         pending_.reset();
+        inFlight_ = true;
+      } else if (!stop_ && !warmQueue_.empty()) {
+        current = QueuedRequest{0, std::move(warmQueue_.front())};
+        warmQueue_.pop_front();
         inFlight_ = true;
       } else if (stop_) {
         // Destroy any remaining retired engines outside the lock before exiting.
@@ -331,6 +413,8 @@ void AsyncPresetPreparer::workerLoop()
     result.sceneId = current->request.sceneId;
     result.revision = current->request.revision;
 
+    const bool warming = current->token == 0;
+    const bool fromStore = !current->request.presetOverride;
     bool loadedOk = false;
     Preset activationPreset;
     try {
@@ -366,20 +450,42 @@ void AsyncPresetPreparer::workerLoop()
     bool alreadySuperseded = false;
     {
       std::lock_guard<std::mutex> lock(mutex_);
-      alreadySuperseded = stop_ || (current->token != latestToken_);
+      alreadySuperseded = stop_ || (warming ? pending_.has_value() : current->token != latestToken_);
     }
 
     if (loadedOk && !alreadySuperseded) {
-      auto prepared = preparePresetEngine(activationPreset, current->request.dataRoot,
-                                          current->request.options);
-      result.engine = std::move(prepared.engine);
-      result.error = std::move(prepared.error);
+      const auto& request = current->request;
+      const auto index = static_cast<std::size_t>(result.selection.slot);
+      auto* slot = fromStore && index < bank.size() ? &bank[index] : nullptr;
+      try {
+        auto key = slot && (warming || slot->engine) ? bankKey(request, activationPreset) : std::nullopt;
+        if (key && slot->engine && slot->key == key) {
+          if (!warming) {
+            result.engine = std::move(slot->engine);
+            result.prewarmed = true;
+          }
+        } else {
+          if (slot) *slot = {};
+          if (!warming || key) {
+            auto prepared = preparePresetEngine(activationPreset, request.dataRoot, request.options);
+            if (!warming) {
+              result.engine = std::move(prepared.engine);
+              result.error = std::move(prepared.error);
+            } else if (prepared.ready() && bankKey(request, activationPreset) == key) {
+              *slot = {std::move(key), std::move(prepared.engine)};
+            }
+          }
+        }
+      } catch (const std::exception& exception) {
+        result.error = exception.what();
+      }
     }
 
     std::unique_ptr<PedalEngine> discardedEngine;
     {
       std::lock_guard<std::mutex> lock(mutex_);
       inFlight_ = false;
+      if (warming) continue;
       if (stop_) {
         discardedEngine = std::move(result.engine);
       } else if (current->token != latestToken_) {
@@ -415,7 +521,7 @@ PresetActivationOutcome prepareAndActivateLoopSession(
 
   auto nextEngine = std::make_unique<PedalEngine>();
   try {
-    if (!applyPreset(*nextEngine, storedPreset, dataRoot, options, outcome.error)
+    if (!prepareFreshPreset(*nextEngine, storedPreset, dataRoot, options, outcome.error)
         || !nextEngine->prepareLooper(looperMemoryBudgetBytes, outcome.error)
         || !nextEngine->restorePausedLooperSession(storedSession, outcome.error)) {
       outcome.status = PresetActivationStatus::PreparationFailed;

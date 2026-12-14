@@ -7,6 +7,7 @@
 #include "ui/UiModel.h"
 
 #include <future>
+#include <optional>
 #include <memory>
 
 namespace ardor {
@@ -22,7 +23,8 @@ public:
   const DesktopSettings& settings() const { return settings_; }
   const std::filesystem::path& dataRoot() const { return root_; }
   PedalEngine* engine() { return engine_.get(); }
-  bool busy() const { return preparation_.valid(); }
+  bool busy() const { return preparation_.valid() || replacing_.has_value(); }
+  bool navigating() const { return busy() && navigating_; }
   bool playing() const { return playing_; }
   const std::string& audioMessage() const { return audioMessage_; }
 
@@ -60,6 +62,9 @@ private:
   std::unique_ptr<PedalEngine> engine_;
   MiniaudioBackend backend_; // Stopped before any engine is destroyed.
   std::future<Prepared> preparation_;
+  std::optional<Prepared> replacing_;
+  std::optional<UiNavigationTarget> queuedNavigation_;
+  bool navigating_ = false;
   TunerAnalyzer tuner_;
   bool playing_ = false;
   bool tunerEnabled_ = false;

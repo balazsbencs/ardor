@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+#include <memory>
 
 namespace ardor {
 
@@ -25,7 +26,7 @@ private:
     std::vector<float> im;
   };
 
-  void preparePartitions(size_t frames);
+  void preparePartitions(size_t frames, bool cacheable);
 
   std::vector<float> impulse_;
   std::vector<float> history_;
@@ -40,7 +41,7 @@ private:
   std::vector<float> timeScratch_;
   std::vector<std::complex<float>> freqScratch_;
   SplitSpectrum sum_;
-  std::vector<SplitSpectrum> impulsePartitions_;
+  std::shared_ptr<const std::vector<SplitSpectrum>> impulsePartitions_;
   std::vector<SplitSpectrum> inputPartitions_;
   RealtimeFft fft_;
 };

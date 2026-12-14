@@ -127,6 +127,7 @@ struct AsyncPresetPreparationResult {
   std::string error;
   bool superseded = false;
   bool loadFailed = false;
+  bool prewarmed = false;
 };
 
 // Dedicated background worker for preset loading, NAM/IR preparation, and
@@ -142,6 +143,9 @@ public:
 
   std::uint64_t submit(AsyncPresetRequest request,
                        std::vector<AsyncPresetRequest>* superseded = nullptr);
+  // Prepare unused slots only while no foreground work is queued.
+  void prewarmBank(ActivePresetSelection active, const std::filesystem::path& dataRoot,
+                   const EngineLoadOptions& options);
   void cancelPending(std::vector<AsyncPresetRequest>* superseded = nullptr);
   std::optional<AsyncPresetPreparationResult> pollResult();
   void retireEngine(std::unique_ptr<PedalEngine> engine);
@@ -161,6 +165,7 @@ private:
   bool inFlight_ = false;
   std::uint64_t latestToken_ = 0;
   std::optional<QueuedRequest> pending_;
+  std::deque<AsyncPresetRequest> warmQueue_;
   std::deque<AsyncPresetPreparationResult> completed_;
   std::vector<std::unique_ptr<PedalEngine>> retired_;
   std::thread worker_;

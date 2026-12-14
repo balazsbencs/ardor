@@ -82,6 +82,9 @@ private:
   NamBackend preferredBackend_ = NamBackend::Cpp;
   NamBackend activeBackend_ = NamBackend::Cpp;
   std::atomic<bool> backendFaulted_{false};
+  bool finishLoad(const nlohmann::json* slimmableDocument, double sampleRate, int maxBlockSize,
+                  float slimmableSize, std::optional<float> inputReferenceLevelDbU,
+                  float inputGainDb, float outputGainDb, NamOutputMode outputMode);
   struct LiveParameters;
   void refreshLiveParameters();
   void updateActiveNormGain() noexcept;

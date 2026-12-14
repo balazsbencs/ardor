@@ -120,6 +120,7 @@ public:
   // NAM/cab response timing and intentional effect delay/pre-delay are excluded.
   // WDW rejects nested Dual Amp/Rig splits; this is not a split alignment policy.
   size_t latencyFrames() const noexcept;
+  bool heavyForOverlap() const noexcept;
   size_t tailFrames() const noexcept;
   uint64_t nonFiniteBlockCount() const noexcept;
   uint64_t parallelWaitOverBudgetCount() const noexcept;

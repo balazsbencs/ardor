@@ -1,3 +1,4 @@
+#include "dsp/PreparedAssetCache.h"
 #include "dsp/ScheduledConvolver.h"
 
 #include <algorithm>
@@ -42,7 +43,7 @@ void ScheduledConvolver::load(std::vector<float> impulse, std::size_t partitionF
       ? 0
       : (impulse_.size() + partition_ - 1) / partition_;
 
-  impulseSpectra_ = prepareImpulse(impulse_);
+  impulseSpectra_ = cachedImpulse(impulse_, partition_, [&] { return prepareImpulse(impulse_); });
   timeScratch_.assign(fftSize_, 0.0f);
   freqScratch_.assign(frequencyBins_, {});
 
@@ -230,7 +231,7 @@ ScheduledConvolver::Frame ScheduledConvolver::processFrame(
   const Frame out{outBuffer_[fill_], next ? nextOutBuffer_[fill_] : outBuffer_[fill_]};
   inBuffer_[fill_] = input;
   ++fill_;
-  const auto& kernel = current ? *current : impulseSpectra_;
+  const auto& kernel = current ? *current : *impulseSpectra_;
   advanceSchedule(kernel, next);
   if (fill_ == partition_) {
     closeBlock(kernel, next);

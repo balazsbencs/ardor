@@ -43,6 +43,7 @@ DesktopSession::~DesktopSession()
 void DesktopSession::prepare(Preset preset, UiNavigationTarget target, PreparationKind kind,
                              std::string storedRevision)
 {
+  navigating_ = kind == PreparationKind::Navigation;
   EngineLoadOptions options;
   options.blockSize = settings_.blockSize;
   options.parallelRigs = false; // Portable sequential execution, including WDW.
@@ -51,7 +52,10 @@ void DesktopSession::prepare(Preset preset, UiNavigationTarget target, Preparati
     [preset = std::move(preset), root, options, target, kind, storedRevision = std::move(storedRevision)]() mutable {
       Prepared result{std::make_unique<PedalEngine>(), std::move(preset), target, kind, {}, std::move(storedRevision)};
       try {
-        if (!applyPreset(*result.engine, result.preset, root, options, result.error)) result.engine.reset();
+        if (kind == PreparationKind::Navigation)
+          result.preset = PresetStore(root).loadOrEmpty({target.bank, static_cast<int>(target.preset)},
+                                                       &result.storedRevision);
+        if (!prepareFreshPreset(*result.engine, result.preset, root, options, result.error)) result.engine.reset();
       } catch (const std::exception& exception) {
         result.error = exception.what();
         result.engine.reset();
@@ -74,39 +78,54 @@ void DesktopSession::tick()
     audioMessage_ = "Audio interface disconnected. Reconnect it, then press Start audio.";
     setUiStatus(state_, audioMessage_, true);
   }
-  if (preparation_.valid() && preparation_.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready) {
+  std::optional<EngineReplaceResult> result;
+  if (replacing_) {
+    result = backend_.pollReplacement();
+  } else if (preparation_.valid()
+             && preparation_.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready) {
     auto prepared = preparation_.get();
-    if (!prepared.engine) {
-      failPreparation(prepared, prepared.error);
-    } else {
-      prepared.engine->setMasterVolume(static_cast<float>(state_.masterVolume) / 100.0f);
-      auto result = EngineReplaceResult::Activated;
-      if (playing_) result = backend_.replaceEngine(*prepared.engine);
-      if (result == EngineReplaceResult::Activated) {
-        engine_ = std::move(prepared.engine);
-        engineBlockSize_ = settings_.blockSize;
-        if (prepared.kind == PreparationKind::Preview) completeStructuralPreview(state_);
-        if (prepared.kind == PreparationKind::Navigation) {
-          if (state_.activeBank != prepared.target.bank) loadBankFromStore(state_, store_, prepared.target.bank);
-          synchronizePresetSelection(state_, prepared.target.preset);
-          replaceActivePreset(state_, prepared.preset);
-          state_.bank.presets[state_.activePreset].storedRevision = std::move(prepared.storedRevision);
-          state_.dirty = false;
-          state_.pendingSlotRequest = -1;
-          settings_.bank = prepared.target.bank;
-          settings_.slot = static_cast<int>(prepared.target.preset);
-          persistSelection();
-        }
-        publishedSceneDraft_ = state_.sceneDraftRevision;
-        snapshotSerial_ = 0;
-        sceneRequest_ = 0;
-        if (tunerEnabled_) backend_.setOutputMuted(true);
-        if (!playing_) audioMessage_ = "Audio stopped. Ready to play at 48 kHz.";
+    if (!queuedNavigation_) {
+      if (!prepared.engine) {
+        failPreparation(prepared, prepared.error);
       } else {
-        if (result == EngineReplaceResult::DeviceStopped || result == EngineReplaceResult::TimedOut) stopAudio();
-        failPreparation(prepared, "Audio changed while loading. Press Start audio to retry.");
+        replacing_ = std::move(prepared);
+        replacing_->engine->setMasterVolume(static_cast<float>(state_.masterVolume) / 100.0f);
+        result = playing_ ? backend_.beginReplacement(*replacing_->engine)
+                          : std::optional{EngineReplaceResult::Activated};
       }
     }
+  }
+  if (result) {
+    auto prepared = std::move(*replacing_);
+    replacing_.reset();
+    if (*result == EngineReplaceResult::Activated) {
+      engine_ = std::move(prepared.engine);
+      engineBlockSize_ = settings_.blockSize;
+      if (prepared.kind == PreparationKind::Preview) completeStructuralPreview(state_);
+      if (prepared.kind == PreparationKind::Navigation) {
+        if (state_.activeBank != prepared.target.bank) loadBankFromStore(state_, store_, prepared.target.bank);
+        synchronizePresetSelection(state_, prepared.target.preset);
+        replaceActivePreset(state_, prepared.preset);
+        state_.bank.presets[state_.activePreset].storedRevision = std::move(prepared.storedRevision);
+        state_.dirty = false;
+        state_.pendingSlotRequest = -1;
+        settings_.bank = prepared.target.bank;
+        settings_.slot = static_cast<int>(prepared.target.preset);
+        persistSelection();
+      }
+      publishedSceneDraft_ = state_.sceneDraftRevision;
+      snapshotSerial_ = 0;
+      sceneRequest_ = 0;
+      if (tunerEnabled_) backend_.setOutputMuted(true);
+      if (!playing_) audioMessage_ = "Audio stopped. Ready to play at 48 kHz.";
+    } else {
+      stopAudio();
+      failPreparation(prepared, "Audio changed while loading. Press Start audio to retry.");
+    }
+  }
+  if (!busy() && queuedNavigation_) {
+    const auto target = *std::exchange(queuedNavigation_, std::nullopt);
+    if (target.bank != state_.activeBank || target.preset != state_.activePreset) navigate(target);
   }
   if (!busy() && pendingStructuralPreview(state_)) {
     auto preset = activePresetToPreset(state_);
@@ -244,19 +263,20 @@ bool DesktopSession::configureAudio(DesktopSettings settings, std::string& error
 
 void DesktopSession::navigate(UiNavigationTarget target)
 {
-  try {
-    std::string revision;
-    auto preset = store_.loadOrEmpty({target.bank, static_cast<int>(target.preset)}, &revision);
-    prepare(std::move(preset), target, PreparationKind::Navigation, std::move(revision));
-  }
+  try { prepare({}, target, PreparationKind::Navigation); }
   catch (const std::exception& exception) { setUiStatus(state_, exception.what(), true); }
 }
 
 void DesktopSession::selectPreset(UiNavigationTarget target)
 {
-  if (busy()) { setUiStatus(state_, "Wait for the preset to finish loading"); return; }
   if (target.bank < 0 || target.bank >= 100 || target.preset >= 4) return;
-  if (requestPresetNavigation(state_, target)) navigate(target);
+  if (navigating()) {
+    // Navigation already passed the unsaved-edit prompt. An in-progress
+    // audio handoff must finish, but an unsubmitted candidate can be skipped.
+    queuedNavigation_ = target;
+    return;
+  }
+  if (!busy() && requestPresetNavigation(state_, target)) navigate(target);
 }
 
 void DesktopSession::resolveNavigation(UiNavigationDecision decision)

@@ -1167,6 +1167,14 @@ void RuntimeChain::processBlock(const float* input, float* left, float* right, s
   std::copy(currentRight, currentRight + frames, right);
 }
 
+bool RuntimeChain::heavyForOverlap() const noexcept
+{
+  for (const auto& block : blocks_) {
+    if (block.dualAmp || block.dualRig || (block.daisy && block.daisy->isPog3())) return true;
+  }
+  return false;
+}
+
 size_t RuntimeChain::latencyFrames() const noexcept
 {
   size_t frames = 0;

@@ -1,7 +1,7 @@
 #pragma once
 
 #if defined(ARDOR_HAS_UI)
-#include "ui/UiModel.h"
+#include "ui/LvglUi.h"
 
 #include <string>
 

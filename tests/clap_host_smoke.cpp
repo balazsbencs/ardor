@@ -300,7 +300,7 @@ int main() {
       b.ext<clap_plugin_params_t>(CLAP_EXT_PARAMS)->get_value(b.api, 0, &value); require(value == 0, "Instances shared control state");
       Stream snapshot; require(state->save(a.api, &snapshot.out), "Cannot save state");
       auto* bState = b.ext<clap_plugin_state_t>(CLAP_EXT_STATE);
-      require(bState->load(b.api, &snapshot.in) && otherHost.restart, "Active restore did not request a restart");
+      require(bState->load(b.api, &snapshot.in) && !otherHost.restart, "Equal-latency restore requested a restart");
       b.stop(); b.start();
       b.ext<clap_plugin_params_t>(CLAP_EXT_PARAMS)->get_value(b.api, 0, &value); require(value == -6, "Project restore lost trim");
       Stream corrupt; corrupt.bytes = "{bad json}";
@@ -317,11 +317,13 @@ int main() {
       Audio choose(32); choose.run(a.api, &slot);
       require(host.callback && !host.restart, "Preset selector loaded DSP in process");
       a.api->on_main_thread(a.api);
-      require(host.restart && host.dirty, "Library selection failed to stage/restart");
-      a.stop(); a.start();
+      host.callback = false;
+      require(!host.restart && host.dirty, "Equal-latency selection requested a restart");
       Audio guitar(2048);
       for (int i = 0; i < 2048; ++i) guitar.r[i] = .05f * std::sin(i * .05f);
       guitar.run(a.api);
+      require(host.callback, "No callback requested for engine retirement");
+      a.api->on_main_thread(a.api);
       require(std::any_of(guitar.outL.begin(), guitar.outL.end(), [](float x) { return std::abs(x) > .00001f; }), "Full NAM chain produced no output (registrars/linkage)");
       Stream complete; require(state->save(a.api, &complete.out), "Full chain save failed");
       require(complete.bytes.find("models/test.nam") != std::string::npos && complete.bytes.find("digital") != std::string::npos, "Project state did not embed complete preset");
@@ -381,6 +383,16 @@ int main() {
           for (int i = 0; i < 2048; ++i)
             require(std::abs(recalled.outL[i] - reference.outL[i]) < 1e-5f, "Scene recall after host reset was ignored");
       }
+      ardor::Preset room;
+      room.name = "Latency change";
+      room.blocks.push_back({"space", "reverb", true, "", {{"mode", "room"}}});
+      store.save({0, 2}, room);
+      host.restart = false;
+      require(loader->from_location(a.api, CLAP_PRESET_DISCOVERY_LOCATION_FILE,
+              clap_test::utf8(store.pathFor({0, 2})).c_str(), nullptr) && host.restart,
+              "Latency-changing preset did not request a restart");
+      a.stop(); a.start();
+      require(latency->get(a.api) > 64, "Restart did not publish the new latency");
       // In-place buffers and non-finite input remain bounded.
       guitar.out.data32 = guitar.inputs.data(); guitar.l[0] = std::numeric_limits<float>::quiet_NaN(); guitar.run(a.api);
       require(std::isfinite(guitar.l[0]), "In-place non-finite input escaped");

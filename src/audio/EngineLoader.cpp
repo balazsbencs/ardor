@@ -8,6 +8,8 @@
 #include "daisyfx/pog3/Pog3Parameters.h"
 #include "dsp/DualAmpProcessor.h"
 #include "dsp/DualRigProcessor.h"
+#include "dsp/PreparedAssetCache.h"
+#include <tuple>
 #include "dynamics/CompressorProcessor.h"
 #include "dynamics/NoiseGateProcessor.h"
 #include "equalizer/EqParameters.h"
@@ -153,10 +155,6 @@ bool validateAssetPath(const std::filesystem::path& assetPath,
   return true;
 }
 
-// Return the directory-entry spelling of a confined asset. The caller's
-// assetPath is used only to locate and compare the canonical target; the path
-// forwarded to a file-backed DSP component comes from the trusted directory
-// iterator instead of from the preset/command-line value.
 bool resolveConfinedAssetPath(const std::filesystem::path& assetPath,
                               const EngineLoadOptions& options, std::string& error,
                               std::filesystem::path& resolvedPath)
@@ -165,49 +163,7 @@ bool resolveConfinedAssetPath(const std::filesystem::path& assetPath,
     error = "configured asset root is required for file-backed effects";
     return false;
   }
-  if (assetPath.empty()) {
-    error = "asset path is empty";
-    return false;
-  }
-
-  std::error_code ec;
-  const auto canonicalRoot = std::filesystem::canonical(options.assetRoot, ec);
-  if (ec || !std::filesystem::is_directory(canonicalRoot, ec) || ec) {
-    error = "configured asset root is unavailable: " + options.assetRoot.string();
-    return false;
-  }
-  const auto canonicalAsset = std::filesystem::canonical(assetPath, ec);
-  if (ec || !std::filesystem::is_regular_file(canonicalAsset, ec) || ec) {
-    error = "asset is not a regular file: " + assetPath.string();
-    return false;
-  }
-
-  const auto relative = canonicalAsset.lexically_relative(canonicalRoot);
-  const auto first = relative.begin();
-  if (relative.empty() || first == relative.end() || *first == "..") {
-    error = "asset path escapes configured data root: " + assetPath.string();
-    return false;
-  }
-
-  std::filesystem::recursive_directory_iterator iterator(
-    canonicalRoot, std::filesystem::directory_options::skip_permission_denied, ec);
-  const std::filesystem::recursive_directory_iterator end;
-  for (; iterator != end; iterator.increment(ec)) {
-    if (ec) {
-      ec.clear();
-      continue;
-    }
-    std::error_code entryEc;
-    if (!iterator->is_regular_file(entryEc) || entryEc) continue;
-    const auto entryCanonical = std::filesystem::canonical(iterator->path(), entryEc);
-    if (!entryEc && entryCanonical == canonicalAsset) {
-      resolvedPath = iterator->path();
-      return true;
-    }
-  }
-
-  error = "asset could not be resolved within configured data root: " + assetPath.string();
-  return false;
+  return validateAssetPath(assetPath, options, error, &resolvedPath);
 }
 
 WdwRoutingBuildOptions wdwBuildOptions(const EngineLoadOptions& options,
@@ -503,6 +459,15 @@ bool loadPreparedIr(const std::filesystem::path& path, const EngineLoadOptions& 
 {
   std::filesystem::path resolvedPath;
   if (!validateAssetPath(path, options, error, &resolvedPath)) return false;
+  using Key = std::tuple<AssetVersion, unsigned, std::size_t>;
+  static PreparedAssetCache<Key, std::vector<float>> cache;
+  const auto version = assetVersion(resolvedPath);
+  if (version) {
+    if (auto hit = cache.find({*version, options.sampleRate, options.irSamples})) {
+      samples = *hit;
+      return true;
+    }
+  }
   MonoWav wav;
   try {
     wav = readMonoWav(resolvedPath);
@@ -520,6 +485,45 @@ bool loadPreparedIr(const std::filesystem::path& path, const EngineLoadOptions& 
     return false;
   }
   samples = std::move(wav.samples);
+  if (version && samples.size() <= 262144 && assetVersion(resolvedPath) == version)
+    cache.insert({*version, options.sampleRate, options.irSamples},
+                 std::make_shared<const std::vector<float>>(samples));
+  return true;
+}
+
+bool loadPreparedReverb(const std::filesystem::path& path, const EngineLoadOptions& options,
+                        std::vector<float>& left, std::vector<float>& right, std::string& error)
+{
+  std::filesystem::path resolvedPath;
+  if (!validateAssetPath(path, options, error, &resolvedPath)) return false;
+  using Channels = std::pair<std::vector<float>, std::vector<float>>;
+  static PreparedAssetCache<std::pair<AssetVersion, unsigned>, Channels> cache;
+  const auto version = assetVersion(resolvedPath);
+  if (version) {
+    if (auto hit = cache.find({*version, options.sampleRate})) {
+      left = hit->first;
+      right = hit->second;
+      return true;
+    }
+  }
+  InterleavedWav wav;
+  try {
+    wav = readInterleavedWav(resolvedPath, options.sampleRate);
+  } catch (const std::exception& e) {
+    error = "failed to load reverb impulse: " + path.string() + ": " + e.what();
+    return false;
+  }
+  if (wav.sampleRate != options.sampleRate) {
+    error = "reverb impulse sample rate mismatch: " + path.string();
+    return false;
+  }
+  std::string irError;
+  if (!prepareReverbIr(wav, left, right, irError)) {
+    error = "invalid reverb impulse: " + path.string() + ": " + irError;
+    return false;
+  }
+  if (version && left.size() <= 262144 && assetVersion(resolvedPath) == version)
+    cache.insert({*version, options.sampleRate}, std::make_shared<const Channels>(left, right));
   return true;
 }
 
@@ -629,26 +633,8 @@ bool prepareLaneChain(RuntimeChain& chain, const std::vector<ChainBlockPlan>& bl
       continue;
     }
     if (block.type == "irreverb") {
-      std::filesystem::path resolvedPath;
-      if (!validateAssetPath(block.assetPath, options, error, &resolvedPath)) return false;
-      InterleavedWav wav;
-      try {
-        wav = readInterleavedWav(resolvedPath, options.sampleRate);
-      } catch (const std::exception& e) {
-        error = "failed to load reverb impulse: " + block.assetPath.string() + ": " + e.what();
-        return false;
-      }
-      if (wav.sampleRate != options.sampleRate) {
-        error = "reverb impulse sample rate mismatch: " + block.assetPath.string();
-        return false;
-      }
-      std::vector<float> left;
-      std::vector<float> right;
-      std::string irError;
-      if (!prepareReverbIr(wav, left, right, irError)) {
-        error = "invalid reverb impulse: " + block.assetPath.string() + ": " + irError;
-        return false;
-      }
+      std::vector<float> left, right;
+      if (!loadPreparedReverb(block.assetPath, options, left, right, error)) return false;
       if (!chain.addIrReverb(block.id, std::move(left), std::move(right),
                              static_cast<float>(options.sampleRate), error,
                              block.sceneLetRing,
@@ -877,23 +863,8 @@ bool preflightChainPlan(const ChainPlan& plan, const EngineLoadOptions& options,
         error = "cabinet must precede stereo effects: " + block.id;
         return false;
       }
-      if (!validateAssetPath(block.assetPath, options, error)) return false;
-      MonoWav wav;
-      try {
-        wav = readMonoWav(block.assetPath);
-      } catch (const std::exception& e) {
-        error = "failed to load IR: " + block.assetPath.string() + ": " + e.what();
-        return false;
-      }
-      if (wav.sampleRate != options.sampleRate) {
-        error = "IR sample rate mismatch: " + block.assetPath.string();
-        return false;
-      }
-      std::string irError;
-      if (!prepareMonoIr(wav, options.irSamples, irError)) {
-        error = "invalid IR: " + block.assetPath.string() + ": " + irError;
-        return false;
-      }
+      std::vector<float> ignored;
+      if (!loadPreparedIr(block.assetPath, options, ignored, error)) return false;
       loadedCab = true;
       continue;
     }
@@ -1028,50 +999,16 @@ bool prepareChainPlan(PedalEngine& engine, const ChainPlan& plan, const EngineLo
         error = "cabinet must precede stereo effects: " + block.id;
         return false;
       }
-      std::filesystem::path resolvedPath;
-      if (!validateAssetPath(block.assetPath, options, error, &resolvedPath)) return false;
-      MonoWav wav;
-      try {
-        wav = readMonoWav(resolvedPath);
-      } catch (const std::exception& e) {
-        error = "failed to load IR: " + block.assetPath.string() + ": " + e.what();
-        return false;
-      }
-      if (wav.sampleRate != options.sampleRate) {
-        error = "IR sample rate mismatch: " + block.assetPath.string();
-        return false;
-      }
-      std::string irError;
-      if (!prepareMonoIr(wav, options.irSamples, irError)) {
-        error = "invalid IR: " + block.assetPath.string() + ": " + irError;
-        return false;
-      }
-      engine.addCab(std::move(wav.samples), block.level, block.mix, block.id);
+      std::vector<float> samples;
+      if (!loadPreparedIr(block.assetPath, options, samples, error)) return false;
+      engine.addCab(std::move(samples), block.level, block.mix, block.id);
       loadedCab = true;
       engine.setBlockEnabled(block.id, block.enabled);
       continue;
     }
     if (block.type == "irreverb") {
-      std::filesystem::path resolvedPath;
-      if (!validateAssetPath(block.assetPath, options, error, &resolvedPath)) return false;
-      InterleavedWav wav;
-      try {
-        wav = readInterleavedWav(resolvedPath, options.sampleRate);
-      } catch (const std::exception& e) {
-        error = "failed to load reverb impulse: " + block.assetPath.string() + ": " + e.what();
-        return false;
-      }
-      if (wav.sampleRate != options.sampleRate) {
-        error = "reverb impulse sample rate mismatch: " + block.assetPath.string();
-        return false;
-      }
-      std::vector<float> left;
-      std::vector<float> right;
-      std::string irError;
-      if (!prepareReverbIr(wav, left, right, irError)) {
-        error = "invalid reverb impulse: " + block.assetPath.string() + ": " + irError;
-        return false;
-      }
+      std::vector<float> left, right;
+      if (!loadPreparedReverb(block.assetPath, options, left, right, error)) return false;
       if (!engine.addIrReverb(block.id, std::move(left), std::move(right),
                               static_cast<float>(options.sampleRate), error,
                               block.sceneLetRing,
@@ -1254,7 +1191,7 @@ bool publishPresetSceneBank(PedalEngine& engine, const Preset& preset,
   return true;
 }
 
-bool applyPreset(PedalEngine& engine, const Preset& preset, const std::filesystem::path& dataRoot,
+bool prepareFreshPreset(PedalEngine& engine, const Preset& preset, const std::filesystem::path& dataRoot,
                  const EngineLoadOptions& options, std::string& error)
 {
   if (!validatePogRouting(preset, error)) return false;
@@ -1281,14 +1218,20 @@ bool applyPreset(PedalEngine& engine, const Preset& preset, const std::filesyste
       preset.global, preset.wdw->wet.blocks, dataRoot, preset.midiBindings,
       preset.sceneSet ? &*preset.sceneSet : nullptr);
     WdwRoutingBuildReport ignoredReport;
-    return applyWdwRouting(
+    return prepareFreshWdwRouting(
       engine, dryPlan, wetPlan, wdwBuildOptions(guardedOptions, *preset.wdw),
       ignoredReport, error, sceneProgram ? &*sceneProgram : nullptr);
   }
   const auto chainPlan = buildChainPlan(preset, dataRoot);
+  if (!prepareChainPlan(engine, chainPlan, guardedOptions, error)) return false;
+  return !sceneProgram || engine.installPreparedScenes(std::move(*sceneProgram), error);
+}
+
+bool applyPreset(PedalEngine& engine, const Preset& preset, const std::filesystem::path& dataRoot,
+                 const EngineLoadOptions& options, std::string& error)
+{
   PedalEngine prepared;
-  if (!prepareChainPlan(prepared, chainPlan, guardedOptions, error)) return false;
-  if (sceneProgram && !prepared.installPreparedScenes(std::move(*sceneProgram), error)) return false;
+  if (!prepareFreshPreset(prepared, preset, dataRoot, options, error)) return false;
   engine.replacePreparedProgram(std::move(prepared));
   return true;
 }

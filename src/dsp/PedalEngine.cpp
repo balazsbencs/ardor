@@ -839,6 +839,11 @@ void PedalEngine::reset()
   else chain_.reset();
 }
 
+bool PedalEngine::heavyForOverlap() const noexcept
+{
+  return wdwRouting_ || flexibleRouting_ || chain_.heavyForOverlap();
+}
+
 size_t PedalEngine::latencyFrames() const noexcept
 {
   if (wdwRouting_) return wdwRouting_->latencyFrames();
@@ -919,8 +924,8 @@ std::pair<float, float> PedalEngine::process(float input)
 {
   const ScopedDenormalGuard denormalGuard;
   beginAudioProcessing();
-  if (sceneTransition_) {
-    sceneTransition_->beginBlock();
+  if (sceneTransition_ && (sceneTransition_->beginBlock()
+      || sceneSnapshotRequested_.load(std::memory_order_acquire))) {
     applySceneValues();
   }
   if (!std::isfinite(input)) {
@@ -1003,8 +1008,8 @@ void PedalEngine::processBlock(const float* input, float* left, float* right, si
     return;
   }
 
-  if (sceneTransition_) {
-    sceneTransition_->beginBlock();
+  if (sceneTransition_ && (sceneTransition_->beginBlock()
+      || sceneSnapshotRequested_.load(std::memory_order_acquire))) {
     applySceneValues();
   }
 

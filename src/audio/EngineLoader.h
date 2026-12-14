@@ -40,6 +40,8 @@ struct EngineLoadOptions {
   // processor state separately from worst-transition render work.
   std::size_t scenePreparedProcessorLimit = 20;
   std::size_t sceneConcurrentProcessorLimit = 20;
+
+  bool operator==(const EngineLoadOptions&) const = default;
 };
 
 bool applyChainPlan(PedalEngine& engine, const ChainPlan& plan, const EngineLoadOptions& options, std::string& error);
@@ -62,6 +64,10 @@ bool preflightPresetSlot(const PresetStore& store, PresetSlot slot,
 
 bool publishPresetSceneBank(PedalEngine& engine, const Preset& preset,
                            const EngineLoadOptions& options, std::string& error);
+
+// For a new, unpublished engine only. Discard the candidate on failure.
+bool prepareFreshPreset(PedalEngine& engine, const Preset& preset, const std::filesystem::path& dataRoot,
+                        const EngineLoadOptions& options, std::string& error);
 
 bool applyPreset(PedalEngine& engine, const Preset& preset, const std::filesystem::path& dataRoot,
                  const EngineLoadOptions& options, std::string& error);

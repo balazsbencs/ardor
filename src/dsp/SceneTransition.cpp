@@ -89,6 +89,7 @@ bool SceneTransitionController::prepare(SceneTransitionProgram program)
   elapsedFrames_ = 0;
   totalFrames_ = 0;
   transitioning_ = false;
+  valuesChanged_ = false;
   prepared_ = true;
   publishTelemetry();
   return true;
@@ -191,9 +192,9 @@ bool SceneTransitionController::hasOverrides() const noexcept
   return std::any_of(overridden_.begin(), overridden_.end(), [](bool value) { return value; });
 }
 
-void SceneTransitionController::beginBlock() noexcept
+bool SceneTransitionController::beginBlock() noexcept
 {
-  if (!prepared_ || !consumeSceneBank()) return;
+  if (!prepared_ || !consumeSceneBank()) return std::exchange(valuesChanged_, false);
   SceneTransitionRequest request;
   if (mailbox_.readLatest(consumedSerial_, request)
       && request.presetGeneration == program_.presetGeneration
@@ -207,11 +208,13 @@ void SceneTransitionController::beginBlock() noexcept
     }
   }
   consumeOverrides();
+  return std::exchange(valuesChanged_, false);
 }
 
 void SceneTransitionController::consumeOverrides() noexcept
 {
   for (std::size_t word = 0; word < overrideBits_.size(); ++word) {
+    if (!overrideBits_[word].load(std::memory_order_relaxed)) continue;
     auto bits = overrideBits_[word].exchange(0, std::memory_order_acquire);
     while (bits != 0) {
       const auto bit = static_cast<std::size_t>(std::countr_zero(bits));
@@ -222,6 +225,7 @@ void SceneTransitionController::consumeOverrides() noexcept
         startValues_[index] = value;
         destinationValues_[index] = value;
         overridden_[index] = true;
+        valuesChanged_ = true;
       }
       bits &= bits - 1;
     }
@@ -231,6 +235,7 @@ void SceneTransitionController::consumeOverrides() noexcept
 void SceneTransitionController::startRequest(const SceneTransitionRequest& request) noexcept
 {
   lastAppliedRequestId_ = request.requestId;
+  valuesChanged_ = true;
   destinationSceneIndex_ = request.sceneIndex;
   elapsedFrames_ = 0;
   totalFrames_ = request.durationFrames;
@@ -287,6 +292,7 @@ float SceneTransitionController::interpolate(SceneTransitionLaw law, float start
 void SceneTransitionController::advanceFrame() noexcept
 {
   if (!prepared_ || !transitioning_) return;
+  valuesChanged_ = true;
   ++elapsedFrames_;
   const float position = std::min(1.0f,
     static_cast<float>(elapsedFrames_) / static_cast<float>(totalFrames_));

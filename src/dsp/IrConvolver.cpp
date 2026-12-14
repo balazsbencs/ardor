@@ -1,3 +1,4 @@
+#include "dsp/PreparedAssetCache.h"
 #include "IrConvolver.h"
 
 #include <algorithm>
@@ -41,7 +42,7 @@ void IrConvolver::loadImpulse(std::vector<float> impulse)
   freqScratch_.clear();
   sum_.re.clear();
   sum_.im.clear();
-  impulsePartitions_.clear();
+  impulsePartitions_.reset();
   inputPartitions_.clear();
 }
 
@@ -50,7 +51,7 @@ void IrConvolver::prepareBlockSize(size_t frames)
   if (frames == 0 || impulse_.empty() || blockSize_ == frames) {
     return;
   }
-  preparePartitions(frames);
+  preparePartitions(frames, true);
 }
 
 void IrConvolver::reset()
@@ -94,7 +95,7 @@ float IrConvolver::processSample(float input)
   return out;
 }
 
-void IrConvolver::preparePartitions(size_t frames)
+void IrConvolver::preparePartitions(size_t frames, bool cacheable)
 {
   blockSize_ = frames;
   fftSize_ = nextPowerOfTwo(frames * 2);
@@ -108,27 +109,31 @@ void IrConvolver::preparePartitions(size_t frames)
   freqScratch_.assign(frequencyBins_, {});
   sum_.re.assign(frequencyBins_, 0.0f);
   sum_.im.assign(frequencyBins_, 0.0f);
-  impulsePartitions_.resize(partitionCount);
   inputPartitions_.resize(partitionCount);
-
-  const float invFftSize = 1.0f / static_cast<float>(fftSize_);
-  for (size_t p = 0; p < partitionCount; ++p) {
-    auto& partition = impulsePartitions_[p];
-    partition.re.resize(frequencyBins_);
-    partition.im.resize(frequencyBins_);
-    inputPartitions_[p].re.assign(frequencyBins_, 0.0f);
-    inputPartitions_[p].im.assign(frequencyBins_, 0.0f);
-
-    std::fill(timeScratch_.begin(), timeScratch_.end(), 0.0f);
-    const size_t start = p * frames;
-    const size_t count = std::min(frames, impulse_.size() - start);
-    std::copy_n(impulse_.data() + start, count, timeScratch_.data());
-    fft_.forwardReal(timeScratch_.data(), freqScratch_.data());
-    for (size_t i = 0; i < frequencyBins_; ++i) {
-      partition.re[i] = freqScratch_[i].real() * invFftSize;
-      partition.im[i] = freqScratch_[i].imag() * invFftSize;
-    }
+  for (auto& input : inputPartitions_) {
+    input.re.assign(frequencyBins_, 0.0f);
+    input.im.assign(frequencyBins_, 0.0f);
   }
+  impulsePartitions_ = cachedImpulse(impulse_, frames, [&] {
+    std::vector<SplitSpectrum> partitions(partitionCount);
+    const float invFftSize = 1.0f / static_cast<float>(fftSize_);
+    for (size_t p = 0; p < partitionCount; ++p) {
+      auto& partition = partitions[p];
+      partition.re.resize(frequencyBins_);
+      partition.im.resize(frequencyBins_);
+
+      std::fill(timeScratch_.begin(), timeScratch_.end(), 0.0f);
+      const size_t start = p * frames;
+      const size_t count = std::min(frames, impulse_.size() - start);
+      std::copy_n(impulse_.data() + start, count, timeScratch_.data());
+      fft_.forwardReal(timeScratch_.data(), freqScratch_.data());
+      for (size_t i = 0; i < frequencyBins_; ++i) {
+        partition.re[i] = freqScratch_[i].real() * invFftSize;
+        partition.im[i] = freqScratch_[i].imag() * invFftSize;
+      }
+    }
+    return partitions;
+  }, cacheable);
 }
 
 void IrConvolver::processBlock(const float* input, float* output, size_t frames)
@@ -140,7 +145,7 @@ void IrConvolver::processBlock(const float* input, float* output, size_t frames)
   }
   if (blockSize_ != frames) {
     if (blockSize_ == 0) {
-      preparePartitions(frames);
+      preparePartitions(frames, false);
     } else {
       ++blockSizeMismatchCount_;
       std::fill(output, output + frames, 0.0f);
@@ -161,13 +166,13 @@ void IrConvolver::processBlock(const float* input, float* output, size_t frames)
 
   std::fill(sum_.re.begin(), sum_.re.end(), 0.0f);
   std::fill(sum_.im.begin(), sum_.im.end(), 0.0f);
-  const size_t partitionCount = impulsePartitions_.size();
+  const size_t partitionCount = impulsePartitions_->size();
   for (size_t p = 0; p < partitionCount; ++p) {
     const size_t inputIndex = writeIndex_ >= p
         ? writeIndex_ - p
         : writeIndex_ + partitionCount - p;
     const auto& x = inputPartitions_[inputIndex];
-    const auto& h = impulsePartitions_[p];
+    const auto& h = (*impulsePartitions_)[p];
     macSplit(h.re.data(), h.im.data(), x.re.data(), x.im.data(),
              sum_.re.data(), sum_.im.data(), frequencyBins_);
   }

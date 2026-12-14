@@ -1,4 +1,5 @@
 #include "desktop/DesktopLibrary.h"
+#include "audio/PresetActivation.h"
 #include "desktop/DesktopSession.h"
 
 #include <chrono>
@@ -68,6 +69,16 @@ int main()
       settle(session);
       require(session.engine() && !session.playing(), "Startup must prepare the preset without opening an audio device");
       require(session.state().bank.presets[0].name == custom.name, "Startup loaded the wrong preset");
+      session.selectPreset({0, 1});
+      session.selectPreset({0, 2});
+      session.selectPreset({0, 3});
+      settle(session);
+      require(session.state().activePreset == 3 && session.settings().slot == 3,
+              "rapid desktop navigation did not keep the latest selection");
+      session.selectPreset({0, 2});
+      session.selectPreset({0, 3});
+      settle(session);
+      require(session.state().activePreset == 3, "return to active slot failed to cancel pending navigation");
       // The desktop policy must also prepare WDW without Linux worker setup.
       ardor::Preset wdw;
       wdw.version = 3;
@@ -79,6 +90,32 @@ int main()
       wdw.wdw->wet.blocks.push_back({"wet-nam", "nam", true, "models/example.nam", nlohmann::json::object()});
       wdw.wdw->wet.blocks.push_back({"wet-delay", "delay", true, "", {{"mode", "digital"}}});
       store.save({1, 0}, wdw);
+      {
+        ardor::AsyncPresetPreparer preparer;
+        const auto waitIdle = [&] {
+          const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+          while (preparer.busy() && std::chrono::steady_clock::now() < deadline)
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+          require(!preparer.busy(), "WDW bank preparation timed out");
+        };
+        preparer.prewarmBank({1, 1}, root, options);
+        waitIdle();
+        preparer.submit({{1, 0}, root, options});
+        waitIdle();
+        auto cached = preparer.pollResult();
+        require(cached && cached->prewarmed && cached->engine && cached->engine->wdwRoutingEnabled(),
+                "WDW lanes were not prewarmed");
+        preparer.prewarmBank({1, 1}, root, options);
+        waitIdle();
+        std::ofstream(root / "models/example.nam") << "invalid replacement";
+        preparer.submit({{1, 0}, root, options});
+        waitIdle();
+        auto invalid = preparer.pollResult();
+        require(invalid && !invalid->prewarmed && !invalid->engine && !invalid->error.empty(),
+                "replaced WDW model reused a stale engine or cached weights");
+        std::filesystem::copy_file(ARDOR_NAM_EXAMPLE_MODEL, root / "models/example.nam",
+                                   std::filesystem::copy_options::overwrite_existing);
+      }
       session.selectPreset({1, 0});
       settle(session);
       require(session.state().activeBank == 1 && session.engine()->wdwRoutingEnabled(), "Desktop WDW was rejected: " + session.state().statusMessage);
