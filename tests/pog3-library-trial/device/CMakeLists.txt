@@ -1,12 +1,11 @@
 cmake_minimum_required(VERSION 3.24)
-project(pog3_device_trial LANGUAGES CXX)
+project(pog3_device_trial LANGUAGES C CXX)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 # Standalone cross-build: no application deployment or optional pitch libraries.
-# Supply the target's single-precision FFTW and a local JSON header directory.
+# Supply a local JSON header directory.
 get_filename_component(ARDOR_ROOT "../../.." ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
-find_path(ARDOR_FFTW_INCLUDE_DIR fftw3.h REQUIRED)
-find_library(ARDOR_FFTW_LIBRARY NAMES fftw3f REQUIRED)
+add_subdirectory("${ARDOR_ROOT}/third_party/pffft" pffft)
 find_path(ARDOR_JSON_INCLUDE_DIR nlohmann/json.hpp REQUIRED)
 find_package(Threads REQUIRED)
 option(ARDOR_POG3_PROFILE "Instrument standalone copies for exclusive frame-job profiling" OFF)
@@ -57,6 +56,7 @@ if(POG3_PROFILE_COUNT GREATER 0)
   set(POG3_BENCH "${POG3_SOURCE}/bench.cpp")
 endif()
 add_library(device_pog3 STATIC
+  "${ARDOR_ROOT}/src/dsp/ParallelStereoStageExecutor.cpp"
   "${ARDOR_ROOT}/src/dsp/RealtimeFft.cpp"
   "${ARDOR_ROOT}/src/daisyfx/pog3/Pog3Parameters.cpp"
   "${ARDOR_ROOT}/src/daisyfx/pog3/Pog3Processor.cpp"
@@ -67,9 +67,8 @@ add_library(device_pog3 STATIC
   "${POG3_SOURCE}/SpectralFrameStream.cpp")
 target_compile_features(device_pog3 PUBLIC cxx_std_20)
 target_compile_definitions(device_pog3 PUBLIC ARDOR_POG3_EXPERIMENTAL_FREEZE=$<BOOL:${ARDOR_POG3_EXPERIMENTAL_FREEZE}>)
-target_include_directories(device_pog3 PUBLIC "${ARDOR_ROOT}/src" "${ARDOR_JSON_INCLUDE_DIR}"
-  PRIVATE "${ARDOR_FFTW_INCLUDE_DIR}")
-target_link_libraries(device_pog3 PUBLIC "${ARDOR_FFTW_LIBRARY}" Threads::Threads)
+target_include_directories(device_pog3 PUBLIC "${ARDOR_ROOT}/src" "${ARDOR_JSON_INCLUDE_DIR}")
+target_link_libraries(device_pog3 PUBLIC ardor_pffft Threads::Threads)
 
 add_executable(pog3-device-trial ../bench.cpp)
 target_compile_definitions(pog3-device-trial PRIVATE ARDOR_POG3_ONLY)
@@ -79,7 +78,7 @@ target_link_libraries(pog3-device-trial PRIVATE device_pog3)
 add_executable(pog3-device-full "${POG3_BENCH}"
   "${ARDOR_ROOT}/src/daisyfx/hosted/dsp/pitch_shifter.cpp")
 target_include_directories(pog3-device-full SYSTEM PRIVATE "${ARDOR_ROOT}/third_party/cycfi-q/include")
-target_include_directories(pog3-device-full PRIVATE "${ARDOR_ROOT}/tests" "${ARDOR_FFTW_INCLUDE_DIR}")
+target_include_directories(pog3-device-full PRIVATE "${ARDOR_ROOT}/tests")
 target_link_libraries(pog3-device-full PRIVATE device_pog3)
 
 add_executable(pog3-device-quality ../erb_attack_freeze_quality.cpp)

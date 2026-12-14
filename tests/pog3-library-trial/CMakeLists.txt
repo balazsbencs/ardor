@@ -15,6 +15,8 @@ find_package(Threads REQUIRED)
 foreach(pair IN ITEMS
     "${ARDOR_BUILD}/libardor_pog3.a"
     "${ARDOR_BUILD}/libardor_realtime_fft.a"
+    "${ARDOR_BUILD}/third_party/pffft/libardor_pffft.a"
+    "${ARDOR_BUILD}/libardor_parallel_stereo.a"
     "${SIGNALSMITH_STRETCH_SOURCE}/signalsmith-stretch.h"
     "${SIGNALSMITH_LINEAR_SOURCE}/include/signalsmith-linear/stft.h"
     "${RUBBERBAND_SOURCE}/single/RubberBandSingle.cpp")
@@ -39,7 +41,8 @@ target_include_directories(pog3-pitch-library-trial PRIVATE ../../src
 target_include_directories(pog3-pitch-library-trial SYSTEM PRIVATE ../../third_party/cycfi-q/include)
 target_link_libraries(pog3-pitch-library-trial PRIVATE trial_rubberband
   "${ARDOR_BUILD}/libardor_pog3.a"
-  "${ARDOR_BUILD}/libardor_realtime_fft.a" "${ARDOR_FFTW_LIBRARY}" Threads::Threads)
+  "${ARDOR_BUILD}/libardor_realtime_fft.a" "${ARDOR_BUILD}/third_party/pffft/libardor_pffft.a"
+  "${ARDOR_BUILD}/libardor_parallel_stereo.a" Threads::Threads)
 
 add_executable(pog3-erb-ps2-quality erb_ps2_quality.cpp)
 target_compile_features(pog3-erb-ps2-quality PRIVATE cxx_std_20)
@@ -59,5 +62,6 @@ target_compile_features(pog3-erb-attack-freeze-quality PRIVATE cxx_std_20)
 target_include_directories(pog3-erb-attack-freeze-quality PRIVATE ../../src "${ARDOR_JSON_INCLUDE_DIR}")
 target_link_libraries(pog3-erb-attack-freeze-quality PRIVATE
   "${ARDOR_BUILD}/libardor_pog3.a" "${ARDOR_BUILD}/libardor_realtime_fft.a"
-  "${ARDOR_FFTW_LIBRARY}" Threads::Threads)
+  "${ARDOR_BUILD}/third_party/pffft/libardor_pffft.a"
+  "${ARDOR_BUILD}/libardor_parallel_stereo.a" Threads::Threads)
 add_test(NAME pog3-erb-attack-freeze-foundation COMMAND pog3-erb-attack-freeze-quality)

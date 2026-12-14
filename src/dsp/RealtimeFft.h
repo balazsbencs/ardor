@@ -14,6 +14,12 @@ namespace ardor {
 // and acquire no locks.
 class RealtimeFft {
 public:
+  RealtimeFft() = default;
+  RealtimeFft(const RealtimeFft&);
+  RealtimeFft& operator=(const RealtimeFft&);
+  RealtimeFft(RealtimeFft&&) noexcept = default;
+  RealtimeFft& operator=(RealtimeFft&&) noexcept = default;
+
   // `size` must be a power of two >= 2.
   void prepare(std::size_t size);
   std::size_t size() const noexcept { return size_; }
@@ -21,6 +27,8 @@ public:
   // Complex-to-complex transform (normalized by 1/size on inverse).
   void transform(std::vector<std::complex<float>>& values, bool inverse) const;
 
+  // Real transforms require exclusive access to this instance. Copy it
+  // on the control thread for independent scratch during live IR edits.
   // Real-to-complex forward FFT: reads `size()` real floats from `timeData`
   // and writes `size()/2 + 1` complex bins to `freqData`. Unnormalized.
   void forwardReal(float* timeData, std::complex<float>* freqData) const noexcept;

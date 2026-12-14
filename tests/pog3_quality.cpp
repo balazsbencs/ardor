@@ -196,6 +196,33 @@ void synthesisRepresentation() {
   }
 }
 
+void realWorkspaceRoundTrip() {
+  for (const std::size_t n : {2U, 16U, 32U, 4096U, 8192U}) {
+    ardor::RealtimeFft fft;
+    fft.prepare(n);
+    auto copy = fft;
+    const auto run = [n](const ardor::RealtimeFft& plan, float sign) {
+      // Offset the time buffer to exercise the unaligned scratch path.
+      std::vector<float> time(n + 1);
+      std::vector<std::complex<float>> bins(n / 2 + 1);
+      for (unsigned repeat = 0; repeat < 16; ++repeat) {
+        for (std::size_t i = 0; i < n; ++i)
+          time[i + 1] = sign * (i % 2 ? .25f : .75f);
+        plan.forwardReal(time.data() + 1, bins.data());
+        plan.inverseReal(bins.data(), time.data() + 1);
+        for (std::size_t i = 0; i < n; ++i)
+          if (std::abs(time[i + 1] / n - sign * (i % 2 ? .25f : .75f)) > 1e-5f) return false;
+      }
+      return true;
+    };
+    bool ok = false;
+    std::thread worker([&] { ok = run(copy, -1); });
+    const bool live = run(fft, 1);
+    worker.join();
+    require(live && ok, "independent real FFT workspaces preserve DC and Nyquist");
+  }
+}
+
 void sharedPlanExecution() {
   using namespace ardor::pog3;
   for (const std::size_t n : {1024U, 2048U, 4096U}) {
@@ -532,6 +559,7 @@ int main(int argc, char** argv) {
       throw std::runtime_error("usage: pedal-pog3-quality [--render directory]");
     preparedTransform();
     synthesisRepresentation();
+    realWorkspaceRoundTrip();
     sharedPlanExecution();
     spectralIdentity();
     spectralLifecycle();

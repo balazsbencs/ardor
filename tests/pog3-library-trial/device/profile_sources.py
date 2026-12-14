@@ -47,16 +47,10 @@ struct Scope {
             anchor = "bool SpectralPlan::inverseForSynthesis(std::vector<std::complex<float>>& values) const noexcept {"
             if anchor in source:
                 source = replace_once(source, anchor, anchor + "\n  pog3_profile::Scope profileScope(0);")
-            executions = [
-                ("fftwf_execute_dft(plan, data, data);", 0),
-                ("fftwf_execute_dft_r2c(aligned ? realForward : unalignedRealForward, packed, data);", 1),
-                ("fftwf_execute_dft_c2r(aligned ? realInverse : unalignedRealInverse, data, packed);", 2),
-            ]
-            for anchor, category in executions:
-                if anchor in source:
-                    source = replace_once(source, anchor,
-                        f"++pog3_profile::transforms[{category}];\n"
-                        "    if (!aligned) ++pog3_profile::transforms[3];\n    " + anchor)
+            anchor = "    if (real) {"
+            source = replace_once(source, anchor,
+                "    ++pog3_profile::transforms[real ? (backwards ? 2 : 1) : 0];\n"
+                "    if (!aligned) ++pog3_profile::transforms[3];\n" + anchor)
         for anchor, category in scopes:
             source = replace_once(source, anchor, anchor + f"\n  pog3_profile::Scope profileScope({category});")
         (output / name).write_text('#include "profile_timer.h"\n' + source)

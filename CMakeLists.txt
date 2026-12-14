@@ -159,26 +159,7 @@ target_compile_features(ardor_daisyfx_runtime PUBLIC cxx_std_20)
 
 # Vendored single-precision PFFFT (permissive BSD-like FFTPACK license) backs
 # both RealtimeFft (convolution / fallback) and POG3 spectral processing.
-add_library(ardor_pffft STATIC
-  third_party/pffft/src/pffft.c
-  third_party/pffft/src/pffft_common.c
-)
-target_include_directories(ardor_pffft
-  PUBLIC third_party/pffft/include
-  PRIVATE third_party/pffft/include/pffft third_party/pffft/src
-)
-target_compile_definitions(ardor_pffft
-  PUBLIC PFFFT_STATIC_DEFINE
-  PRIVATE PFFFT_COMMON_NO_DOUBLE
-)
-target_compile_features(ardor_pffft PRIVATE c_std_11)
-set_target_properties(ardor_pffft PROPERTIES POSITION_INDEPENDENT_CODE ON)
-if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-  target_compile_options(ardor_pffft PRIVATE "$<$<CONFIG:Release>:-O3>")
-endif()
-if(UNIX)
-  target_link_libraries(ardor_pffft PRIVATE m)
-endif()
+add_subdirectory(third_party/pffft)
 
 add_library(ardor_realtime_fft src/dsp/RealtimeFft.cpp)
 target_include_directories(ardor_realtime_fft PUBLIC src)
