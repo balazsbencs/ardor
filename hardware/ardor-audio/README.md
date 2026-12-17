@@ -19,7 +19,7 @@ the project.
 
 KiCad reports zero schematic ERC violations, PCB DRC violations, unconnected
 items and schematic-to-PCB mismatches. The board remains a prototype pending
-Pi enclosure fit, codec driver bring-up, and analog measurements.
+Pi enclosure fit, on-board audio bring-up, and analog measurements.
 
 ## Connections
 
@@ -44,10 +44,22 @@ Pi enclosure fit, codec driver bring-up, and analog measurements.
 | `TP9` | `BCLK` | Codec-side I²S bit clock |
 
 Match J1 pin 1 to the Pi's square pad on the inner row. The design uses the
-Pi's I²C pull-ups. The 4.7 kΩ ADDR strap selects codec address `0x51`. Firmware
-must register the codec and sound card explicitly. The board leaves the HAT ID
-pins free and uses the existing controls. The J3 harness maps by signal when
-replacing Codec Zero AUX OUT.
+Pi's I²C pull-ups. The 4.7 kΩ ADDR strap selects codec address `0x51`. The
+board leaves the HAT ID pins free and uses the existing controls. The J3
+harness maps by signal when replacing Codec Zero AUX OUT.
+
+## Enable the A0 audio card
+
+Build the Pi 4 SD image with `./scripts/build-image.sh`. In `config.txt` on
+the boot partition, replace `dtoverlay=rpi-codeczero` with
+`dtoverlay=ardor-tac5212`. Keep `dtoverlay=ardor-controls` for the GPIO10 relay
+enable. Ardor automatically selects the `ArdorA0` ALSA card. On an existing
+installation, remove any explicit `ALSA_CARD=Zero` override from
+`/etc/ardor-pedal.env` when switching boards.
+
+The card runs 48 kHz I²S with two 32-bit slots. The Pi supplies the clocks.
+Guitar input is on capture channel 0 (left), and playback uses both line
+outputs.
 
 ## First power and audio checks
 
@@ -56,12 +68,11 @@ replacing Codec Zero AUX OUT.
    pad has a 0.30 mm grounding via in the center of the four paste apertures.
    Agree the via closure and stencil process with the assembler to control
    solder wicking. Check analog 5 V, codec 3.3 V and midrail VBIAS at power-up.
-2. With GPIO10 low and the amp disconnected, configure the codec at `0x51`.
-   Verify stable rails before I²C access, wake the codec, and run primary I²S
-   with the Pi providing 48 kHz LRCLK and nominal 3.072 MHz BCLK. Use ADC1 in
-   AC-coupled differential mode and disable ADC2. Use differential DAC line
-   mode for both outputs. The TAC5212 ASoC driver, overlay and mixer profile
-   are still required for Ardor.
+2. With the amp disconnected, verify `ArdorA0` appears in `arecord -l` and
+   `aplay -l`. Check for 48 kHz LRCLK and nominal 3.072 MHz BCLK while
+   streaming. To check raw capture with Ardor stopped, use
+   `arecord -D hw:ArdorA0 -f S32_LE -r 48000 -c 2 -d 5 /tmp/a0.wav`.
+   Check that the guitar signal appears on the left channel.
 3. Keep the outputs muted until the streams and analog bias settle. When
    unpowered or while GPIO10 is low, the post-cap DPDT signal relay `K1`
    (`G6K-2F-Y-DC5`) physically shorts `LINE_L` and `LINE_R` to ground while

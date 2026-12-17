@@ -7,3 +7,7 @@ CONFIG_LEDS_GPIO=y
 # Boot directly in performance mode instead of waiting for S99ardor-pedal to
 # switch cpufreq governors after kernel init and coldplug have already run.
 CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE=y
+
+# Optional Ardor Audio A0 card on the Pi I2S and I2C buses.
+CONFIG_SND_SIMPLE_CARD=m
+CONFIG_SND_SOC_TAC5212=m
