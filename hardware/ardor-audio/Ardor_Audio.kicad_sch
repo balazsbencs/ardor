@@ -2988,7 +2988,7 @@
 		)
 		(uuid "7339d6aa-f2ed-4db2-a02b-c80820e5eb4d")
 	)
-	(text "Gain is 0.5 V/V diff-to-SE with 106 kHz LPF (C22-C25). 2 V RMS at the codec gives ~1 V RMS at line out."
+	(text "Gain is 0.5 V/V diff-to-SE with 159 kHz LPF (C22-C25). 2 V RMS at the codec gives ~1 V RMS at line out."
 		(exclude_from_sim no)
 		(at 17 238 0)
 		(effects
@@ -6328,7 +6328,7 @@
 				)
 			)
 		)
-		(property "Value" "4.7 µF / 25 V X7R"
+		(property "Value" "10 µF / 50 V X5R"
 			(at 255.27 130.81 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6349,7 +6349,11 @@
 				)
 			)
 		)
-		(property "MPN" "CL31B475KAHNNNE"
+		(property "MPN" "CL31A106KBHNNNE"
+			(at 255.27 134.62 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C13585"
 			(at 255.27 134.62 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -6410,7 +6414,7 @@
 				)
 			)
 		)
-		(property "Value" "OPA2320"
+		(property "Value" "TLV9062"
 			(at 124.46 135.89 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6431,7 +6435,11 @@
 				)
 			)
 		)
-		(property "MPN" "OPA2320AIDR"
+		(property "MPN" "TLV9062IDR"
+			(at 124.46 142.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C398355"
 			(at 124.46 142.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -6530,7 +6538,11 @@
 				)
 			)
 		)
-		(property "MPN" "RC0603FR-071ML"
+		(property "MPN" "0603WAF1004T5E"
+			(at 158.75 120.65 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C22935"
 			(at 158.75 120.65 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -6611,7 +6623,11 @@
 				)
 			)
 		)
-		(property "MPN" "RC0603FR-071KL"
+		(property "MPN" "0603WAF1001T5E"
+			(at 91.44 120.65 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C21190"
 			(at 91.44 120.65 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -6671,7 +6687,7 @@
 				)
 			)
 		)
-		(property "Value" "1 µF / 16 V X7R"
+		(property "Value" "1 µF / 50 V X5R"
 			(at 246.38 27.94 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6692,7 +6708,11 @@
 				)
 			)
 		)
-		(property "MPN" "CL10B105KO8NNNC"
+		(property "MPN" "CL10A105KB8NNNC"
+			(at 246.38 31.75 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C15849"
 			(at 246.38 31.75 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -6773,7 +6793,11 @@
 				)
 			)
 		)
-		(property "MPN" "RC0603FR-0710KL"
+		(property "MPN" "0603WAF1002T5E"
+			(at 149.86 58.42 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C25804"
 			(at 149.86 58.42 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -6980,7 +7004,7 @@
 				)
 			)
 		)
-		(property "Value" "10 kΩ 0.1%"
+		(property "Value" "10 kΩ"
 			(at 67.31 196.85 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7001,7 +7025,11 @@
 				)
 			)
 		)
-		(property "MPN" "RT0603BRD0710KL"
+		(property "MPN" "0603WAF1002T5E"
+			(at 67.31 200.66 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C25804"
 			(at 67.31 200.66 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -7114,6 +7142,10 @@
 				)
 			)
 		)
+		(property "JLCPCB Part #" "C19224"
+			(at 58.42 120.65 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1"
 			(uuid "2fd1d1f5-7654-4772-b7b8-c442a13c07e7")
 		)
@@ -7172,7 +7204,11 @@
 				)
 			)
 		)
-		(property "MPN" "CL10B104KB8NNNC"
+		(property "MPN" "CC0603KRX7R9BB104"
+			(at 67.31 218.44 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C14663"
 			(at 67.31 218.44 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -7232,7 +7268,7 @@
 				)
 			)
 		)
-		(property "Value" "1 µF / 16 V X7R"
+		(property "Value" "1 µF / 50 V X5R"
 			(at 364.49 187.96 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7253,7 +7289,11 @@
 				)
 			)
 		)
-		(property "MPN" "CL10B105KO8NNNC"
+		(property "MPN" "CL10A105KB8NNNC"
+			(at 364.49 191.77 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C15849"
 			(at 364.49 191.77 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -7313,7 +7353,7 @@
 				)
 			)
 		)
-		(property "Value" "20 kΩ 0.1%"
+		(property "Value" "20 kΩ"
 			(at 31.75 180.34 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7334,7 +7374,11 @@
 				)
 			)
 		)
-		(property "MPN" "RT0603BRD0720KL"
+		(property "MPN" "0603WAF2002T5E"
+			(at 31.75 184.15 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C4184"
 			(at 31.75 184.15 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -7394,7 +7438,7 @@
 				)
 			)
 		)
-		(property "Value" "20 kΩ 0.1%"
+		(property "Value" "20 kΩ"
 			(at 31.75 196.85 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7415,7 +7459,11 @@
 				)
 			)
 		)
-		(property "MPN" "RT0603BRD0720KL"
+		(property "MPN" "0603WAF2002T5E"
+			(at 31.75 200.66 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C4184"
 			(at 31.75 200.66 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -7572,7 +7620,11 @@
 				)
 			)
 		)
-		(property "MPN" "CL10B104KB8NNNC"
+		(property "MPN" "CC0603KRX7R9BB104"
+			(at 195.58 142.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C14663"
 			(at 195.58 142.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -7632,7 +7684,7 @@
 				)
 			)
 		)
-		(property "Value" "10 kΩ 0.1%"
+		(property "Value" "10 kΩ"
 			(at 62.23 138.43 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7653,7 +7705,11 @@
 				)
 			)
 		)
-		(property "MPN" "RT0603BRD0710KL"
+		(property "MPN" "0603WAF1002T5E"
+			(at 62.23 142.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C25804"
 			(at 62.23 142.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -7713,7 +7769,7 @@
 				)
 			)
 		)
-		(property "Value" "1 µF / 16 V X7R"
+		(property "Value" "1 µF / 50 V X5R"
 			(at 364.49 173.99 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7734,7 +7790,11 @@
 				)
 			)
 		)
-		(property "MPN" "CL10B105KO8NNNC"
+		(property "MPN" "CL10A105KB8NNNC"
+			(at 364.49 177.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C15849"
 			(at 364.49 177.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -7866,7 +7926,7 @@
 				)
 			)
 		)
-		(property "Value" "10 kΩ 0.1%"
+		(property "Value" "10 kΩ"
 			(at 67.31 180.34 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7887,7 +7947,11 @@
 				)
 			)
 		)
-		(property "MPN" "RT0603BRD0710KL"
+		(property "MPN" "0603WAF1002T5E"
+			(at 67.31 184.15 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C25804"
 			(at 67.31 184.15 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -7948,7 +8012,7 @@
 				)
 			)
 		)
-		(property "Value" "4.7 µF / 16 V X7R"
+		(property "Value" "4.7 µF / 25 V X5R"
 			(at 364.49 160.02 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7969,7 +8033,11 @@
 				)
 			)
 		)
-		(property "MPN" "CL21B475KOFNNNE"
+		(property "MPN" "CL21A475KAQNNNE"
+			(at 364.49 163.83 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C1779"
 			(at 364.49 163.83 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -8113,7 +8181,7 @@
 				)
 			)
 		)
-		(property "Value" "20 kΩ 0.1%"
+		(property "Value" "20 kΩ"
 			(at 101.6 180.34 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8134,7 +8202,11 @@
 				)
 			)
 		)
-		(property "MPN" "RT0603BRD0720KL"
+		(property "MPN" "0603WAF2002T5E"
+			(at 101.6 184.15 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C4184"
 			(at 101.6 184.15 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -8215,7 +8287,11 @@
 				)
 			)
 		)
-		(property "MPN" "RC0603FR-0733RL"
+		(property "MPN" "0603WAF330JT5E"
+			(at 279.4 93.98 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C23140"
 			(at 279.4 93.98 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -8275,7 +8351,7 @@
 				)
 			)
 		)
-		(property "Value" "OPA2320"
+		(property "Value" "TLV9062"
 			(at 30.48 135.89 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8316,7 +8392,7 @@
 				)
 			)
 		)
-		(property "MPN" "OPA2320AIDR"
+		(property "MPN" "TLV9062IDR"
 			(at 30.48 142.24 0)
 			(hide yes)
 			(show_name no)
@@ -8326,6 +8402,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "JLCPCB Part #" "C398355"
+			(at 30.48 142.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(pin "3"
 			(uuid "8ccb7956-0fd3-48b4-9d19-b728e83afecf")
@@ -8381,7 +8461,7 @@
 				)
 			)
 		)
-		(property "Value" "OPA2320"
+		(property "Value" "TLV9062"
 			(at 172.72 194.31 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8402,7 +8482,11 @@
 				)
 			)
 		)
-		(property "MPN" "OPA2320AIDR"
+		(property "MPN" "TLV9062IDR"
+			(at 172.72 200.66 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C398355"
 			(at 172.72 200.66 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -8532,6 +8616,10 @@
 				)
 			)
 		)
+		(property "JLCPCB Part #" "C44853694"
+			(at 321.31 31.75 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "2"
 			(uuid "b6e9cc7a-0400-4d01-aa56-06bb8b6c0217")
 		)
@@ -8650,7 +8738,7 @@
 				)
 			)
 		)
-		(property "Value" "OPA2320"
+		(property "Value" "TLV9062"
 			(at 172.72 177.8 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8691,7 +8779,7 @@
 				)
 			)
 		)
-		(property "MPN" "OPA2320AIDR"
+		(property "MPN" "TLV9062IDR"
 			(at 172.72 184.15 0)
 			(hide yes)
 			(show_name no)
@@ -8701,6 +8789,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "JLCPCB Part #" "C398355"
+			(at 172.72 184.15 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(pin "3"
 			(uuid "8bf3c770-171b-47e4-a7b3-1f91946a7163")
@@ -8777,7 +8869,11 @@
 				)
 			)
 		)
-		(property "MPN" "RC0603FR-074K7L"
+		(property "MPN" "0603WAF4701T5E"
+			(at 364.49 80.01 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C23162"
 			(at 364.49 80.01 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -8837,7 +8933,7 @@
 				)
 			)
 		)
-		(property "Value" "2.2 Ω"
+		(property "Value" "10 Ω"
 			(at 121.92 27.94 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8858,7 +8954,11 @@
 				)
 			)
 		)
-		(property "MPN" "RC0805FR-072R2L"
+		(property "MPN" "0805W8F100JT5E"
+			(at 121.92 31.75 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C17415"
 			(at 121.92 31.75 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -8918,7 +9018,7 @@
 				)
 			)
 		)
-		(property "Value" "1 µF / 16 V X7R"
+		(property "Value" "1 µF / 50 V X5R"
 			(at 364.49 118.11 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8939,7 +9039,11 @@
 				)
 			)
 		)
-		(property "MPN" "CL10B105KO8NNNC"
+		(property "MPN" "CL10A105KB8NNNC"
+			(at 364.49 121.92 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C15849"
 			(at 364.49 121.92 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -8999,7 +9103,7 @@
 				)
 			)
 		)
-		(property "Value" "OPA320"
+		(property "Value" "TLV9061"
 			(at 209.55 54.61 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9040,7 +9144,7 @@
 				)
 			)
 		)
-		(property "MPN" "OPA320AIDBVR"
+		(property "MPN" "TLV9061IDBVR"
 			(at 209.55 58.42 0)
 			(hide yes)
 			(show_name no)
@@ -9050,6 +9154,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "JLCPCB Part #" "C398358"
+			(at 209.55 58.42 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(pin "3"
 			(uuid "672b8c2e-f8de-4ece-b8dd-b97423621ae3")
@@ -9117,7 +9225,11 @@
 				)
 			)
 		)
-		(property "MPN" "CL10B104KB8NNNC"
+		(property "MPN" "CC0603KRX7R9BB104"
+			(at 242.57 58.42 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C14663"
 			(at 242.57 58.42 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -9177,7 +9289,7 @@
 				)
 			)
 		)
-		(property "Value" "1 µF / 16 V X7R"
+		(property "Value" "1 µF / 50 V X5R"
 			(at 181.61 38.1 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9198,7 +9310,11 @@
 				)
 			)
 		)
-		(property "MPN" "CL10B105KO8NNNC"
+		(property "MPN" "CL10A105KB8NNNC"
+			(at 181.61 41.91 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C15849"
 			(at 181.61 41.91 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -9279,7 +9395,11 @@
 				)
 			)
 		)
-		(property "MPN" "CL10B104KB8NNNC"
+		(property "MPN" "CC0603KRX7R9BB104"
+			(at 364.49 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C14663"
 			(at 364.49 149.86 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -9340,7 +9460,7 @@
 				)
 			)
 		)
-		(property "Value" "10 kΩ 0.1%"
+		(property "Value" "10 kΩ"
 			(at 137.16 196.85 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9361,7 +9481,11 @@
 				)
 			)
 		)
-		(property "MPN" "RT0603BRD0710KL"
+		(property "MPN" "0603WAF1002T5E"
+			(at 137.16 200.66 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C25804"
 			(at 137.16 200.66 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -9502,7 +9626,7 @@
 				)
 			)
 		)
-		(property "Value" "4.7 µF / 25 V X7R"
+		(property "Value" "10 µF / 50 V X5R"
 			(at 255.27 148.59 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9523,7 +9647,11 @@
 				)
 			)
 		)
-		(property "MPN" "CL31B475KAHNNNE"
+		(property "MPN" "CL31A106KBHNNNE"
+			(at 255.27 152.4 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C13585"
 			(at 255.27 152.4 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -9830,6 +9958,10 @@
 				)
 			)
 		)
+		(property "JLCPCB Part #" "C80670"
+			(at 210.82 31.75 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1"
 			(uuid "9e3c77f2-5b36-4165-89a2-a7d78101db7b")
 		)
@@ -9875,7 +10007,7 @@
 				)
 			)
 		)
-		(property "Value" "100 nF C0G"
+		(property "Value" "10 nF C0G"
 			(at 124.46 116.84 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9896,7 +10028,11 @@
 				)
 			)
 		)
-		(property "MPN" "CGA4J2C0G1H104J125AA"
+		(property "MPN" "0805C0G103J500NT"
+			(at 124.46 120.65 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C49326666"
 			(at 124.46 120.65 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -9977,7 +10113,11 @@
 				)
 			)
 		)
-		(property "MPN" "CL10B104KB8NNNC"
+		(property "MPN" "CC0603KRX7R9BB104"
+			(at 364.49 93.98 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C14663"
 			(at 364.49 93.98 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -10037,7 +10177,7 @@
 				)
 			)
 		)
-		(property "Value" "OPA2320"
+		(property "Value" "TLV9062"
 			(at 162.56 138.43 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10058,7 +10198,11 @@
 				)
 			)
 		)
-		(property "MPN" "OPA2320AIDR"
+		(property "MPN" "TLV9062IDR"
+			(at 162.56 142.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C398355"
 			(at 162.56 142.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -10136,7 +10280,7 @@
 				)
 			)
 		)
-		(property "Value" "22 µF / 10 V X7R"
+		(property "Value" "22 µF / 25 V X5R"
 			(at 149.86 27.94 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10157,7 +10301,11 @@
 				)
 			)
 		)
-		(property "MPN" "CL31B226KPHNNNE"
+		(property "MPN" "CL31A226KAHNNNE"
+			(at 149.86 31.75 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C12891"
 			(at 149.86 31.75 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -10238,7 +10386,11 @@
 				)
 			)
 		)
-		(property "MPN" "RC0603FR-0710KL"
+		(property "MPN" "0603WAF1002T5E"
+			(at 121.92 58.42 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C25804"
 			(at 121.92 58.42 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -10298,7 +10450,7 @@
 				)
 			)
 		)
-		(property "Value" "OPA2320"
+		(property "Value" "TLV9062"
 			(at 31.75 214.63 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10319,7 +10471,11 @@
 				)
 			)
 		)
-		(property "MPN" "OPA2320AIDR"
+		(property "MPN" "TLV9062IDR"
+			(at 31.75 218.44 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C398355"
 			(at 31.75 218.44 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -10397,7 +10553,7 @@
 				)
 			)
 		)
-		(property "Value" "4.99 kΩ 0.1%"
+		(property "Value" "5.1 kΩ"
 			(at 92.71 138.43 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10418,7 +10574,11 @@
 				)
 			)
 		)
-		(property "MPN" "RT0603BRD074K99L"
+		(property "MPN" "0603WAF5101T5E"
+			(at 92.71 142.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C23186"
 			(at 92.71 142.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -10499,7 +10659,11 @@
 				)
 			)
 		)
-		(property "MPN" "RC0603FR-0733RL"
+		(property "MPN" "0603WAF330JT5E"
+			(at 279.4 80.01 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C23140"
 			(at 279.4 80.01 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -10560,7 +10724,7 @@
 				)
 			)
 		)
-		(property "Value" "10 µF / 16 V X7R"
+		(property "Value" "10 µF / 25 V X5R"
 			(at 364.49 104.14 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10581,7 +10745,11 @@
 				)
 			)
 		)
-		(property "MPN" "CL21B106KOQNNNE"
+		(property "MPN" "CL21A106KAYNNNE"
+			(at 364.49 107.95 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C15850"
 			(at 364.49 107.95 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -10641,7 +10809,7 @@
 				)
 			)
 		)
-		(property "Value" "10 kΩ 0.1%"
+		(property "Value" "10 kΩ"
 			(at 137.16 180.34 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10662,7 +10830,11 @@
 				)
 			)
 		)
-		(property "MPN" "RT0603BRD0710KL"
+		(property "MPN" "0603WAF1002T5E"
+			(at 137.16 184.15 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C25804"
 			(at 137.16 184.15 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -10722,7 +10894,7 @@
 				)
 			)
 		)
-		(property "Value" "20 kΩ 0.1%"
+		(property "Value" "20 kΩ"
 			(at 101.6 196.85 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10743,7 +10915,11 @@
 				)
 			)
 		)
-		(property "MPN" "RT0603BRD0720KL"
+		(property "MPN" "0603WAF2002T5E"
+			(at 101.6 200.66 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C4184"
 			(at 101.6 200.66 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -10803,7 +10979,7 @@
 				)
 			)
 		)
-		(property "Value" "1 kΩ 0.1%"
+		(property "Value" "1 kΩ"
 			(at 223.52 116.84 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10824,7 +11000,11 @@
 				)
 			)
 		)
-		(property "MPN" "RT0603BRD071KL"
+		(property "MPN" "0603WAF1001T5E"
+			(at 223.52 120.65 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C21190"
 			(at 223.52 120.65 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -10905,7 +11085,11 @@
 				)
 			)
 		)
-		(property "MPN" "RC0603FR-0733RL"
+		(property "MPN" "0603WAF330JT5E"
+			(at 279.4 107.95 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C23140"
 			(at 279.4 107.95 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -11117,7 +11301,7 @@
 				)
 			)
 		)
-		(property "Value" "499 Ω 0.1%"
+		(property "Value" "510 Ω"
 			(at 223.52 138.43 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11138,7 +11322,11 @@
 				)
 			)
 		)
-		(property "MPN" "RT0603BRD07499RL"
+		(property "MPN" "0603WAF5100T5E"
+			(at 223.52 142.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C23193"
 			(at 223.52 142.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -11221,7 +11409,11 @@
 				)
 			)
 		)
-		(property "MPN" "RC0603FR-0733RL"
+		(property "MPN" "0603WAF330JT5E"
+			(at 279.4 121.92 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C23140"
 			(at 279.4 121.92 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -11281,7 +11473,7 @@
 				)
 			)
 		)
-		(property "Value" "10 µF / 16 V X7R"
+		(property "Value" "10 µF / 25 V X5R"
 			(at 179.07 54.61 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11302,7 +11494,11 @@
 				)
 			)
 		)
-		(property "MPN" "CL21B106KOQNNNE"
+		(property "MPN" "CL21A106KAYNNNE"
+			(at 179.07 58.42 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C15850"
 			(at 179.07 58.42 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -11354,7 +11550,7 @@
 			(at 223.52 127.48 0)
 			(effects (font (size 1.15 1.15)))
 		)
-		(property "Value" "1 kΩ 0.1%"
+		(property "Value" "1 kΩ"
 			(at 223.52 129.48 0)
 			(effects (font (size 1.15 1.15)))
 		)
@@ -11366,7 +11562,11 @@
 			(at 223.52 132.08 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "RT0603BRD071KL"
+		(property "MPN" "0603WAF1001T5E"
+			(at 223.52 132.08 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C21190"
 			(at 223.52 132.08 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -11434,7 +11634,7 @@
 			(at 101.6 213.84 0)
 			(effects (font (size 1.15 1.15)))
 		)
-		(property "Value" "150 pF C0G"
+		(property "Value" "100 pF C0G"
 			(at 101.6 215.84 0)
 			(effects (font (size 1.15 1.15)))
 		)
@@ -11446,7 +11646,11 @@
 			(at 101.6 218.44 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "CC0603JRNPO9BN151"
+		(property "MPN" "CL10C101JB8NNNC"
+			(at 101.6 218.44 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C14858"
 			(at 101.6 218.44 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -11514,7 +11718,7 @@
 			(at 137.16 213.84 0)
 			(effects (font (size 1.15 1.15)))
 		)
-		(property "Value" "150 pF C0G"
+		(property "Value" "100 pF C0G"
 			(at 137.16 215.84 0)
 			(effects (font (size 1.15 1.15)))
 		)
@@ -11526,7 +11730,11 @@
 			(at 137.16 218.44 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "CC0603JRNPO9BN151"
+		(property "MPN" "CL10C101JB8NNNC"
+			(at 137.16 218.44 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C14858"
 			(at 137.16 218.44 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -11594,7 +11802,7 @@
 			(at 101.6 224.0 0)
 			(effects (font (size 1.15 1.15)))
 		)
-		(property "Value" "150 pF C0G"
+		(property "Value" "100 pF C0G"
 			(at 101.6 226.0 0)
 			(effects (font (size 1.15 1.15)))
 		)
@@ -11606,7 +11814,11 @@
 			(at 101.6 228.6 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "CC0603JRNPO9BN151"
+		(property "MPN" "CL10C101JB8NNNC"
+			(at 101.6 228.6 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C14858"
 			(at 101.6 228.6 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -11674,7 +11886,7 @@
 			(at 137.16 224.0 0)
 			(effects (font (size 1.15 1.15)))
 		)
-		(property "Value" "150 pF C0G"
+		(property "Value" "100 pF C0G"
 			(at 137.16 226.0 0)
 			(effects (font (size 1.15 1.15)))
 		)
@@ -11686,7 +11898,11 @@
 			(at 137.16 228.6 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "CC0603JRNPO9BN151"
+		(property "MPN" "CL10C101JB8NNNC"
+			(at 137.16 228.6 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C14858"
 			(at 137.16 228.6 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -11754,7 +11970,7 @@
 			(at 223.52 179.55 0)
 			(effects (font (size 1.15 1.15)))
 		)
-		(property "Value" "10 µF / 25 V X7R"
+		(property "Value" "10 µF / 50 V X5R"
 			(at 223.52 181.55 0)
 			(effects (font (size 1.15 1.15)))
 		)
@@ -11766,7 +11982,11 @@
 			(at 223.52 184.15 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "CL31B106KAHNNNE"
+		(property "MPN" "CL31A106KBHNNNE"
+			(at 223.52 184.15 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C13585"
 			(at 223.52 184.15 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -11834,7 +12054,7 @@
 			(at 223.52 196.06 0)
 			(effects (font (size 1.15 1.15)))
 		)
-		(property "Value" "10 µF / 25 V X7R"
+		(property "Value" "10 µF / 50 V X5R"
 			(at 223.52 198.06 0)
 			(effects (font (size 1.15 1.15)))
 		)
@@ -11846,7 +12066,11 @@
 			(at 223.52 200.66 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "CL31B106KAHNNNE"
+		(property "MPN" "CL31A106KBHNNNE"
+			(at 223.52 200.66 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C13585"
 			(at 223.52 200.66 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -11926,7 +12150,11 @@
 			(at 255.27 184.15 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "RC0603FR-07100RL"
+		(property "MPN" "0603WAF1000T5E"
+			(at 255.27 184.15 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C22775"
 			(at 255.27 184.15 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -12006,7 +12234,11 @@
 			(at 255.27 200.66 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "RC0603FR-07100RL"
+		(property "MPN" "0603WAF1000T5E"
+			(at 255.27 200.66 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C22775"
 			(at 255.27 200.66 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -12086,7 +12318,11 @@
 			(at 223.52 217.17 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "RC0603FR-07100KL"
+		(property "MPN" "0603WAF1003T5E"
+			(at 223.52 217.17 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C25803"
 			(at 223.52 217.17 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -12166,7 +12402,11 @@
 			(at 255.27 217.17 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "RC0603FR-07100KL"
+		(property "MPN" "0603WAF1003T5E"
+			(at 255.27 217.17 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C25803"
 			(at 255.27 217.17 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -12246,7 +12486,11 @@
 			(at 298.45 184.15 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "G6K-2F-Y-DC5"
+		(property "MPN" "G6K-2F-Y-TR DC5"
+			(at 298.45 184.15 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C231390"
 			(at 298.45 184.15 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -12452,7 +12696,11 @@
 			(at 223.52 231.14 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "RC0603FR-0747KL"
+		(property "MPN" "0603WAF4702T5E"
+			(at 223.52 231.14 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C25819"
 			(at 223.52 231.14 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -12532,7 +12780,11 @@
 			(at 255.27 231.14 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "RC0603FR-071KL"
+		(property "MPN" "0603WAF1001T5E"
+			(at 255.27 231.14 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C21190"
 			(at 255.27 231.14 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -12613,6 +12865,10 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "MPN" "AO3400A"
+			(at 294.64 223.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C20917"
 			(at 294.64 223.52 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -12713,7 +12969,11 @@
 			(at 328.93 223.52 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "1N4148W-7-F"
+		(property "MPN" "1N4148W"
+			(at 328.93 223.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C81598"
 			(at 328.93 223.52 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -12793,7 +13053,11 @@
 			(at 328.93 236.22 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "CL10B104KB8NNNC"
+		(property "MPN" "CC0603KRX7R9BB104"
+			(at 328.93 236.22 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "JLCPCB Part #" "C14663"
 			(at 328.93 236.22 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
