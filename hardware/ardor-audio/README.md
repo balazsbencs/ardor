@@ -15,11 +15,15 @@ editable design sources. Keep the local symbol and footprint libraries beside
 the project.
 
 [Schematic PDF](review/Ardor_Audio.pdf) · [Board render](review/iso.png) ·
-[Layout review](.pcba-workflow/layout-review.json)
+[Layout review](.pcba-workflow/layout-review.json) ·
+[JLCPCB BOM](JLCPCB_BOM.csv) · [Hand assembly](hand-assembly.csv) ·
+[JLCPCB cost analysis](.pcba-workflow/jlcpcb-cost.md)
 
 KiCad reports zero schematic ERC violations, PCB DRC violations, unconnected
-items and schematic-to-PCB mismatches. The board remains a prototype pending
-Pi enclosure fit, on-board audio bring-up, and analog measurements.
+items and schematic-to-PCB mismatches. The SMT BOM is optimized for JLCPCB
+single-sided Economic PCBA (21 Basic + 7 Extended parts; `J1`–`J3` are
+hand-soldered THT). The board remains a prototype pending Pi enclosure fit,
+on-board audio bring-up, and analog measurements.
 
 ## Connections
 

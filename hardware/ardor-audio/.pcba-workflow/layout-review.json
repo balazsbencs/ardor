@@ -2,7 +2,7 @@
   "schema": "pcb-layout-review-v1",
   "status": "USER_REVIEW",
   "board_revision": "A0",
-  "board_sha256": "ef9da22f7020f9f53421382f5c288695af44373a80a57a117bef3a10be2a2eef",
+  "board_sha256": "3ebcbdcb2d79a691435963b03c70ff17c8750c05d47dcda07be8f6252766f309",
   "project_sha256": "b527de470b28da35f6f15af1de61d74bb9e9a57e660d89a62d3ccab1ce16c533",
   "stackup": [
     "F.Cu signal and ground",
