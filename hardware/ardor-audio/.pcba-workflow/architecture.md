@@ -61,7 +61,8 @@ current loops, display flex and relay return currents.
 | --- | --- |
 | Codec 3.3 V analog, active | Reserve 40 mA. TI quotes 28.5 mA typical in a different 48 kHz duplex headphone mode with the PLL and mic bias on. Measure the selected line-output mode and startup surge. |
 | Pi 3.3 V logic, active | Reserve 5 mA for codec I/O and control. TI quotes 0.3 mA typical IOVDD in the referenced mode, excluding board loads. |
-| Filtered 5 V, active | Reserve a further 15 mA for buffer, ADC drive and line receivers, plus the selected mute circuit. Verify output load and regulator dropout at the lowest host supply. Budget the relay coil separately if fitted. |
+| Filtered 5 V, active | Reserve a further 15 mA for buffer, ADC drive and line receivers. Verify output load and regulator dropout at the lowest host supply. |
+| Pi 5 V relay coil, unmuted | Reserve ~22 mA for `K1` (`G6K-2F-Y-DC5`, 100 mW nominal at 5 V) directly on `PI_5V`, kept off the filtered `ANALOG_5V` rail. |
 | Off and fault | Keep outputs muted. Measure any current through I²S/I²C while either side powers down. Startup peak and muted idle current are bench measurements. |
 
 ## Bring-up order

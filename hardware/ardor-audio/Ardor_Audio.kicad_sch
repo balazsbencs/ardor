@@ -2732,263 +2732,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "ArdorAudio:TS5A23157"
-			(pin_names
-				(offset 0.65)
-			)
-			(exclude_from_sim no)
-			(in_bom yes)
-			(on_board yes)
-			(in_pos_files yes)
-			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "U"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1 1)
-					)
-				)
-			)
-			(property "Value" "TS5A23157"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1 1)
-					)
-				)
-			)
-			(property "Footprint" ""
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Datasheet" ""
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Description" ""
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(symbol "TS5A23157_1_1"
-				(rectangle
-					(start -10.16 2.54)
-					(end 10.16 -15.24)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type background)
-					)
-				)
-				(pin input line
-					(at -12.7 -10.16 0)
-					(length 2.54)
-					(name "SEL1"
-						(effects
-							(font
-								(size 1 1)
-							)
-						)
-					)
-					(number "1"
-						(effects
-							(font
-								(size 0.85 0.85)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at -12.7 0 0)
-					(length 2.54)
-					(name "NO1"
-						(effects
-							(font
-								(size 1 1)
-							)
-						)
-					)
-					(number "2"
-						(effects
-							(font
-								(size 0.85 0.85)
-							)
-						)
-					)
-				)
-				(pin power_in line
-					(at 12.7 -7.62 180)
-					(length 2.54)
-					(name "GND"
-						(effects
-							(font
-								(size 1 1)
-							)
-						)
-					)
-					(number "3"
-						(effects
-							(font
-								(size 0.85 0.85)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at -12.7 -2.54 0)
-					(length 2.54)
-					(name "NO2"
-						(effects
-							(font
-								(size 1 1)
-							)
-						)
-					)
-					(number "4"
-						(effects
-							(font
-								(size 0.85 0.85)
-							)
-						)
-					)
-				)
-				(pin input line
-					(at -12.7 -12.7 0)
-					(length 2.54)
-					(name "SEL2"
-						(effects
-							(font
-								(size 1 1)
-							)
-						)
-					)
-					(number "5"
-						(effects
-							(font
-								(size 0.85 0.85)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at 12.7 -2.54 180)
-					(length 2.54)
-					(name "COM2"
-						(effects
-							(font
-								(size 1 1)
-							)
-						)
-					)
-					(number "6"
-						(effects
-							(font
-								(size 0.85 0.85)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at -12.7 -7.62 0)
-					(length 2.54)
-					(name "NC2"
-						(effects
-							(font
-								(size 1 1)
-							)
-						)
-					)
-					(number "7"
-						(effects
-							(font
-								(size 0.85 0.85)
-							)
-						)
-					)
-				)
-				(pin power_in line
-					(at 12.7 -5.08 180)
-					(length 2.54)
-					(name "V+"
-						(effects
-							(font
-								(size 1 1)
-							)
-						)
-					)
-					(number "8"
-						(effects
-							(font
-								(size 0.85 0.85)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at -12.7 -5.08 0)
-					(length 2.54)
-					(name "NC1"
-						(effects
-							(font
-								(size 1 1)
-							)
-						)
-					)
-					(number "9"
-						(effects
-							(font
-								(size 0.85 0.85)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at 12.7 0 180)
-					(length 2.54)
-					(name "COM1"
-						(effects
-							(font
-								(size 1 1)
-							)
-						)
-					)
-					(number "10"
-						(effects
-							(font
-								(size 0.85 0.85)
-							)
-						)
-					)
-				)
-			)
-			(embedded_fonts no)
-		)
+		
 		(symbol "ArdorAudio:TVS"
 			(pin_numbers
 				(hide yes)
@@ -3118,6 +2862,76 @@
 			)
 			(embedded_fonts no)
 		)
+	
+		(symbol "ArdorAudio:G6K-2F-Y"
+			(pin_names (offset 0.65))
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "K" (at 0 0 0) (effects (font (size 1 1))))
+			(property "Value" "G6K-2F-Y-DC5" (at 0 0 0) (effects (font (size 1 1))))
+			(symbol "G6K-2F-Y_1_1"
+				(rectangle (start -10.16 2.54) (end 10.16 -12.7) (stroke (width 0.254) (type default)) (fill (type background)))
+				(pin passive line (at -12.7 0.0 0) (length 2.54) (name "COIL+" (effects (font (size 1 1)))) (number "1" (effects (font (size 0.85 0.85)))))
+				(pin passive line (at -12.7 -2.54 0) (length 2.54) (name "COIL-" (effects (font (size 1 1)))) (number "8" (effects (font (size 0.85 0.85)))))
+				(pin passive line (at -12.7 -5.08 0) (length 2.54) (name "NO1" (effects (font (size 1 1)))) (number "4" (effects (font (size 0.85 0.85)))))
+				(pin passive line (at -12.7 -7.62 0) (length 2.54) (name "NC1" (effects (font (size 1 1)))) (number "2" (effects (font (size 0.85 0.85)))))
+				(pin passive line (at -12.7 -10.16 0) (length 2.54) (name "NO2" (effects (font (size 1 1)))) (number "5" (effects (font (size 0.85 0.85)))))
+				(pin passive line (at 12.7 -5.08 180) (length 2.54) (name "COM1" (effects (font (size 1 1)))) (number "3" (effects (font (size 0.85 0.85)))))
+				(pin passive line (at 12.7 -7.62 180) (length 2.54) (name "NC2" (effects (font (size 1 1)))) (number "7" (effects (font (size 0.85 0.85)))))
+				(pin passive line (at 12.7 -10.16 180) (length 2.54) (name "COM2" (effects (font (size 1 1)))) (number "6" (effects (font (size 0.85 0.85)))))
+			)
+		)
+		(symbol "ArdorAudio:AO3400A"
+			(pin_names (offset 0.65))
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "Q" (at 0 0 0) (effects (font (size 1 1))))
+			(property "Value" "AO3400A" (at 0 0 0) (effects (font (size 1 1))))
+			(symbol "AO3400A_1_1"
+				(rectangle (start -5.08 2.54) (end 5.08 -5.08) (stroke (width 0.254) (type default)) (fill (type background)))
+				(pin input line (at -7.62 0.0 0) (length 2.54) (name "G" (effects (font (size 1 1)))) (number "1" (effects (font (size 0.85 0.85)))))
+				(pin passive line (at 7.62 0.0 180) (length 2.54) (name "D" (effects (font (size 1 1)))) (number "3" (effects (font (size 0.85 0.85)))))
+				(pin passive line (at 7.62 -2.54 180) (length 2.54) (name "S" (effects (font (size 1 1)))) (number "2" (effects (font (size 0.85 0.85)))))
+			)
+		)
+		(symbol "ArdorAudio:Diode"
+			(pin_numbers (hide yes))
+			(pin_names (hide yes))
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "D" (at 0 0 0) (effects (font (size 1 1))))
+			(property "Value" "1N4148W" (at 0 0 0) (effects (font (size 1 1))))
+			(symbol "Diode_1_1"
+				(polyline (pts (xy -1.27 1.27) (xy -1.27 -1.27)) (stroke (width 0.254) (type default)) (fill (type none)))
+				(polyline (pts (xy 1.27 1.27) (xy 1.27 -1.27) (xy -1.27 0) (xy 1.27 1.27)) (stroke (width 0.254) (type default)) (fill (type none)))
+				(pin passive line (at -3.81 0 0) (length 2.54) (name "K" (effects (font (size 1 1)))) (number "1" (effects (font (size 0.85 0.85)))))
+				(pin passive line (at 3.81 0 180) (length 2.54) (name "A" (effects (font (size 1 1)))) (number "2" (effects (font (size 0.85 0.85)))))
+			)
+		)
+		(symbol "ArdorAudio:TestPoint"
+			(pin_numbers (hide yes))
+			(pin_names (hide yes))
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "TP" (at 0 0 0) (effects (font (size 1 1))))
+			(property "Value" "TP" (at 0 0 0) (effects (font (size 1 1))))
+			(symbol "TestPoint_1_1"
+				(circle (center 0 0) (radius 1.0) (stroke (width 0.254) (type default)) (fill (type none)))
+				(pin passive line (at -3.81 0 0) (length 2.81) (name "1" (effects (font (size 1 1)))) (number "1" (effects (font (size 0.85 0.85)))))
+			)
+		)
 	)
 	(text "Codec and serial interface"
 		(exclude_from_sim no)
@@ -3174,9 +2988,9 @@
 		)
 		(uuid "7339d6aa-f2ed-4db2-a02b-c80820e5eb4d")
 	)
-	(text "Gain is 0.5 V/V differential to single-ended. 2 V RMS at the codec gives about 1 V RMS at the line output."
+	(text "Gain is 0.5 V/V diff-to-SE with 106 kHz LPF (C22-C25). 2 V RMS at the codec gives ~1 V RMS at line out."
 		(exclude_from_sim no)
-		(at 17 234 0)
+		(at 17 238 0)
 		(effects
 			(font
 				(size 1 1)
@@ -3185,7 +2999,7 @@
 		)
 		(uuid "9ac9ffee-e7a2-454b-bfbf-782cd134d8fc")
 	)
-	(text "GPIO10 low selects VBIAS on both outputs. GPIO10 high selects audio. Use line loads of 10 kΩ or higher."
+	(text "Post-cap DPDT relay K1 shorts LINE_L/R to GND when GPIO10 is low or unpowered. GPIO10 high energizes K1 via Q1. Load >= 10 kΩ."
 		(exclude_from_sim no)
 		(at 202 244 0)
 		(effects
@@ -3196,7 +3010,7 @@
 		)
 		(uuid "9d4f4508-93a2-433e-91cf-032a19180487")
 	)
-	(text "U2A buffers the pickup. U2B inverts about VBIAS to drive IN1M. Set ADC1 to AC-coupled differential; disable ADC2."
+	(text "U2A buffers the pickup (+1x). R13/R29 divide +0.5x; U2B inverts -0.5x (0 dB diff, ~500 Ω matched). Set ADC1 AC-diff; disable ADC2."
 		(exclude_from_sim no)
 		(at 17 156 0)
 		(effects
@@ -3367,16 +3181,7 @@
 		)
 		(uuid "012515f1-3b30-4a82-a037-91e4cfd501ff")
 	)
-	(wire
-		(pts
-			(xy 265.43 184.15) (xy 262.89 184.15)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "023825d9-5e12-4238-9a54-436ed65a1d63")
-	)
+	
 	(wire
 		(pts
 			(xy 22.86 139.7) (xy 20.32 139.7)
@@ -3497,26 +3302,8 @@
 		)
 		(uuid "17100ba1-de4e-437b-bad0-723547f969d2")
 	)
-	(wire
-		(pts
-			(xy 294.64 217.17) (xy 292.1 217.17)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "18050c97-1398-4f73-90dc-09e2caa9cf84")
-	)
-	(wire
-		(pts
-			(xy 219.71 195.58) (xy 217.17 195.58)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "1cf898ec-19a3-41b3-bb72-15f782b99ce4")
-	)
+	
+	
 	(wire
 		(pts
 			(xy 304.8 31.75) (xy 302.26 31.75)
@@ -3597,16 +3384,7 @@
 		)
 		(uuid "257a7efc-fc2b-440c-b252-6e70a309b4bd")
 	)
-	(wire
-		(pts
-			(xy 360.68 135.89) (xy 358.14 135.89)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "25b12bdb-69ca-4bd1-aec1-fcbaba7b64d9")
-	)
+	
 	(wire
 		(pts
 			(xy 96.52 142.24) (xy 99.06 142.24)
@@ -3677,16 +3455,7 @@
 		)
 		(uuid "32de81e5-002f-4994-a51e-e80c28627824")
 	)
-	(wire
-		(pts
-			(xy 302.26 217.17) (xy 304.8 217.17)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "3319f47c-56cd-4ee4-835a-c2b380eff045")
-	)
+	
 	(wire
 		(pts
 			(xy 72.39 53.34) (xy 74.93 53.34)
@@ -3767,16 +3536,7 @@
 		)
 		(uuid "3afffb7a-5ecf-456a-8b3e-3a6f334bf41b")
 	)
-	(wire
-		(pts
-			(xy 245.11 185.42) (xy 247.65 185.42)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "3ced1447-7647-4f2d-a869-27fe82b875dd")
-	)
+	
 	(wire
 		(pts
 			(xy 175.26 58.42) (xy 172.72 58.42)
@@ -3867,16 +3627,7 @@
 		)
 		(uuid "47783056-0396-4bb8-b0f9-0e43f515cf71")
 	)
-	(wire
-		(pts
-			(xy 274.32 217.17) (xy 276.86 217.17)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "482ee640-9171-4de2-8082-49e55dbf7635")
-	)
+	
 	(wire
 		(pts
 			(xy 368.3 121.92) (xy 370.84 121.92)
@@ -3947,16 +3698,7 @@
 		)
 		(uuid "4aecc3d5-692f-4187-ab4d-de285e1ac07e")
 	)
-	(wire
-		(pts
-			(xy 368.3 135.89) (xy 370.84 135.89)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "4b3429c7-4b1f-4736-bfdb-7ed7143f4a24")
-	)
+	
 	(wire
 		(pts
 			(xy 35.56 184.15) (xy 38.1 184.15)
@@ -4017,16 +3759,7 @@
 		)
 		(uuid "522e1669-c8ce-4c82-be3a-ed9fe599aa60")
 	)
-	(wire
-		(pts
-			(xy 222.25 214.63) (xy 219.71 214.63)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "533c2a79-bef9-43bc-9870-6ea547849c5a")
-	)
+	
 	(wire
 		(pts
 			(xy 337.82 44.45) (xy 340.36 44.45)
@@ -4077,16 +3810,7 @@
 		)
 		(uuid "5d393243-45dc-46e6-8533-c790954feb1d")
 	)
-	(wire
-		(pts
-			(xy 219.71 185.42) (xy 217.17 185.42)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "5e2d1219-de85-45b7-be17-62fcd5560a8e")
-	)
+	
 	(wire
 		(pts
 			(xy 368.3 107.95) (xy 370.84 107.95)
@@ -4217,16 +3941,7 @@
 		)
 		(uuid "693a75d2-8d22-451b-89b6-dd17632cba81")
 	)
-	(wire
-		(pts
-			(xy 219.71 198.12) (xy 217.17 198.12)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "6af2a873-444f-47f8-acf8-446e69f483f4")
-	)
+	
 	(wire
 		(pts
 			(xy 72.39 76.2) (xy 74.93 76.2)
@@ -4237,26 +3952,8 @@
 		)
 		(uuid "6b553d8f-2159-47de-b861-7b8c7f05b6b8")
 	)
-	(wire
-		(pts
-			(xy 303.53 200.66) (xy 306.07 200.66)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "6eb697df-565d-4c59-9e60-b594ebbeb745")
-	)
-	(wire
-		(pts
-			(xy 303.53 184.15) (xy 306.07 184.15)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "71a2caa0-fe29-40cf-9d55-a7209409f58c")
-	)
+	
+	
 	(wire
 		(pts
 			(xy 259.08 152.4) (xy 261.62 152.4)
@@ -4377,16 +4074,7 @@
 		)
 		(uuid "81dabdd6-79c4-44ed-a3ec-a6192a373241")
 	)
-	(wire
-		(pts
-			(xy 229.87 228.6) (xy 232.41 228.6)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "823e8ece-a571-40b5-9ea1-1b2742e8fe2f")
-	)
+	
 	(wire
 		(pts
 			(xy 337.82 46.99) (xy 340.36 46.99)
@@ -4567,16 +4255,7 @@
 		)
 		(uuid "98d3c961-ad80-4ae2-8898-0bcb048ec80b")
 	)
-	(wire
-		(pts
-			(xy 219.71 190.5) (xy 217.17 190.5)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "998d5785-7461-4a73-acbb-b72b651d1e36")
-	)
+	
 	(wire
 		(pts
 			(xy 304.8 64.77) (xy 302.26 64.77)
@@ -4647,16 +4326,7 @@
 		)
 		(uuid "aca0c41e-2908-4f3b-9965-3b271c9a96a2")
 	)
-	(wire
-		(pts
-			(xy 266.7 217.17) (xy 264.16 217.17)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "b1e34654-5109-44a6-a4d0-69ec811f6136")
-	)
+	
 	(wire
 		(pts
 			(xy 24.13 78.74) (xy 21.59 78.74)
@@ -4757,16 +4427,7 @@
 		)
 		(uuid "bcf3bc4d-5207-4e0a-9a51-e7afeaf5793c")
 	)
-	(wire
-		(pts
-			(xy 273.05 200.66) (xy 275.59 200.66)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "bec4ebf3-951b-4ea5-adf0-f19235da9685")
-	)
+	
 	(wire
 		(pts
 			(xy 72.39 71.12) (xy 74.93 71.12)
@@ -4807,16 +4468,7 @@
 		)
 		(uuid "c6096abb-1162-439a-8909-5149393cc6bf")
 	)
-	(wire
-		(pts
-			(xy 219.71 193.04) (xy 217.17 193.04)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "c6536501-f1c7-4553-a881-093041fedccb")
-	)
+	
 	(wire
 		(pts
 			(xy 133.35 200.66) (xy 130.81 200.66)
@@ -4837,16 +4489,7 @@
 		)
 		(uuid "c69e562f-f502-4635-a93a-35c514ee3cd9")
 	)
-	(wire
-		(pts
-			(xy 273.05 184.15) (xy 275.59 184.15)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "c742ba6d-b97f-41d8-9dd9-bfd04796bd03")
-	)
+	
 	(wire
 		(pts
 			(xy 337.82 59.69) (xy 340.36 59.69)
@@ -4857,16 +4500,7 @@
 		)
 		(uuid "c80917d8-8c2e-4293-9eef-96218d023076")
 	)
-	(wire
-		(pts
-			(xy 295.91 184.15) (xy 293.37 184.15)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "ca035a7c-244b-43d8-9221-9103cd70de52")
-	)
+	
 	(wire
 		(pts
 			(xy 304.8 57.15) (xy 302.26 57.15)
@@ -4897,16 +4531,7 @@
 		)
 		(uuid "cd57f898-951e-4efe-876c-134a9c2bd43f")
 	)
-	(wire
-		(pts
-			(xy 245.11 187.96) (xy 247.65 187.96)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "ce6052c7-8a6a-4b7d-b19f-185d195917f3")
-	)
+	
 	(wire
 		(pts
 			(xy 24.13 53.34) (xy 21.59 53.34)
@@ -4927,36 +4552,9 @@
 		)
 		(uuid "d4740926-4a66-4882-b086-d64b292d19a8")
 	)
-	(wire
-		(pts
-			(xy 265.43 200.66) (xy 262.89 200.66)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "dadf9fe2-b004-4e46-9bcd-4f711cff55e3")
-	)
-	(wire
-		(pts
-			(xy 245.11 193.04) (xy 247.65 193.04)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "dc659d42-ed82-42fe-9202-4f2431d41e5a")
-	)
-	(wire
-		(pts
-			(xy 219.71 187.96) (xy 217.17 187.96)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "dc8de336-84d3-4162-907c-88dd96bea678")
-	)
+	
+	
+	
 	(wire
 		(pts
 			(xy 72.39 78.74) (xy 74.93 78.74)
@@ -5067,16 +4665,7 @@
 		)
 		(uuid "ece52728-f867-4c2a-8940-a9f305d6a358")
 	)
-	(wire
-		(pts
-			(xy 229.87 214.63) (xy 232.41 214.63)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "ede1b576-a00e-4d9b-b945-2a76079bedd0")
-	)
+	
 	(wire
 		(pts
 			(xy 177.8 41.91) (xy 175.26 41.91)
@@ -5097,26 +4686,8 @@
 		)
 		(uuid "ee2b9882-4ee9-4b7d-8b21-73c0e21981ae")
 	)
-	(wire
-		(pts
-			(xy 222.25 228.6) (xy 219.71 228.6)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "eeddec39-e6af-4bf1-9389-926ef32c6c26")
-	)
-	(wire
-		(pts
-			(xy 295.91 200.66) (xy 293.37 200.66)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "ef3c6cf5-7ba9-4fbb-90d3-973c9788bc90")
-	)
+	
+	
 	(wire
 		(pts
 			(xy 275.59 80.01) (xy 273.05 80.01)
@@ -5127,16 +4698,7 @@
 		)
 		(uuid "f10d4814-a417-4667-9fb5-abc7060c6266")
 	)
-	(wire
-		(pts
-			(xy 245.11 190.5) (xy 247.65 190.5)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "f1436366-3e14-44af-a443-c2c993f99b1c")
-	)
+	
 	(wire
 		(pts
 			(xy 35.56 200.66) (xy 38.1 200.66)
@@ -5227,16 +4789,7 @@
 		)
 		(uuid "06e47dae-7e83-46dc-abcc-0b93a9c07315")
 	)
-	(label "VBIAS"
-		(at 217.17 193.04 180)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify right bottom)
-		)
-		(uuid "07c36c54-c2c2-432a-809e-90f3e4c4c8e9")
-	)
+	
 	(label "PI_5V"
 		(at 115.57 31.75 180)
 		(effects
@@ -5347,16 +4900,7 @@
 		)
 		(uuid "16f6e09d-7c8c-4f29-ac4b-7a770c789064")
 	)
-	(label "ANALOG_5V"
-		(at 219.71 228.6 180)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify right bottom)
-		)
-		(uuid "17ee050f-83d4-448e-b50b-216b1278a186")
-	)
+	
 	(label "ANALOG_5V"
 		(at 222.25 60.96 0)
 		(effects
@@ -5367,16 +4911,7 @@
 		)
 		(uuid "17eeaef1-3082-4787-b76e-d706259275ce")
 	)
-	(label "R_SWITCH"
-		(at 262.89 200.66 180)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify right bottom)
-		)
-		(uuid "191dec9e-1fa0-4002-a4c0-144dc2e2d02a")
-	)
+	
 	(label "PI_BCLK"
 		(at 273.05 80.01 180)
 		(effects
@@ -5397,16 +4932,7 @@
 		)
 		(uuid "1c925696-cf28-4142-8ef1-cba682254c11")
 	)
-	(label "LINE_L"
-		(at 264.16 217.17 180)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify right bottom)
-		)
-		(uuid "1cfb222c-1352-47e3-afba-ba179adb3927")
-	)
+	
 	(label "R_MINUS"
 		(at 107.95 200.66 0)
 		(effects
@@ -5437,16 +4963,7 @@
 		)
 		(uuid "1de8b7cc-9a15-41f5-b8a5-08e65d6cc868")
 	)
-	(label "GND"
-		(at 232.41 228.6 0)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify left bottom)
-		)
-		(uuid "1f152914-0f2a-4eef-a357-908a48d857c1")
-	)
+	
 	(label "GND"
 		(at 248.92 58.42 0)
 		(effects
@@ -5457,16 +4974,7 @@
 		)
 		(uuid "1f9f2f75-9ed6-451d-b7ac-4a48cedb9170")
 	)
-	(label "R_SWITCH"
-		(at 247.65 187.96 0)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify left bottom)
-		)
-		(uuid "204d531a-ef89-47ef-84ef-66d04b5839b2")
-	)
+	
 	(label "R_MINUS"
 		(at 130.81 200.66 180)
 		(effects
@@ -5587,16 +5095,7 @@
 		)
 		(uuid "383aeaa1-9b7a-45c5-b876-efb0f6655398")
 	)
-	(label "L_AUDIO"
-		(at 217.17 185.42 180)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify right bottom)
-		)
-		(uuid "389469c5-ffd9-4d85-9e8f-aa11e1616a61")
-	)
+	
 	(label "ADC_RM"
 		(at 229.87 142.24 0)
 		(effects
@@ -5747,16 +5246,7 @@
 		)
 		(uuid "4a5f55e6-fe2b-4a47-9951-ab852a713423")
 	)
-	(label "DREG"
-		(at 358.14 135.89 180)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify right bottom)
-		)
-		(uuid "4be33027-3962-4466-9773-378e67b144b3")
-	)
+	
 	(label "GTR_BUF"
 		(at 55.88 142.24 180)
 		(effects
@@ -5767,16 +5257,7 @@
 		)
 		(uuid "4f30666a-8eef-4ab0-8eaa-5b95d85e8d92")
 	)
-	(label "VBIAS"
-		(at 217.17 190.5 180)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify right bottom)
-		)
-		(uuid "506e367f-b168-438f-b563-1d71b6865298")
-	)
+	
 	(label "PLAYBACK"
 		(at 302.26 39.37 180)
 		(effects
@@ -5867,16 +5348,7 @@
 		)
 		(uuid "602c70c3-5f60-41fd-a3f7-c2d174ca61ba")
 	)
-	(label "ANALOG_5V"
-		(at 247.65 190.5 0)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify left bottom)
-		)
-		(uuid "63b587ba-e22b-4b7f-a822-e5ce2c98d0c5")
-	)
+	
 	(label "GTR_BIASED"
 		(at 130.81 120.65 0)
 		(effects
@@ -5897,16 +5369,7 @@
 		)
 		(uuid "65dcd03d-1853-4048-bd59-79211ff177d9")
 	)
-	(label "LINE_L"
-		(at 306.07 184.15 0)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify left bottom)
-		)
-		(uuid "66b7be7c-62a9-4233-8898-7b20b14d09ae")
-	)
+	
 	(label "GUITAR"
 		(at 85.09 120.65 180)
 		(effects
@@ -5917,26 +5380,8 @@
 		)
 		(uuid "66d133ac-c971-47f3-a075-c0f4a0399caa")
 	)
-	(label "R_AC"
-		(at 275.59 200.66 0)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify left bottom)
-		)
-		(uuid "6838577c-4815-496c-9239-c4793220e683")
-	)
-	(label "GND"
-		(at 276.86 217.17 0)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify left bottom)
-		)
-		(uuid "686dfe2b-34fa-4b65-bb37-723359c8aae9")
-	)
+	
+	
 	(label "L_MINUS"
 		(at 162.56 186.69 180)
 		(effects
@@ -5947,16 +5392,7 @@
 		)
 		(uuid "6934ca84-c23d-4c51-878f-d5a62766f91b")
 	)
-	(label "LINE_R"
-		(at 292.1 217.17 180)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify right bottom)
-		)
-		(uuid "69673a0c-2986-4799-9dcc-4a63fb42e76e")
-	)
+	
 	(label "GND"
 		(at 340.36 62.23 0)
 		(effects
@@ -5967,16 +5403,7 @@
 		)
 		(uuid "6997c806-b0cc-4342-84a3-ad1f36d8eeb2")
 	)
-	(label "AMP_READY"
-		(at 217.17 195.58 180)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify right bottom)
-		)
-		(uuid "6abbba70-2aba-4c1f-89b4-b0532eceb291")
-	)
+	
 	(label "GND"
 		(at 73.66 218.44 0)
 		(effects
@@ -6147,16 +5574,7 @@
 		)
 		(uuid "8461a13c-a9e3-467d-b755-0275d2aed85d")
 	)
-	(label "AMP_READY"
-		(at 219.71 214.63 180)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify right bottom)
-		)
-		(uuid "8518d31c-d40e-4684-a436-a74e25d44271")
-	)
+	
 	(label "PI_3V3"
 		(at 21.59 50.8 180)
 		(effects
@@ -6257,16 +5675,7 @@
 		)
 		(uuid "9277f57a-6816-4656-9865-08afbc09d698")
 	)
-	(label "LINE_R"
-		(at 306.07 200.66 0)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify left bottom)
-		)
-		(uuid "96a0678e-a248-402b-9721-2d9802b36300")
-	)
+	
 	(label "DAC_LM"
 		(at 340.36 44.45 0)
 		(effects
@@ -6277,16 +5686,7 @@
 		)
 		(uuid "98473b12-dd2d-4e96-83a3-ed7cd47ef528")
 	)
-	(label "L_SWITCH"
-		(at 262.89 184.15 180)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify right bottom)
-		)
-		(uuid "99307c21-0a57-478c-a3a4-4434b4c55c70")
-	)
+	
 	(label "PI_3V3"
 		(at 302.26 59.69 180)
 		(effects
@@ -6337,16 +5737,7 @@
 		)
 		(uuid "a276f110-51a9-478b-ac77-1cc980f58943")
 	)
-	(label "GND"
-		(at 304.8 217.17 0)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify left bottom)
-		)
-		(uuid "a45402f3-aa1e-4a50-a759-d51c8a8020e9")
-	)
+	
 	(label "BCLK"
 		(at 285.75 80.01 0)
 		(effects
@@ -6367,16 +5758,7 @@
 		)
 		(uuid "a5e48558-a0a7-465a-9ae4-330adb03e088")
 	)
-	(label "R_AC"
-		(at 293.37 200.66 180)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify right bottom)
-		)
-		(uuid "a638e7ff-077e-42eb-8275-e78f00d35aed")
-	)
+	
 	(label "CODEC_3V3"
 		(at 302.26 64.77 180)
 		(effects
@@ -6387,16 +5769,7 @@
 		)
 		(uuid "a6ad5680-f7e2-48ff-843b-ff3bdc786899")
 	)
-	(label "L_AC"
-		(at 275.59 184.15 0)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify left bottom)
-		)
-		(uuid "a6c96ce2-a2ef-4a52-b451-f2a4f7f9bfd9")
-	)
+	
 	(label "GTR_BUF"
 		(at 20.32 144.78 180)
 		(effects
@@ -6547,16 +5920,7 @@
 		)
 		(uuid "bd252648-ce73-401d-9de5-f413f689f856")
 	)
-	(label "L_SWITCH"
-		(at 247.65 185.42 0)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify left bottom)
-		)
-		(uuid "be0e3a0f-0291-4bf5-992f-76cfa6808c04")
-	)
+	
 	(label "PI_5V"
 		(at 74.93 30.48 0)
 		(effects
@@ -6567,16 +5931,7 @@
 		)
 		(uuid "c1b50042-6243-4809-b17d-c49767809abe")
 	)
-	(label "R_AUDIO"
-		(at 217.17 187.96 180)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify right bottom)
-		)
-		(uuid "c249d08c-f441-4d79-a042-cf782a13922b")
-	)
+	
 	(label "GND"
 		(at 252.73 31.75 0)
 		(effects
@@ -6697,16 +6052,7 @@
 		)
 		(uuid "d848b5c8-99a0-478f-a5f0-a5c8900ce1db")
 	)
-	(label "GND"
-		(at 247.65 193.04 0)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify left bottom)
-		)
-		(uuid "d86e03af-b6c3-41b4-b406-d76e57cd9292")
-	)
+	
 	(label "VBIAS"
 		(at 73.66 184.15 0)
 		(effects
@@ -6787,16 +6133,7 @@
 		)
 		(uuid "e01766da-a26d-43bd-b4e0-09997d648eb9")
 	)
-	(label "GND"
-		(at 232.41 214.63 0)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify left bottom)
-		)
-		(uuid "e26d4af9-fc99-4796-84d7-3f86887d021e")
-	)
+	
 	(label "PI_5V"
 		(at 135.89 77.47 0)
 		(effects
@@ -6857,26 +6194,8 @@
 		)
 		(uuid "e5c2af34-ef63-44f1-b631-fc2c891d2a6f")
 	)
-	(label "GND"
-		(at 370.84 135.89 0)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify left bottom)
-		)
-		(uuid "e67a4389-ad01-4fc6-80e2-1d9ff44b0813")
-	)
-	(label "AMP_READY"
-		(at 217.17 198.12 180)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify right bottom)
-		)
-		(uuid "eac314cd-6a5e-4fab-bfdd-afd2441a8120")
-	)
+	
+	
 	(label "GND"
 		(at 370.84 80.01 0)
 		(effects
@@ -6977,16 +6296,7 @@
 		)
 		(uuid "fe1c5cfb-e9e5-4239-bbcd-26af96722e8a")
 	)
-	(label "L_AC"
-		(at 293.37 184.15 180)
-		(effects
-			(font
-				(size 0.91 0.91)
-			)
-			(justify right bottom)
-		)
-		(uuid "feb75e64-42b9-4b55-8a3f-1207e32edc00")
-	)
+	
 	(label "ADC_M"
 		(at 340.36 34.29 0)
 		(effects
@@ -7018,7 +6328,7 @@
 				)
 			)
 		)
-		(property "Value" "4.7 µF / 16 V"
+		(property "Value" "4.7 µF / 25 V X7R"
 			(at 255.27 130.81 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7038,6 +6348,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "CL31B475KAHNNNE"
+			(at 255.27 134.62 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 255.27 134.62 0)
@@ -7074,83 +6388,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "ArdorAudio:Capacitor")
-		(at 364.49 135.89 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "03c88eb2-29a9-4968-94e2-f324689ff1f8")
-		(property "Reference" "C9"
-			(at 364.49 129.54 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Value" "10 µF"
-			(at 364.49 132.08 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
-			(at 364.49 135.89 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 364.49 135.89 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 364.49 135.89 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "88b99447-b508-458e-9308-b39bbd23bf6a")
-		)
-		(pin "2"
-			(uuid "147ad9f6-62b6-4bbc-b69b-e8378e50f243")
-		)
-		(instances
-			(project "Ardor_Audio"
-				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
-					(reference "C9")
-					(unit 1)
-				)
-			)
-		)
-	)
+	
 	(symbol
 		(lib_id "ArdorAudio:OPA2320")
 		(at 124.46 142.24 0)
@@ -7192,6 +6430,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "OPA2320AIDR"
+			(at 124.46 142.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 124.46 142.24 0)
@@ -7288,6 +6530,10 @@
 				)
 			)
 		)
+		(property "MPN" "RC0603FR-071ML"
+			(at 158.75 120.65 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(property "Datasheet" ""
 			(at 158.75 120.65 0)
 			(show_name no)
@@ -7365,6 +6611,10 @@
 				)
 			)
 		)
+		(property "MPN" "RC0603FR-071KL"
+			(at 91.44 120.65 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(property "Datasheet" ""
 			(at 91.44 120.65 0)
 			(show_name no)
@@ -7421,7 +6671,7 @@
 				)
 			)
 		)
-		(property "Value" "1 µF"
+		(property "Value" "1 µF / 16 V X7R"
 			(at 246.38 27.94 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7441,6 +6691,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "CL10B105KO8NNNC"
+			(at 246.38 31.75 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 246.38 31.75 0)
@@ -7518,6 +6772,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "RC0603FR-0710KL"
+			(at 149.86 58.42 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 149.86 58.42 0)
@@ -7743,6 +7001,10 @@
 				)
 			)
 		)
+		(property "MPN" "RT0603BRD0710KL"
+			(at 67.31 200.66 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(property "Datasheet" ""
 			(at 67.31 200.66 0)
 			(show_name no)
@@ -7778,83 +7040,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "ArdorAudio:Resistor")
-		(at 299.72 200.66 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "24ad1163-3417-4359-9c52-ca8660433ecc")
-		(property "Reference" "R25"
-			(at 299.72 194.31 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Value" "100 Ω"
-			(at 299.72 196.85 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
-			(at 299.72 200.66 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 299.72 200.66 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 299.72 200.66 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "a6847133-add7-4ec9-b7ca-1af41763f07e")
-		)
-		(pin "2"
-			(uuid "2cf17d2d-7c0d-45fa-975b-256ad702e5b5")
-		)
-		(instances
-			(project "Ardor_Audio"
-				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
-					(reference "R25")
-					(unit 1)
-				)
-			)
-		)
-	)
+	
 	(symbol
 		(lib_id "ArdorAudio:TVS")
 		(at 58.42 120.65 0)
@@ -7943,83 +7129,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "ArdorAudio:Resistor")
-		(at 226.06 214.63 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "31f09891-04e3-490f-98ee-1b431cac5421")
-		(property "Reference" "R23"
-			(at 226.06 208.28 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Value" "47 kΩ"
-			(at 226.06 210.82 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
-			(at 226.06 214.63 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 226.06 214.63 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 226.06 214.63 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "24e14d16-5595-4e3e-a10a-a9fc7257b5bb")
-		)
-		(pin "2"
-			(uuid "c0b6b8cf-b590-498b-a989-d8ab38e7fe54")
-		)
-		(instances
-			(project "Ardor_Audio"
-				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
-					(reference "R23")
-					(unit 1)
-				)
-			)
-		)
-	)
+	
 	(symbol
 		(lib_id "ArdorAudio:Capacitor")
 		(at 67.31 218.44 0)
@@ -8041,7 +7151,7 @@
 				)
 			)
 		)
-		(property "Value" "100 nF"
+		(property "Value" "100 nF / 50 V X7R"
 			(at 67.31 214.63 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8061,6 +7171,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "CL10B104KB8NNNC"
+			(at 67.31 218.44 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 67.31 218.44 0)
@@ -8118,7 +7232,7 @@
 				)
 			)
 		)
-		(property "Value" "1 µF"
+		(property "Value" "1 µF / 16 V X7R"
 			(at 364.49 187.96 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8138,6 +7252,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "CL10B105KO8NNNC"
+			(at 364.49 191.77 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 364.49 191.77 0)
@@ -8216,6 +7334,10 @@
 				)
 			)
 		)
+		(property "MPN" "RT0603BRD0720KL"
+			(at 31.75 184.15 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(property "Datasheet" ""
 			(at 31.75 184.15 0)
 			(show_name no)
@@ -8292,6 +7414,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "RT0603BRD0720KL"
+			(at 31.75 200.66 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 31.75 200.66 0)
@@ -8425,7 +7551,7 @@
 				)
 			)
 		)
-		(property "Value" "100 nF"
+		(property "Value" "100 nF / 50 V X7R"
 			(at 195.58 138.43 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8445,6 +7571,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "CL10B104KB8NNNC"
+			(at 195.58 142.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 195.58 142.24 0)
@@ -8502,7 +7632,7 @@
 				)
 			)
 		)
-		(property "Value" "4.99 kΩ"
+		(property "Value" "10 kΩ 0.1%"
 			(at 62.23 138.43 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8522,6 +7652,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "RT0603BRD0710KL"
+			(at 62.23 142.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 62.23 142.24 0)
@@ -8579,7 +7713,7 @@
 				)
 			)
 		)
-		(property "Value" "1 µF"
+		(property "Value" "1 µF / 16 V X7R"
 			(at 364.49 173.99 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8599,6 +7733,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "CL10B105KO8NNNC"
+			(at 364.49 177.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 364.49 177.8 0)
@@ -8635,83 +7773,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "ArdorAudio:Capacitor")
-		(at 226.06 228.6 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "452499b4-d5be-4689-9512-453fe9d5e262")
-		(property "Reference" "C19"
-			(at 226.06 222.25 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Value" "100 nF"
-			(at 226.06 224.79 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
-			(at 226.06 228.6 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 226.06 228.6 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 226.06 228.6 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "6149c62b-b12a-4153-bb91-92652017acb5")
-		)
-		(pin "2"
-			(uuid "3e6274a6-e679-4e05-b8f7-ade6506e819d")
-		)
-		(instances
-			(project "Ardor_Audio"
-				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
-					(reference "C19")
-					(unit 1)
-				)
-			)
-		)
-	)
+	
 	(symbol
 		(lib_id "ArdorAudio:Mount")
 		(at 146.05 91.44 0)
@@ -8825,6 +7887,10 @@
 				)
 			)
 		)
+		(property "MPN" "RT0603BRD0710KL"
+			(at 67.31 184.15 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(property "Datasheet" ""
 			(at 67.31 184.15 0)
 			(show_name no)
@@ -8860,83 +7926,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "ArdorAudio:Capacitor")
-		(at 269.24 184.15 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "4b676d15-2f47-431a-90fe-98b3cc7cd993")
-		(property "Reference" "C20"
-			(at 269.24 177.8 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Value" "10 µF / 16 V"
-			(at 269.24 180.34 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
-			(at 269.24 184.15 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 269.24 184.15 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 269.24 184.15 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "4065d216-f32f-40f9-9150-b63f7e561df9")
-		)
-		(pin "2"
-			(uuid "c2b87e45-e1f8-4923-95f2-aeb8c7610934")
-		)
-		(instances
-			(project "Ardor_Audio"
-				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
-					(reference "C20")
-					(unit 1)
-				)
-			)
-		)
-	)
+	
 	(symbol
 		(lib_id "ArdorAudio:Capacitor")
 		(at 364.49 163.83 0)
@@ -8958,7 +7948,7 @@
 				)
 			)
 		)
-		(property "Value" "10 µF"
+		(property "Value" "4.7 µF / 16 V X7R"
 			(at 364.49 160.02 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8978,6 +7968,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "CL21B475KOFNNNE"
+			(at 364.49 163.83 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 364.49 163.83 0)
@@ -9055,6 +8049,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "B3B-PH-K-S"
+			(at 340.36 199.39 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 340.36 199.39 0)
@@ -9136,6 +8134,10 @@
 				)
 			)
 		)
+		(property "MPN" "RT0603BRD0720KL"
+			(at 101.6 184.15 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(property "Datasheet" ""
 			(at 101.6 184.15 0)
 			(show_name no)
@@ -9212,6 +8214,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "RC0603FR-0733RL"
+			(at 279.4 93.98 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 279.4 93.98 0)
@@ -9395,6 +8401,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "OPA2320AIDR"
+			(at 172.72 200.66 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 172.72 200.66 0)
@@ -9618,118 +8628,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "ArdorAudio:TS5A23157")
-		(at 232.41 185.42 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "83cdceef-4b38-4f9c-914e-5669396815fd")
-		(property "Reference" "U6"
-			(at 232.41 179.07 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Value" "TS5A23157"
-			(at 232.41 181.61 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Footprint" "Package_SO:MSOP-10_3x3mm_P0.5mm"
-			(at 232.41 185.42 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 232.41 185.42 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 232.41 185.42 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "MPN" "TS5A23157DGSR"
-			(at 232.41 185.42 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(pin "2"
-			(uuid "8f9c39f7-cfcc-4ecc-a177-788de8e16ec2")
-		)
-		(pin "4"
-			(uuid "edd4b69c-e426-4b9a-9867-3347752d1ddb")
-		)
-		(pin "9"
-			(uuid "5da615c6-5f5b-43ec-9211-4987100a9899")
-		)
-		(pin "7"
-			(uuid "803a6f4a-1411-418a-a2e9-791069a21011")
-		)
-		(pin "1"
-			(uuid "4cd7a122-4bf7-40e9-a6d6-06273c16c619")
-		)
-		(pin "5"
-			(uuid "2756df01-799f-4247-8afa-21f0b945d785")
-		)
-		(pin "10"
-			(uuid "676c370b-3a20-4345-ac35-f0a299a7dbba")
-		)
-		(pin "6"
-			(uuid "88273a16-286b-4873-9fa0-20599133a619")
-		)
-		(pin "8"
-			(uuid "e7c94c32-eaa0-4d60-8886-702cc03d9eec")
-		)
-		(pin "3"
-			(uuid "f123f55e-b011-47b5-9111-621f222929d8")
-		)
-		(instances
-			(project "Ardor_Audio"
-				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
-					(reference "U6")
-					(unit 1)
-				)
-			)
-		)
-	)
+	
 	(symbol
 		(lib_id "ArdorAudio:OPA2320")
 		(at 172.72 184.15 0)
@@ -9878,6 +8777,10 @@
 				)
 			)
 		)
+		(property "MPN" "RC0603FR-074K7L"
+			(at 364.49 80.01 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(property "Datasheet" ""
 			(at 364.49 80.01 0)
 			(show_name no)
@@ -9955,6 +8858,10 @@
 				)
 			)
 		)
+		(property "MPN" "RC0805FR-072R2L"
+			(at 121.92 31.75 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(property "Datasheet" ""
 			(at 121.92 31.75 0)
 			(show_name no)
@@ -10011,7 +8918,7 @@
 				)
 			)
 		)
-		(property "Value" "100 nF"
+		(property "Value" "1 µF / 16 V X7R"
 			(at 364.49 118.11 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10031,6 +8938,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "CL10B105KO8NNNC"
+			(at 364.49 121.92 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 364.49 121.92 0)
@@ -10185,7 +9096,7 @@
 				)
 			)
 		)
-		(property "Value" "100 nF"
+		(property "Value" "100 nF / 50 V X7R"
 			(at 242.57 54.61 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10205,6 +9116,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "CL10B104KB8NNNC"
+			(at 242.57 58.42 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 242.57 58.42 0)
@@ -10262,7 +9177,7 @@
 				)
 			)
 		)
-		(property "Value" "1 µF"
+		(property "Value" "1 µF / 16 V X7R"
 			(at 181.61 38.1 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10282,6 +9197,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "CL10B105KO8NNNC"
+			(at 181.61 41.91 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 181.61 41.91 0)
@@ -10339,7 +9258,7 @@
 				)
 			)
 		)
-		(property "Value" "100 nF"
+		(property "Value" "100 nF / 50 V X7R"
 			(at 364.49 146.05 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10359,6 +9278,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "CL10B104KB8NNNC"
+			(at 364.49 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 364.49 149.86 0)
@@ -10395,83 +9318,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "ArdorAudio:Resistor")
-		(at 298.45 217.17 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "b9c5e95e-6109-49f8-8929-ac93e1491c4c")
-		(property "Reference" "R27"
-			(at 298.45 210.82 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Value" "100 kΩ"
-			(at 298.45 213.36 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
-			(at 298.45 217.17 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 298.45 217.17 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 298.45 217.17 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "b131c1e8-aac5-4ecc-a29e-6727018e2854")
-		)
-		(pin "2"
-			(uuid "16d7d16e-5c99-491c-ac8c-669666cd75cd")
-		)
-		(instances
-			(project "Ardor_Audio"
-				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
-					(reference "R27")
-					(unit 1)
-				)
-			)
-		)
-	)
+	
 	(symbol
 		(lib_id "ArdorAudio:Resistor")
 		(at 137.16 200.66 0)
@@ -10513,6 +9360,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "RT0603BRD0710KL"
+			(at 137.16 200.66 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 137.16 200.66 0)
@@ -10591,6 +9442,10 @@
 				)
 			)
 		)
+		(property "MPN" "B2B-PH-K-S"
+			(at 25.4 120.65 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(property "Datasheet" ""
 			(at 25.4 120.65 0)
 			(show_name no)
@@ -10647,7 +9502,7 @@
 				)
 			)
 		)
-		(property "Value" "4.7 µF / 16 V"
+		(property "Value" "4.7 µF / 25 V X7R"
 			(at 255.27 148.59 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10667,6 +9522,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "CL31B475KAHNNNE"
+			(at 255.27 152.4 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 255.27 152.4 0)
@@ -10744,6 +9603,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "PPPC202LFBN-RC"
+			(at 48.26 30.48 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 48.26 30.48 0)
@@ -11033,6 +9896,10 @@
 				)
 			)
 		)
+		(property "MPN" "CGA4J2C0G1H104J125AA"
+			(at 124.46 120.65 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(property "Datasheet" ""
 			(at 124.46 120.65 0)
 			(show_name no)
@@ -11089,7 +9956,7 @@
 				)
 			)
 		)
-		(property "Value" "100 nF"
+		(property "Value" "100 nF / 50 V X7R"
 			(at 364.49 90.17 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11109,6 +9976,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "CL10B104KB8NNNC"
+			(at 364.49 93.98 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 364.49 93.98 0)
@@ -11187,6 +10058,10 @@
 				)
 			)
 		)
+		(property "MPN" "OPA2320AIDR"
+			(at 162.56 142.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(property "Datasheet" ""
 			(at 162.56 142.24 0)
 			(show_name no)
@@ -11261,7 +10136,7 @@
 				)
 			)
 		)
-		(property "Value" "22 µF / 10 V"
+		(property "Value" "22 µF / 10 V X7R"
 			(at 149.86 27.94 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11281,6 +10156,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "CL31B226KPHNNNE"
+			(at 149.86 31.75 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 149.86 31.75 0)
@@ -11359,6 +10238,10 @@
 				)
 			)
 		)
+		(property "MPN" "RC0603FR-0710KL"
+			(at 121.92 58.42 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(property "Datasheet" ""
 			(at 121.92 58.42 0)
 			(show_name no)
@@ -11436,6 +10319,10 @@
 				)
 			)
 		)
+		(property "MPN" "OPA2320AIDR"
+			(at 31.75 218.44 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(property "Datasheet" ""
 			(at 31.75 218.44 0)
 			(show_name no)
@@ -11510,7 +10397,7 @@
 				)
 			)
 		)
-		(property "Value" "4.99 kΩ"
+		(property "Value" "4.99 kΩ 0.1%"
 			(at 92.71 138.43 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11530,6 +10417,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "RT0603BRD074K99L"
+			(at 92.71 142.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 92.71 142.24 0)
@@ -11608,6 +10499,10 @@
 				)
 			)
 		)
+		(property "MPN" "RC0603FR-0733RL"
+			(at 279.4 80.01 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(property "Datasheet" ""
 			(at 279.4 80.01 0)
 			(show_name no)
@@ -11643,83 +10538,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "ArdorAudio:Resistor")
-		(at 270.51 217.17 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "d7293666-793d-4b72-956c-f15a250607fe")
-		(property "Reference" "R26"
-			(at 270.51 210.82 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Value" "100 kΩ"
-			(at 270.51 213.36 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
-			(at 270.51 217.17 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 270.51 217.17 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 270.51 217.17 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "fc4d2abb-5590-41f1-9297-7a86ba27ba29")
-		)
-		(pin "2"
-			(uuid "e904f39a-3da6-4792-a1b9-f3b34f38ecc6")
-		)
-		(instances
-			(project "Ardor_Audio"
-				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
-					(reference "R26")
-					(unit 1)
-				)
-			)
-		)
-	)
+	
 	(symbol
 		(lib_id "ArdorAudio:Capacitor")
 		(at 364.49 107.95 0)
@@ -11741,7 +10560,7 @@
 				)
 			)
 		)
-		(property "Value" "10 µF"
+		(property "Value" "10 µF / 16 V X7R"
 			(at 364.49 104.14 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11761,6 +10580,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "CL21B106KOQNNNE"
+			(at 364.49 107.95 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 364.49 107.95 0)
@@ -11839,6 +10662,10 @@
 				)
 			)
 		)
+		(property "MPN" "RT0603BRD0710KL"
+			(at 137.16 184.15 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(property "Datasheet" ""
 			(at 137.16 184.15 0)
 			(show_name no)
@@ -11916,6 +10743,10 @@
 				)
 			)
 		)
+		(property "MPN" "RT0603BRD0720KL"
+			(at 101.6 200.66 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(property "Datasheet" ""
 			(at 101.6 200.66 0)
 			(show_name no)
@@ -11972,7 +10803,7 @@
 				)
 			)
 		)
-		(property "Value" "100 Ω"
+		(property "Value" "1 kΩ 0.1%"
 			(at 223.52 116.84 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11992,6 +10823,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "RT0603BRD071KL"
+			(at 223.52 120.65 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 223.52 120.65 0)
@@ -12069,6 +10904,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "RC0603FR-0733RL"
+			(at 279.4 107.95 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 279.4 107.95 0)
@@ -12278,7 +11117,7 @@
 				)
 			)
 		)
-		(property "Value" "100 Ω"
+		(property "Value" "499 Ω 0.1%"
 			(at 223.52 138.43 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12298,6 +11137,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "RT0603BRD07499RL"
+			(at 223.52 142.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 223.52 142.24 0)
@@ -12334,160 +11177,8 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "ArdorAudio:Capacitor")
-		(at 269.24 200.66 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "f49f5dc7-dd5d-4cb4-9ae2-866e0578c571")
-		(property "Reference" "C21"
-			(at 269.24 194.31 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Value" "10 µF / 16 V"
-			(at 269.24 196.85 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
-			(at 269.24 200.66 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 269.24 200.66 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 269.24 200.66 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "15845324-df9a-406b-960d-c51718d1286d")
-		)
-		(pin "2"
-			(uuid "b6304ee0-1b46-413a-9864-d4e250e8f6de")
-		)
-		(instances
-			(project "Ardor_Audio"
-				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
-					(reference "C21")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "ArdorAudio:Resistor")
-		(at 299.72 184.15 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "f65cd63c-cda1-4d56-9ea0-0a6bfc1ce74d")
-		(property "Reference" "R24"
-			(at 299.72 177.8 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Value" "100 Ω"
-			(at 299.72 180.34 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
-			(at 299.72 184.15 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1 1)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 299.72 184.15 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 299.72 184.15 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "7b634e4f-51b4-4d58-97e6-f72666a9d616")
-		)
-		(pin "2"
-			(uuid "6111e28d-582d-4b71-bbb3-51c17614b4d7")
-		)
-		(instances
-			(project "Ardor_Audio"
-				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
-					(reference "R24")
-					(unit 1)
-				)
-			)
-		)
-	)
+	
+	
 	(symbol
 		(lib_id "ArdorAudio:Resistor")
 		(at 279.4 121.92 0)
@@ -12529,6 +11220,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "RC0603FR-0733RL"
+			(at 279.4 121.92 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 279.4 121.92 0)
@@ -12586,7 +11281,7 @@
 				)
 			)
 		)
-		(property "Value" "10 µF"
+		(property "Value" "10 µF / 16 V X7R"
 			(at 179.07 54.61 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12606,6 +11301,10 @@
 					(size 1 1)
 				)
 			)
+		)
+		(property "MPN" "CL21B106KOQNNNE"
+			(at 179.07 58.42 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
 			(at 179.07 58.42 0)
@@ -12641,6 +11340,2014 @@
 				)
 			)
 		)
+	)
+	(symbol
+		(lib_id "ArdorAudio:Resistor")
+		(at 223.52 132.08 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "062b3d75-0f80-56e9-b534-80a5e2e1a579")
+		(property "Reference" "R29"
+			(at 223.52 127.48 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Value" "1 kΩ 0.1%"
+			(at 223.52 129.48 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 223.52 132.08 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 223.52 132.08 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RT0603BRD071KL"
+			(at 223.52 132.08 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "443ec516-29c2-5834-80af-4190f31a8256"))
+		(pin "2" (uuid "d1c46546-a737-5a73-8fb5-41d4acf38130"))
+		(instances
+			(project "Ardor_Audio"
+				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
+					(reference "R29")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 219.71 132.08) (xy 217.17 132.08)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "9e2eee7b-e74a-5b49-a7b1-fe7c8cdbb353")
+	)
+	(label "ADC_RP"
+		(at 217.17 132.08 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "8af63fd8-d910-5deb-acd8-6e55fc62d3bc")
+	)
+	(wire
+		(pts
+			(xy 227.33 132.08) (xy 229.87 132.08)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "ab3cd6e8-f9f2-5d98-9980-00a046039671")
+	)
+	(label "VBIAS"
+		(at 229.87 132.08 0)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify left bottom)
+		)
+		(uuid "75b2d3c5-c0a6-5d49-9e02-c84a9ec91b76")
+	)
+	(symbol
+		(lib_id "ArdorAudio:Capacitor")
+		(at 101.6 218.44 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "ff1d1ebe-b457-5f37-9111-2984dd29e763")
+		(property "Reference" "C22"
+			(at 101.6 213.84 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Value" "150 pF C0G"
+			(at 101.6 215.84 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 101.6 218.44 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 101.6 218.44 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "CC0603JRNPO9BN151"
+			(at 101.6 218.44 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "21654799-255b-5910-b0d1-121bb8eda2ba"))
+		(pin "2" (uuid "f34b160b-85f1-5081-a25e-35519166839d"))
+		(instances
+			(project "Ardor_Audio"
+				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
+					(reference "C22")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 97.79 218.44) (xy 95.25 218.44)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "6a73f109-859d-505d-b342-eac4aa988353")
+	)
+	(label "L_PLUS"
+		(at 95.25 218.44 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "e9538e7b-14a7-5c70-b392-f59e3d106ac0")
+	)
+	(wire
+		(pts
+			(xy 105.41 218.44) (xy 107.95 218.44)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "960201fb-d031-599f-ae92-8ca3fa9d9499")
+	)
+	(label "VBIAS"
+		(at 107.95 218.44 0)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify left bottom)
+		)
+		(uuid "6a159512-17fe-5c67-8c45-ab35bf790bce")
+	)
+	(symbol
+		(lib_id "ArdorAudio:Capacitor")
+		(at 137.16 218.44 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "b84e6282-8ff3-5376-981d-e3b996f1db6b")
+		(property "Reference" "C23"
+			(at 137.16 213.84 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Value" "150 pF C0G"
+			(at 137.16 215.84 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 137.16 218.44 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 137.16 218.44 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "CC0603JRNPO9BN151"
+			(at 137.16 218.44 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "ea032a60-17dc-5039-893c-29205f52bc96"))
+		(pin "2" (uuid "93c329b5-425c-5e8f-b51c-24170369fb01"))
+		(instances
+			(project "Ardor_Audio"
+				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
+					(reference "C23")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 133.35 218.44) (xy 130.81 218.44)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "045aac49-7ab8-533a-b949-e7ad7a6337df")
+	)
+	(label "L_MINUS"
+		(at 130.81 218.44 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "d88be80d-954f-5fe3-a4ca-71c58f5b49ea")
+	)
+	(wire
+		(pts
+			(xy 140.97 218.44) (xy 143.51 218.44)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "9f21b2fe-e337-5388-9589-16f217130be0")
+	)
+	(label "L_AUDIO"
+		(at 143.51 218.44 0)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify left bottom)
+		)
+		(uuid "0a819000-abdc-5506-a947-a014f1ac4d5e")
+	)
+	(symbol
+		(lib_id "ArdorAudio:Capacitor")
+		(at 101.6 228.6 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "153af984-9d11-5535-bcc4-2fef1fd4fcbd")
+		(property "Reference" "C24"
+			(at 101.6 224.0 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Value" "150 pF C0G"
+			(at 101.6 226.0 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 101.6 228.6 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 101.6 228.6 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "CC0603JRNPO9BN151"
+			(at 101.6 228.6 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "bf9ccddf-1614-531b-85d5-94557f22340d"))
+		(pin "2" (uuid "4e5cb5bf-d490-5fbe-9b92-215da2acec40"))
+		(instances
+			(project "Ardor_Audio"
+				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
+					(reference "C24")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 97.79 228.6) (xy 95.25 228.6)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "f8e228c7-3dc9-5ea5-b892-3a08189a5d3f")
+	)
+	(label "R_PLUS"
+		(at 95.25 228.6 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "dc8b1f1d-2848-57cf-8b67-3a920845d024")
+	)
+	(wire
+		(pts
+			(xy 105.41 228.6) (xy 107.95 228.6)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "07f74f74-e3f2-50bb-9310-9473dec3d789")
+	)
+	(label "VBIAS"
+		(at 107.95 228.6 0)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify left bottom)
+		)
+		(uuid "018fcbbe-0966-54f6-8386-0eec11ae2e37")
+	)
+	(symbol
+		(lib_id "ArdorAudio:Capacitor")
+		(at 137.16 228.6 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "6940a52b-bf3b-5794-b01b-48b85ce30d4c")
+		(property "Reference" "C25"
+			(at 137.16 224.0 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Value" "150 pF C0G"
+			(at 137.16 226.0 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 137.16 228.6 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 137.16 228.6 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "CC0603JRNPO9BN151"
+			(at 137.16 228.6 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "419a5f69-51a7-5194-8a11-c26fdd403e85"))
+		(pin "2" (uuid "8b501e23-8700-53b4-b3b5-d90d3d655dff"))
+		(instances
+			(project "Ardor_Audio"
+				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
+					(reference "C25")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 133.35 228.6) (xy 130.81 228.6)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "f8b67562-8a74-5bad-9cf4-1c6c3473d10e")
+	)
+	(label "R_MINUS"
+		(at 130.81 228.6 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "ae30cde7-80d4-5d9e-b2bc-faff18b1c063")
+	)
+	(wire
+		(pts
+			(xy 140.97 228.6) (xy 143.51 228.6)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "d6d65bdc-0a19-5841-b197-868e77705616")
+	)
+	(label "R_AUDIO"
+		(at 143.51 228.6 0)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify left bottom)
+		)
+		(uuid "8e0d939f-76e0-5124-979d-0ddfd6dbc3db")
+	)
+	(symbol
+		(lib_id "ArdorAudio:Capacitor")
+		(at 223.52 184.15 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "8ce20b54-993a-5e8b-b61f-b447b9b6b7a1")
+		(property "Reference" "C20"
+			(at 223.52 179.55 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Value" "10 µF / 25 V X7R"
+			(at 223.52 181.55 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
+			(at 223.52 184.15 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 223.52 184.15 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "CL31B106KAHNNNE"
+			(at 223.52 184.15 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "da264aa0-b3cc-5dc5-b851-f8b1c15064f7"))
+		(pin "2" (uuid "8cd7b99b-9855-58b3-8ab6-0c9bb97da28a"))
+		(instances
+			(project "Ardor_Audio"
+				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
+					(reference "C20")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 219.71 184.15) (xy 217.17 184.15)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "8431fefe-6570-5c9a-b6fe-6b384c1e1fbb")
+	)
+	(label "L_AUDIO"
+		(at 217.17 184.15 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "84fb253a-2125-59c2-99a4-012f8ac8b84a")
+	)
+	(wire
+		(pts
+			(xy 227.33 184.15) (xy 229.87 184.15)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "599843d1-0944-5a05-9c3b-24060c20d3cc")
+	)
+	(label "L_AC"
+		(at 229.87 184.15 0)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify left bottom)
+		)
+		(uuid "0d4855da-ed0e-5b41-87fb-2cb8e3bd48ba")
+	)
+	(symbol
+		(lib_id "ArdorAudio:Capacitor")
+		(at 223.52 200.66 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "566f17e0-ba46-53f8-ad0e-135b1bca0acc")
+		(property "Reference" "C21"
+			(at 223.52 196.06 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Value" "10 µF / 25 V X7R"
+			(at 223.52 198.06 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
+			(at 223.52 200.66 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 223.52 200.66 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "CL31B106KAHNNNE"
+			(at 223.52 200.66 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "6a690be4-6c44-5a13-be92-cba3c09b3e61"))
+		(pin "2" (uuid "d0c4c48b-12ab-5e5d-bc57-f7ee447806d2"))
+		(instances
+			(project "Ardor_Audio"
+				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
+					(reference "C21")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 219.71 200.66) (xy 217.17 200.66)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "1d130e75-031e-5dfb-8d5d-2ccecd93b872")
+	)
+	(label "R_AUDIO"
+		(at 217.17 200.66 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "2562cfd9-63a2-550a-837d-2b31bd82a73c")
+	)
+	(wire
+		(pts
+			(xy 227.33 200.66) (xy 229.87 200.66)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "e537962f-2ff5-58b9-a0af-4e46c4c29f72")
+	)
+	(label "R_AC"
+		(at 229.87 200.66 0)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify left bottom)
+		)
+		(uuid "92a2dde5-1e35-5239-a1f0-4f179060c19f")
+	)
+	(symbol
+		(lib_id "ArdorAudio:Resistor")
+		(at 255.27 184.15 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "734252c8-5111-51e5-a1fc-24b3b94bc9e7")
+		(property "Reference" "R24"
+			(at 255.27 179.55 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Value" "100 Ω"
+			(at 255.27 181.55 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 255.27 184.15 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 255.27 184.15 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0603FR-07100RL"
+			(at 255.27 184.15 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "72a00a2a-465a-5688-b48a-00bdd4c94e67"))
+		(pin "2" (uuid "9b3f6d8b-8c77-51d4-9e21-a23d5163d494"))
+		(instances
+			(project "Ardor_Audio"
+				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
+					(reference "R24")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 251.46 184.15) (xy 248.92 184.15)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "8272b0ef-5b98-5b65-84f3-02696d287107")
+	)
+	(label "L_AC"
+		(at 248.92 184.15 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "70b8a840-385c-5e1c-ad6b-16436b2a7ea9")
+	)
+	(wire
+		(pts
+			(xy 259.08 184.15) (xy 261.62 184.15)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "ca5cb8fe-fd08-57aa-8edf-ffb4b732206c")
+	)
+	(label "L_RELAY"
+		(at 261.62 184.15 0)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify left bottom)
+		)
+		(uuid "8a4df7cd-1d9f-5424-afc6-aa85554b7e99")
+	)
+	(symbol
+		(lib_id "ArdorAudio:Resistor")
+		(at 255.27 200.66 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "d46d55a1-8311-5d68-adfd-521836995253")
+		(property "Reference" "R25"
+			(at 255.27 196.06 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Value" "100 Ω"
+			(at 255.27 198.06 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 255.27 200.66 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 255.27 200.66 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0603FR-07100RL"
+			(at 255.27 200.66 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "1dce530c-7d68-5ede-b9d9-99d16d3a0a67"))
+		(pin "2" (uuid "b8e16f93-7aae-5425-bf8b-013cf0d007ee"))
+		(instances
+			(project "Ardor_Audio"
+				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
+					(reference "R25")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 251.46 200.66) (xy 248.92 200.66)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "245ad932-3037-5cd6-93cf-72040867d3c0")
+	)
+	(label "R_AC"
+		(at 248.92 200.66 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "4cee8692-22e3-58cb-9df9-a48bd31d8658")
+	)
+	(wire
+		(pts
+			(xy 259.08 200.66) (xy 261.62 200.66)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "a220c879-2800-503f-9893-07fdb4b90da3")
+	)
+	(label "R_RELAY"
+		(at 261.62 200.66 0)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify left bottom)
+		)
+		(uuid "d3af67c3-ea7c-5bbe-8f09-ff1dc87075ca")
+	)
+	(symbol
+		(lib_id "ArdorAudio:Resistor")
+		(at 223.52 217.17 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "e43876de-2a6a-5203-a29f-cec90a0ef5d1")
+		(property "Reference" "R26"
+			(at 223.52 212.57 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Value" "100 kΩ"
+			(at 223.52 214.57 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 223.52 217.17 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 223.52 217.17 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0603FR-07100KL"
+			(at 223.52 217.17 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "de834eee-a76c-5de7-9f1b-39703b30dec2"))
+		(pin "2" (uuid "16a4149d-da07-59a0-8245-44e34c2f7ce0"))
+		(instances
+			(project "Ardor_Audio"
+				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
+					(reference "R26")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 219.71 217.17) (xy 217.17 217.17)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "753fcb69-34c4-5423-b743-528ce9dcdbcc")
+	)
+	(label "L_AC"
+		(at 217.17 217.17 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "b7301079-ff4a-5e04-921d-e10c4bb984a8")
+	)
+	(wire
+		(pts
+			(xy 227.33 217.17) (xy 229.87 217.17)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "956bd988-0d51-52db-b9d2-b83943278c7f")
+	)
+	(label "GND"
+		(at 229.87 217.17 0)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify left bottom)
+		)
+		(uuid "2395d2e4-3a74-5fe3-80ad-786b5807c6cd")
+	)
+	(symbol
+		(lib_id "ArdorAudio:Resistor")
+		(at 255.27 217.17 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "985d6f32-3e48-5a14-8a05-8e5872787049")
+		(property "Reference" "R27"
+			(at 255.27 212.57 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Value" "100 kΩ"
+			(at 255.27 214.57 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 255.27 217.17 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 255.27 217.17 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0603FR-07100KL"
+			(at 255.27 217.17 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "d99288b6-c637-5682-9db7-d2637a7491e1"))
+		(pin "2" (uuid "e16589d4-482b-54ce-b3d5-712cc87a3766"))
+		(instances
+			(project "Ardor_Audio"
+				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
+					(reference "R27")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 251.46 217.17) (xy 248.92 217.17)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "64f90b2f-56e5-54ec-be81-826320d3c4c0")
+	)
+	(label "R_AC"
+		(at 248.92 217.17 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "b7161a44-60e9-54b9-8829-86b083278f31")
+	)
+	(wire
+		(pts
+			(xy 259.08 217.17) (xy 261.62 217.17)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "d2534136-7304-5d3e-be8e-7be48d656f06")
+	)
+	(label "GND"
+		(at 261.62 217.17 0)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify left bottom)
+		)
+		(uuid "3ff2c164-e62b-50ab-b66d-dc623540bba1")
+	)
+	(symbol
+		(lib_id "ArdorAudio:G6K-2F-Y")
+		(at 298.45 184.15 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "d19385bb-4c0d-5bae-a74d-007de929928a")
+		(property "Reference" "K1"
+			(at 298.45 178.65 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Value" "G6K-2F-Y-DC5"
+			(at 298.45 180.55 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Footprint" "Relay_SMD:Relay_DPDT_Omron_G6K-2F-Y"
+			(at 298.45 184.15 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://omronfs.omron.com/en_US/ecb/products/pdf/en-g6k.pdf"
+			(at 298.45 184.15 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "G6K-2F-Y-DC5"
+			(at 298.45 184.15 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "9259dd70-a721-5b42-9f3f-c50f47b1f132"))
+		(pin "2" (uuid "05b02d39-b61a-55e7-86ae-c06527367fe9"))
+		(pin "3" (uuid "2f29e203-627d-5278-b97e-ed21055f77dd"))
+		(pin "4" (uuid "96bf0fca-86bc-5e4b-ad66-2db322bc30da"))
+		(pin "5" (uuid "c928573e-680c-5e2c-bbc8-19fa8f26eedb"))
+		(pin "6" (uuid "a0b86b2e-c312-5d00-ab5f-ba508f64e026"))
+		(pin "7" (uuid "3ad9c7c6-0879-54bc-9633-c7a2abfadffa"))
+		(pin "8" (uuid "ee499b96-8f47-532e-8b4c-7422b3ee3e0e"))
+		(instances
+			(project "Ardor_Audio"
+				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
+					(reference "K1")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 285.75 184.15) (xy 283.21 184.15)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "a6766eca-d23e-5e89-998c-5dbac598a73e")
+	)
+	(label "PI_5V"
+		(at 283.21 184.15 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "e10cb25e-9c2f-58aa-8421-c18d44a0911f")
+	)
+	(wire
+		(pts
+			(xy 285.75 186.69) (xy 283.21 186.69)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "a038668f-174b-502a-bcfd-b0294510efea")
+	)
+	(label "RELAY_LOW"
+		(at 283.21 186.69 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "2744e2d6-da1d-5820-82b6-ef66b7674a5b")
+	)
+	(wire
+		(pts
+			(xy 285.75 189.23) (xy 283.21 189.23)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "fa64ba50-1926-56b2-a7b3-5c30075e9a89")
+	)
+	(label "L_RELAY"
+		(at 283.21 189.23 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "a842b310-5e46-5545-bb8c-c7204e2c8ac8")
+	)
+	(wire
+		(pts
+			(xy 285.75 191.77) (xy 283.21 191.77)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "7ccfad0a-b41f-5baf-8b88-f2e198ddcc0b")
+	)
+	(label "GND"
+		(at 283.21 191.77 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "331fe880-ec06-51c2-b54f-cebdeeda83aa")
+	)
+	(wire
+		(pts
+			(xy 285.75 194.31) (xy 283.21 194.31)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "1911dce8-e147-557c-846c-24302b8478d9")
+	)
+	(label "R_RELAY"
+		(at 283.21 194.31 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "274bec1a-89f4-5414-b76d-20bdeef5fbd3")
+	)
+	(wire
+		(pts
+			(xy 311.15 189.23) (xy 313.69 189.23)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "7982ca20-b1ea-5cf8-a112-bc7144ecff3a")
+	)
+	(label "LINE_L"
+		(at 313.69 189.23 0)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify left bottom)
+		)
+		(uuid "e2ee382a-1453-55f6-9afe-e485fbda0522")
+	)
+	(wire
+		(pts
+			(xy 311.15 191.77) (xy 313.69 191.77)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "cefd1b61-726c-51f9-b8f8-038f26da6054")
+	)
+	(label "GND"
+		(at 313.69 191.77 0)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify left bottom)
+		)
+		(uuid "f45e9dca-e300-5b15-8eb4-812fd1eeb266")
+	)
+	(wire
+		(pts
+			(xy 311.15 194.31) (xy 313.69 194.31)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "e0edfaa6-4ea4-50b9-a807-e0eae8f5cf16")
+	)
+	(label "LINE_R"
+		(at 313.69 194.31 0)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify left bottom)
+		)
+		(uuid "3646f19c-ee1f-5baf-bace-4a6916e8bb6e")
+	)
+	(symbol
+		(lib_id "ArdorAudio:Resistor")
+		(at 223.52 231.14 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "1da3e70c-2c95-5b4c-9399-51399594cc51")
+		(property "Reference" "R23"
+			(at 223.52 226.54 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Value" "47 kΩ"
+			(at 223.52 228.54 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 223.52 231.14 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 223.52 231.14 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0603FR-0747KL"
+			(at 223.52 231.14 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "30a26880-75c1-520d-adb8-cb05750a706c"))
+		(pin "2" (uuid "d9923895-b8ab-5b0a-8a4a-d06699484701"))
+		(instances
+			(project "Ardor_Audio"
+				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
+					(reference "R23")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 219.71 231.14) (xy 217.17 231.14)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "b55663b0-2dee-585e-b1d6-b0c1f1be43d1")
+	)
+	(label "AMP_READY"
+		(at 217.17 231.14 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "6c7344bc-ba1e-5229-9e5b-1887d347f6db")
+	)
+	(wire
+		(pts
+			(xy 227.33 231.14) (xy 229.87 231.14)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "823bda91-73be-51f6-b112-c66d09b66d37")
+	)
+	(label "GND"
+		(at 229.87 231.14 0)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify left bottom)
+		)
+		(uuid "7f2d8ffb-8a08-5d5f-b90f-d31c72a49452")
+	)
+	(symbol
+		(lib_id "ArdorAudio:Resistor")
+		(at 255.27 231.14 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "0a118f63-dbcd-5fbc-8caf-f04a6f86d894")
+		(property "Reference" "R28"
+			(at 255.27 226.54 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Value" "1 kΩ"
+			(at 255.27 228.54 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 255.27 231.14 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 255.27 231.14 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0603FR-071KL"
+			(at 255.27 231.14 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "56a64f14-33db-5fa9-b9fc-a3ca343526ee"))
+		(pin "2" (uuid "41ba6b6b-62a2-5141-b3f3-a445e8fa39bc"))
+		(instances
+			(project "Ardor_Audio"
+				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
+					(reference "R28")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 251.46 231.14) (xy 248.92 231.14)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "71780aab-4842-57b4-87cb-8974dbd4ce85")
+	)
+	(label "AMP_READY"
+		(at 248.92 231.14 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "1659b08e-3738-51e6-88ff-c44ccf698106")
+	)
+	(wire
+		(pts
+			(xy 259.08 231.14) (xy 261.62 231.14)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "41525b7e-d07b-52d9-ae50-0e9f29787682")
+	)
+	(label "RELAY_GATE"
+		(at 261.62 231.14 0)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify left bottom)
+		)
+		(uuid "603dadde-7939-57cf-b62c-9f85085ed917")
+	)
+	(symbol
+		(lib_id "ArdorAudio:AO3400A")
+		(at 294.64 223.52 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "e7d5577e-1fcf-5c6e-9f7a-cff89beeb273")
+		(property "Reference" "Q1"
+			(at 294.64 218.32 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Value" "AO3400A"
+			(at 294.64 220.12 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+			(at 294.64 223.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://www.aosmd.com/res/data_sheets/AO3400A.pdf"
+			(at 294.64 223.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "AO3400A"
+			(at 294.64 223.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "168b5c6f-030c-5e5d-a3a7-a4505b5e53ec"))
+		(pin "2" (uuid "28dbbb6a-a141-5d98-90db-272bcbf7b8c6"))
+		(pin "3" (uuid "e4884430-4549-58e8-8baf-9e4760e2c4af"))
+		(instances
+			(project "Ardor_Audio"
+				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
+					(reference "Q1")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 287.02 223.52) (xy 284.48 223.52)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "2817546c-9e69-5d99-9c05-1754460e4444")
+	)
+	(label "RELAY_GATE"
+		(at 284.48 223.52 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "a483bc1d-14fc-556a-addb-5e40af16c275")
+	)
+	(wire
+		(pts
+			(xy 302.26 223.52) (xy 304.8 223.52)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "a0557c42-6b62-53f2-881f-713bba394dd8")
+	)
+	(label "RELAY_LOW"
+		(at 304.8 223.52 0)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify left bottom)
+		)
+		(uuid "e6ccab3d-d5fd-5af4-acb2-67199b0c40ce")
+	)
+	(wire
+		(pts
+			(xy 302.26 226.06) (xy 304.8 226.06)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "2828e763-8c28-54e2-9e9d-de7666575902")
+	)
+	(label "GND"
+		(at 304.8 226.06 0)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify left bottom)
+		)
+		(uuid "6ccd2868-819e-5351-8752-607483c02f7d")
+	)
+	(symbol
+		(lib_id "ArdorAudio:Diode")
+		(at 328.93 223.52 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "ac600348-f44c-5837-b6ee-328faf3d1d5a")
+		(property "Reference" "D2"
+			(at 328.93 218.92 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Value" "1N4148W"
+			(at 328.93 220.92 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Footprint" "Diode_SMD:D_SOD-123"
+			(at 328.93 223.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 328.93 223.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "1N4148W-7-F"
+			(at 328.93 223.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "c1dc9561-d94a-5277-9385-93cfb34f0fab"))
+		(pin "2" (uuid "e891d0c1-b502-5604-a70b-ead702bf44ad"))
+		(instances
+			(project "Ardor_Audio"
+				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
+					(reference "D2")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 325.12 223.52) (xy 322.58 223.52)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "a007dc7c-139d-5d73-a22f-3fbea81c94a3")
+	)
+	(label "PI_5V"
+		(at 322.58 223.52 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "fb847e04-0814-52dd-9b0c-9b5b9dd6fef7")
+	)
+	(wire
+		(pts
+			(xy 332.74 223.52) (xy 335.28 223.52)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "3317b124-130a-5687-89b2-809b562bd13b")
+	)
+	(label "RELAY_LOW"
+		(at 335.28 223.52 0)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify left bottom)
+		)
+		(uuid "b652b906-51ca-5bbe-a1a4-f2bd4e6f0b99")
+	)
+	(symbol
+		(lib_id "ArdorAudio:Capacitor")
+		(at 328.93 236.22 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "93357a16-0bce-58b0-a439-027ea4cb9660")
+		(property "Reference" "C19"
+			(at 328.93 231.62 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Value" "100 nF / 50 V X7R"
+			(at 328.93 233.62 0)
+			(effects (font (size 1.15 1.15)))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 328.93 236.22 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 328.93 236.22 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "CL10B104KB8NNNC"
+			(at 328.93 236.22 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "074ed559-ecff-59dd-9e23-06e8473f894a"))
+		(pin "2" (uuid "7a589512-1524-5aca-9fb9-14d4b7314110"))
+		(instances
+			(project "Ardor_Audio"
+				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
+					(reference "C19")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 325.12 236.22) (xy 322.58 236.22)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "a50d15a9-3ba4-5520-90b6-d194f1d1c8f3")
+	)
+	(label "PI_5V"
+		(at 322.58 236.22 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "9e34fda4-b5d1-5919-ae50-d6762057b54c")
+	)
+	(wire
+		(pts
+			(xy 332.74 236.22) (xy 335.28 236.22)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "5926d54c-3697-5f00-8006-5109f9468960")
+	)
+	(label "GND"
+		(at 335.28 236.22 0)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify left bottom)
+		)
+		(uuid "359a1e59-d795-566a-bcbb-78dbfa3453a7")
+	)
+	(text "Bring-up test points"
+		(exclude_from_sim no)
+		(at 110 251 0)
+		(effects (font (size 2 2) (bold yes)) (justify left))
+		(uuid "575a7467-0fd0-58b8-8ee5-a19ce94090a5")
+	)
+	(symbol
+		(lib_id "ArdorAudio:TestPoint")
+		(at 124.46 261.62 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(dnp no)
+		(uuid "45fafdb0-783d-52f2-81e2-1bc55eb9956b")
+		(property "Reference" "TP1"
+			(at 126.46 260.62 0)
+			(effects (font (size 1.15 1.15)) (justify left))
+		)
+		(property "Value" "5VA"
+			(at 126.46 262.62 0)
+			(effects (font (size 1.0 1.0)) (justify left))
+		)
+		(property "Footprint" "TestPoint:TestPoint_Pad_D1.0mm"
+			(at 124.46 261.62 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 124.46 261.62 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "f989b8a4-a1fe-5775-b3bb-c928cc194d41"))
+		(instances
+			(project "Ardor_Audio"
+				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
+					(reference "TP1")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 120.65 261.62) (xy 118.11 261.62)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "c8ab21ce-df0d-5824-82fa-841ae24bf4fe")
+	)
+	(label "ANALOG_5V"
+		(at 118.11 261.62 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "1fab3d52-824b-5afa-b958-30d9ee64c729")
+	)
+	(symbol
+		(lib_id "ArdorAudio:TestPoint")
+		(at 154.94 261.62 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(dnp no)
+		(uuid "178ead7b-2285-58e0-b869-3bfa06803f36")
+		(property "Reference" "TP2"
+			(at 156.94 260.62 0)
+			(effects (font (size 1.15 1.15)) (justify left))
+		)
+		(property "Value" "3V3A"
+			(at 156.94 262.62 0)
+			(effects (font (size 1.0 1.0)) (justify left))
+		)
+		(property "Footprint" "TestPoint:TestPoint_Pad_D1.0mm"
+			(at 154.94 261.62 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 154.94 261.62 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "2d125b8a-ffce-5e74-84bc-d0a167e347fc"))
+		(instances
+			(project "Ardor_Audio"
+				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
+					(reference "TP2")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 151.13 261.62) (xy 148.59 261.62)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "4e0ece83-c532-5ade-95ef-ece6b003815e")
+	)
+	(label "CODEC_3V3"
+		(at 148.59 261.62 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "582b8395-2477-5eb8-a3cf-1bfab88ddcdb")
+	)
+	(symbol
+		(lib_id "ArdorAudio:TestPoint")
+		(at 185.42 261.62 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(dnp no)
+		(uuid "80b141b6-fcbe-5bbf-8a9c-a42cfcaca0ec")
+		(property "Reference" "TP3"
+			(at 187.42 260.62 0)
+			(effects (font (size 1.15 1.15)) (justify left))
+		)
+		(property "Value" "VBIAS"
+			(at 187.42 262.62 0)
+			(effects (font (size 1.0 1.0)) (justify left))
+		)
+		(property "Footprint" "TestPoint:TestPoint_Pad_D1.0mm"
+			(at 185.42 261.62 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 185.42 261.62 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "7b9da593-6c88-5526-a70c-faed52b79aab"))
+		(instances
+			(project "Ardor_Audio"
+				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
+					(reference "TP3")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 181.61 261.62) (xy 179.07 261.62)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "13cb328b-67bf-5ebf-b983-6ec7e2808d5d")
+	)
+	(label "VBIAS"
+		(at 179.07 261.62 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "8b231af6-4a78-57ec-bde8-1a65e33ef702")
+	)
+	(symbol
+		(lib_id "ArdorAudio:TestPoint")
+		(at 215.9 261.62 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(dnp no)
+		(uuid "a79219e6-c496-55c6-9c2d-8858e4b56936")
+		(property "Reference" "TP4"
+			(at 217.9 260.62 0)
+			(effects (font (size 1.15 1.15)) (justify left))
+		)
+		(property "Value" "GND"
+			(at 217.9 262.62 0)
+			(effects (font (size 1.0 1.0)) (justify left))
+		)
+		(property "Footprint" "TestPoint:TestPoint_Pad_D1.0mm"
+			(at 215.9 261.62 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 215.9 261.62 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "3951fe4b-3478-5dad-b31b-85fa73f864d7"))
+		(instances
+			(project "Ardor_Audio"
+				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
+					(reference "TP4")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 212.09 261.62) (xy 209.55 261.62)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "8f73fa00-c8d1-5170-a220-76e5f536d6ab")
+	)
+	(label "GND"
+		(at 209.55 261.62 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "c86978bd-a5e0-5fda-84a0-e859d63738b7")
+	)
+	(symbol
+		(lib_id "ArdorAudio:TestPoint")
+		(at 246.38 261.62 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(dnp no)
+		(uuid "7da488d6-c616-59a0-81b1-38f80275d4c5")
+		(property "Reference" "TP5"
+			(at 248.38 260.62 0)
+			(effects (font (size 1.15 1.15)) (justify left))
+		)
+		(property "Value" "BUF"
+			(at 248.38 262.62 0)
+			(effects (font (size 1.0 1.0)) (justify left))
+		)
+		(property "Footprint" "TestPoint:TestPoint_Pad_D1.0mm"
+			(at 246.38 261.62 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 246.38 261.62 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "3f59669d-9f2b-5500-b24d-00fa0a0dcb8c"))
+		(instances
+			(project "Ardor_Audio"
+				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
+					(reference "TP5")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 242.57 261.62) (xy 240.03 261.62)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "6798bd35-caea-542e-a4cd-2cadf0e13210")
+	)
+	(label "GTR_BUF"
+		(at 240.03 261.62 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "f9d826a2-d4af-5267-8feb-9d89db5dfe3e")
+	)
+	(symbol
+		(lib_id "ArdorAudio:TestPoint")
+		(at 124.46 271.78 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(dnp no)
+		(uuid "ddadbcea-46ff-5b71-a2d5-238dd6d50233")
+		(property "Reference" "TP6"
+			(at 126.46 270.78 0)
+			(effects (font (size 1.15 1.15)) (justify left))
+		)
+		(property "Value" "MUTE"
+			(at 126.46 272.78 0)
+			(effects (font (size 1.0 1.0)) (justify left))
+		)
+		(property "Footprint" "TestPoint:TestPoint_Pad_D1.0mm"
+			(at 124.46 271.78 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 124.46 271.78 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "cd0e9a1b-cfd4-5fc9-868c-8466bdfce73a"))
+		(instances
+			(project "Ardor_Audio"
+				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
+					(reference "TP6")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 120.65 271.78) (xy 118.11 271.78)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "956a8fa9-128c-5ec3-933f-8b0d7a18586c")
+	)
+	(label "AMP_READY"
+		(at 118.11 271.78 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "054347c1-aa83-58e8-a947-a4640e92c710")
+	)
+	(symbol
+		(lib_id "ArdorAudio:TestPoint")
+		(at 154.94 271.78 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(dnp no)
+		(uuid "fd0ca9b9-1597-5a2b-b6aa-8bf4703238cb")
+		(property "Reference" "TP7"
+			(at 156.94 270.78 0)
+			(effects (font (size 1.15 1.15)) (justify left))
+		)
+		(property "Value" "SCL"
+			(at 156.94 272.78 0)
+			(effects (font (size 1.0 1.0)) (justify left))
+		)
+		(property "Footprint" "TestPoint:TestPoint_Pad_D1.0mm"
+			(at 154.94 271.78 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 154.94 271.78 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "0b006936-b75b-5060-b5de-ecb6dc47ac01"))
+		(instances
+			(project "Ardor_Audio"
+				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
+					(reference "TP7")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 151.13 271.78) (xy 148.59 271.78)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "a8aaf158-4b60-5376-899f-e36aa3ba6d99")
+	)
+	(label "SCL"
+		(at 148.59 271.78 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "e07f7c01-27e9-5a80-9866-0cdfaaeedbc8")
+	)
+	(symbol
+		(lib_id "ArdorAudio:TestPoint")
+		(at 185.42 271.78 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(dnp no)
+		(uuid "bc734bd3-bdac-52b9-a76b-549203bb1644")
+		(property "Reference" "TP8"
+			(at 187.42 270.78 0)
+			(effects (font (size 1.15 1.15)) (justify left))
+		)
+		(property "Value" "SDA"
+			(at 187.42 272.78 0)
+			(effects (font (size 1.0 1.0)) (justify left))
+		)
+		(property "Footprint" "TestPoint:TestPoint_Pad_D1.0mm"
+			(at 185.42 271.78 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 185.42 271.78 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "34fb0965-4ad7-5ea7-b595-0f30b1df14f7"))
+		(instances
+			(project "Ardor_Audio"
+				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
+					(reference "TP8")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 181.61 271.78) (xy 179.07 271.78)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "87f5f5d0-ccfb-50c1-82a1-97004d688de5")
+	)
+	(label "SDA"
+		(at 179.07 271.78 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "a9f51e23-89ec-5f5b-8841-ec1f942d409c")
+	)
+	(symbol
+		(lib_id "ArdorAudio:TestPoint")
+		(at 215.9 271.78 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(dnp no)
+		(uuid "0bf468a6-dbc9-5916-93c5-e78235b52960")
+		(property "Reference" "TP9"
+			(at 217.9 270.78 0)
+			(effects (font (size 1.15 1.15)) (justify left))
+		)
+		(property "Value" "BCLK"
+			(at 217.9 272.78 0)
+			(effects (font (size 1.0 1.0)) (justify left))
+		)
+		(property "Footprint" "TestPoint:TestPoint_Pad_D1.0mm"
+			(at 215.9 271.78 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 215.9 271.78 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "c7411f5c-de02-5b7e-8c6f-599930ade0cb"))
+		(instances
+			(project "Ardor_Audio"
+				(path "/01a63c64-5f67-49f0-935e-2eaed8b2375a"
+					(reference "TP9")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 212.09 271.78) (xy 209.55 271.78)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "1aceeebf-a030-55d6-bece-19bf4ea0f829")
+	)
+	(label "BCLK"
+		(at 209.55 271.78 180)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify right bottom)
+		)
+		(uuid "3f926f53-0e63-5eb1-be55-8ec8d1b86d6e")
 	)
 	(sheet_instances
 		(path "/"
