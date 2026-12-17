@@ -1,0 +1,244 @@
+Subject: [PATCH] ASoC: add TAC5212 support for Ardor Audio A0
+
+Register a fixed 48 kHz, 32-bit I2S DAI in codec clock consumer mode.
+Use the differential ADC1 input and both differential line outputs.
+Power capture and playback independently through DAPM.
+
+Register reference: https://www.ti.com/lit/ds/symlink/tac5212.pdf
+Upstream: Ardor downstream board support
+---
+ sound/soc/codecs/Kconfig   |  10 +++
+ sound/soc/codecs/Makefile  |   2 +
+ sound/soc/codecs/tac5212.c | 195 +++++++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 207 insertions(+)
+
+diff --git a/sound/soc/codecs/Kconfig b/sound/soc/codecs/Kconfig
+index b6eed6d..763acbc 100644
+--- a/sound/soc/codecs/Kconfig
++++ b/sound/soc/codecs/Kconfig
+@@ -2067,2 +2067,12 @@ config SND_SOC_STI_SAS
+
++config SND_SOC_TAC5212
++	tristate "Texas Instruments TAC5212 audio codec"
++	depends on I2C
++	select REGMAP_I2C
++	help
++	  Enable the TAC5212 codec in the Ardor Audio A0 board configuration.
++	  It uses 3.3 V supplies and 48 kHz stereo I2S with external clocks.
++	  ADC1 is routed to the left capture slot, and both DAC channels
++	  drive differential line outputs. The module is snd-soc-tac5212.
++
+ config SND_SOC_TAS2552
+diff --git a/sound/soc/codecs/Makefile b/sound/soc/codecs/Makefile
+index 8cc7279..16a83fc 100644
+--- a/sound/soc/codecs/Makefile
++++ b/sound/soc/codecs/Makefile
+@@ -311,2 +311,3 @@ snd-soc-stac9766-y := stac9766.o
+ snd-soc-sti-sas-y := sti-sas.o
++snd-soc-tac5212-y := tac5212.o
+ snd-soc-tas5086-y := tas5086.o
+@@ -740,2 +741,3 @@ obj-$(CONFIG_SND_SOC_STAC9766)	+= snd-soc-stac9766.o
+ obj-$(CONFIG_SND_SOC_STI_SAS)	+= snd-soc-sti-sas.o
++obj-$(CONFIG_SND_SOC_TAC5212)	+= snd-soc-tac5212.o
+ obj-$(CONFIG_SND_SOC_TAS2552)	+= snd-soc-tas2552.o
+diff --git a/sound/soc/codecs/tac5212.c b/sound/soc/codecs/tac5212.c
+new file mode 100644
+index 0000000..dcd6aaf
+--- /dev/null
++++ b/sound/soc/codecs/tac5212.c
+@@ -0,0 +1,195 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* TI TAC5212 codec support for Ardor Audio A0. */
++
++#include <linux/bitops.h>
++#include <linux/delay.h>
++#include <linux/i2c.h>
++#include <linux/module.h>
++#include <linux/regmap.h>
++#include <linux/regulator/consumer.h>
++#include <sound/pcm.h>
++#include <sound/soc.h>
++
++#define TAC5212_SW_RESET		0x01
++#define TAC5212_DEV_MISC_CFG		0x02
++#define TAC5212_PASI_CFG0		0x1a
++#define TAC5212_PASI_TX_CH1_CFG		0x1e
++#define TAC5212_PASI_TX_CH2_CFG		0x1f
++#define TAC5212_PASI_RX_CH1_CFG		0x28
++#define TAC5212_PASI_RX_CH2_CFG		0x29
++#define TAC5212_ADC_CH1_CFG0		0x50
++#define TAC5212_OUT1_CFG0		0x64
++#define TAC5212_OUT2_CFG0		0x6b
++#define TAC5212_CH_EN			0x76
++#define TAC5212_PWR_CFG			0x78
++
++#define TAC5212_RESET			BIT(0)
++#define TAC5212_VREF_ENABLE		BIT(3)
++#define TAC5212_ACTIVE			BIT(0)
++#define TAC5212_I2S_32BIT		0x70
++#define TAC5212_ASI_CHANNEL_ENABLE	BIT(5)
++#define TAC5212_I2S_RIGHT		BIT(4)
++#define TAC5212_ADC_DIFF_AC		0x00
++#define TAC5212_OUT_DIFF_DAC		0x20
++#define TAC5212_ENABLE_ADC1		BIT(7)
++#define TAC5212_ENABLE_DAC1		BIT(3)
++#define TAC5212_ENABLE_DAC2		BIT(2)
++#define TAC5212_ADC_PDZ_SHIFT		7
++#define TAC5212_DAC_PDZ_SHIFT		6
++
++/*
++ * After reset the codec derives its clocks from BCLK and FSYNC and fills
++ * unused transmit slots with zeros. ADC1 drives the left capture slot.
++ * The differential outputs use the reset-default line driver level.
++ */
++static const struct reg_sequence tac5212_a0_config[] = {
++	{ TAC5212_PASI_CFG0, TAC5212_I2S_32BIT },
++	{ TAC5212_PASI_TX_CH1_CFG, TAC5212_ASI_CHANNEL_ENABLE },
++	{ TAC5212_PASI_TX_CH2_CFG, TAC5212_I2S_RIGHT },
++	{ TAC5212_PASI_RX_CH1_CFG, TAC5212_ASI_CHANNEL_ENABLE },
++	{ TAC5212_PASI_RX_CH2_CFG,
++	  TAC5212_ASI_CHANNEL_ENABLE | TAC5212_I2S_RIGHT },
++	{ TAC5212_ADC_CH1_CFG0, TAC5212_ADC_DIFF_AC },
++	{ TAC5212_OUT1_CFG0, TAC5212_OUT_DIFF_DAC },
++	{ TAC5212_OUT2_CFG0, TAC5212_OUT_DIFF_DAC },
++	{ TAC5212_CH_EN,
++	  TAC5212_ENABLE_ADC1 | TAC5212_ENABLE_DAC1 | TAC5212_ENABLE_DAC2 },
++};
++
++static const struct snd_soc_dapm_widget tac5212_widgets[] = {
++	SND_SOC_DAPM_INPUT("AIN1"),
++	SND_SOC_DAPM_ADC("ADC1", "Capture", TAC5212_PWR_CFG,
++			 TAC5212_ADC_PDZ_SHIFT, 0),
++	SND_SOC_DAPM_DAC("Stereo DAC", "Playback", TAC5212_PWR_CFG,
++			 TAC5212_DAC_PDZ_SHIFT, 0),
++	SND_SOC_DAPM_OUTPUT("OUT1"),
++	SND_SOC_DAPM_OUTPUT("OUT2"),
++};
++
++static const struct snd_soc_dapm_route tac5212_routes[] = {
++	{ "ADC1", NULL, "AIN1" },
++	{ "OUT1", NULL, "Stereo DAC" },
++	{ "OUT2", NULL, "Stereo DAC" },
++};
++
++static const struct snd_soc_component_driver tac5212_component = {
++	.dapm_widgets = tac5212_widgets,
++	.num_dapm_widgets = ARRAY_SIZE(tac5212_widgets),
++	.dapm_routes = tac5212_routes,
++	.num_dapm_routes = ARRAY_SIZE(tac5212_routes),
++};
++
++static int tac5212_set_fmt(struct snd_soc_dai *dai, unsigned int fmt)
++{
++	const unsigned int mask = SND_SOC_DAIFMT_FORMAT_MASK |
++				  SND_SOC_DAIFMT_INV_MASK |
++				  SND_SOC_DAIFMT_CLOCK_PROVIDER_MASK;
++	const unsigned int supported = SND_SOC_DAIFMT_I2S |
++				       SND_SOC_DAIFMT_NB_NF |
++				       SND_SOC_DAIFMT_CBC_CFC;
++
++	return (fmt & mask) == supported ? 0 : -EINVAL;
++}
++
++static const struct snd_soc_dai_ops tac5212_dai_ops = {
++	.set_fmt = tac5212_set_fmt,
++};
++
++static struct snd_soc_dai_driver tac5212_dai = {
++	.name = "tac5212-hifi",
++	.playback = {
++		.stream_name = "Playback",
++		.channels_min = 2,
++		.channels_max = 2,
++		.rates = SNDRV_PCM_RATE_48000,
++		.formats = SNDRV_PCM_FMTBIT_S32_LE,
++	},
++	.capture = {
++		.stream_name = "Capture",
++		.channels_min = 2,
++		.channels_max = 2,
++		.rates = SNDRV_PCM_RATE_48000,
++		.formats = SNDRV_PCM_FMTBIT_S32_LE,
++	},
++	.ops = &tac5212_dai_ops,
++	.symmetric_rate = 1,
++};
++
++static const struct regmap_config tac5212_regmap = {
++	.reg_bits = 8,
++	.val_bits = 8,
++	.max_register = TAC5212_PWR_CFG,
++};
++
++static void tac5212_sleep(void *data)
++{
++	struct regmap *map = data;
++
++	regmap_write(map, TAC5212_DEV_MISC_CFG, 0);
++	fsleep(10000);
++}
++
++static int tac5212_i2c_probe(struct i2c_client *client)
++{
++	static const char * const supplies[] = { "iovdd", "avdd" };
++	struct device *dev = &client->dev;
++	struct regmap *map;
++	int ret;
++
++	ret = devm_regulator_bulk_get_enable(dev, ARRAY_SIZE(supplies), supplies);
++	if (ret)
++		return dev_err_probe(dev, ret, "Failed to enable supplies\n");
++
++	map = devm_regmap_init_i2c(client, &tac5212_regmap);
++	if (IS_ERR(map))
++		return dev_err_probe(dev, PTR_ERR(map), "Failed to initialize regmap\n");
++
++	/* Allow the supplies to settle and wake the codec before resetting it. */
++	fsleep(2000);
++	ret = regmap_write(map, TAC5212_DEV_MISC_CFG, TAC5212_ACTIVE);
++	if (ret)
++		return dev_err_probe(dev, ret, "Failed to wake codec\n");
++
++	fsleep(2000);
++	ret = regmap_write(map, TAC5212_SW_RESET, TAC5212_RESET);
++	if (ret)
++		return dev_err_probe(dev, ret, "Failed to reset codec\n");
++
++	/* Reset returns the codec to sleep. Enable VREF on the final wake. */
++	fsleep(10000);
++	ret = regmap_write(map, TAC5212_DEV_MISC_CFG,
++			   TAC5212_ACTIVE | TAC5212_VREF_ENABLE);
++	if (ret)
++		return dev_err_probe(dev, ret, "Failed to enable reference\n");
++
++	fsleep(10000);
++	ret = devm_add_action_or_reset(dev, tac5212_sleep, map);
++	if (ret)
++		return ret;
++
++	ret = regmap_multi_reg_write(map, tac5212_a0_config,
++				     ARRAY_SIZE(tac5212_a0_config));
++	if (ret)
++		return dev_err_probe(dev, ret, "Failed to configure audio paths\n");
++
++	return devm_snd_soc_register_component(dev, &tac5212_component,
++					       &tac5212_dai, 1);
++}
++
++static const struct of_device_id tac5212_of_match[] = {
++	{ .compatible = "ti,tac5212" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, tac5212_of_match);
++
++static struct i2c_driver tac5212_driver = {
++	.driver = {
++		.name = "tac5212",
++		.of_match_table = tac5212_of_match,
++	},
++	.probe = tac5212_i2c_probe,
++};
++module_i2c_driver(tac5212_driver);
++
++MODULE_DESCRIPTION("TI TAC5212 ASoC codec driver for Ardor Audio A0");
++MODULE_LICENSE("GPL");
