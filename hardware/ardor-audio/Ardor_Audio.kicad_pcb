@@ -12299,7 +12299,7 @@
 				)
 			)
 		)
-		(property "MPN" "0805C0G103J500NT"
+		(property "MPN" "CC0805JKNPO9BN103"
 			(at 0 0 0)
 			(layer "F.SilkS")
 			(hide yes)
@@ -12311,7 +12311,7 @@
 				)
 			)
 		)
-		(property "JLCPCB Part #" "C49326666"
+		(property "JLCPCB Part #" "C527201"
 			(at 0 0 0)
 			(layer "F.SilkS")
 			(hide yes)

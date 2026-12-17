@@ -32,20 +32,22 @@ Prices are USD estimates excluding shipping/VAT and hand-soldered THT connectors
 | Supply filter `R1` | `2.2 Ω 0805` (Extended) | `10 Ω 0805` Basic (`C17415`) | −$3.00 feeder fee | Drops 0.36 V typical at 36 mA (`ANALOG_5V ≈ 4.64 V`, >1.1 V above `LP5907` dropout) while improving 5 V RC supply filtering by 4.5×. |
 | DAC LPF caps `C22–C25` | `150 pF C0G 0603` (Extended) | `100 pF C0G 0603` Basic (`C14858`) | −$3.00 feeder fee | Moves reconstruction LPF from 106 kHz to 159 kHz (−0.07 dB at 20 kHz), still strong out-of-band attenuation. |
 | AC coupling caps `C16, C17, C20, C21` | `4.7 µF / 25 V` + `10 µF / 25 V` (2 reels) | Unified `10 µF / 50 V X5R 1206` Basic (`C13585`) | −1 reel / Basic | Shared with `ardor-io-revc`; 50 V rating reduces DC-bias capacitance derating at 2.5 V bias. |
-| Input cap `C14` | `100 nF C0G 0805` (unstocked at LCSC) | `10 nF / 50 V C0G 0805` (`C49326666`, Extended, stocked) | Resolves stockout | $f_c = 15.9\text{ Hz}$ into `1 MΩ` (`R10`), well below 82 Hz low-E (and 41 Hz bass), while retaining zero-microphonic C0G dielectric. |
+| Input cap `C14` | `100 nF C0G 0805` (unstocked at LCSC) | `10 nF / 50 V C0G 0805` Yageo `CC0805JKNPO9BN103` (`C527201`, Extended, 12,962 in stock) | Resolves stockout | $f_c = 15.9\text{ Hz}$ into `1 MΩ` (`R10`), well below 82 Hz low-E (and 41 Hz bass), while retaining zero-microphonic C0G dielectric. |
 | Remaining passives & discretes | Generic MPNs | Verified JLCPCB Basic parts (`C12891`, `C15849`, `C15850`, `C14663`, `C1779`, `C81598`, `C20917`, `C23140`, `C23162`, `C22935`, `C25819`, `C22775`, `C25803`) | $0 feeder fees | Matches `ardor-io-revc` Basic library wherever shared. |
 
 ## Remaining 7 Extended Parts ($21.00 total feeder fees)
 
-| Ref | Part | LCSC # | Est. unit price | Why kept |
-| --- | --- | --- | ---: | --- |
-| `U1` | `TAC5212IRGER` | `C44853694` | ~$7.79 | Core audio codec |
-| `U2, U3` | `TLV9062IDR` | `C398355` | ~$0.12 | Low-noise RRIO CMOS dual op-amp (10 nV/√Hz, 0.5 pA $I_b$) |
-| `U5` | `TLV9061IDBVR` | `C398358` | ~$0.05 | Single RRIO CMOS buffer for `VBIAS` |
-| `U4` | `LP5907MFX-3.3/NOPB` | `C80670` | ~$0.16 | Ultra-low-noise LDO (6.5 µVrms) for `CODEC_3V3` |
-| `K1` | `G6K-2F-Y-TR DC5` | `C231390` | ~$1.15 | Low-power DPDT signal relay for click-free hard mute |
-| `D1` | `PESD5V0S1BA,115` | `C19224` | ~$0.09 | Low-capacitance (35 pF) bidirectional ESD diode on guitar input |
-| `C14` | `0805C0G103J500NT` | `C49326666` | ~$0.02 | 10 nF C0G/NP0 input coupling cap (avoids piezoelectric microphonics) |
+Live JLCPCB SMT stock verified via `cart.jlcpcb.com` (all 21 Basic parts have 1.3M–41.6M units in stock):
+
+| Ref | Part | LCSC # | Live stock | MOQ | Unit price | Why kept |
+| --- | --- | --- | ---: | ---: | ---: | --- |
+| `U1` | `TAC5212IRGER` | `C44853694` | 584 | 1 | $7.77 | Core audio codec |
+| `U2, U3` | `TLV9062IDR` | `C398355` | 163,531 | 1 | $0.11 | Low-noise RRIO CMOS dual op-amp (10 nV/√Hz, 0.5 pA $I_b$) |
+| `U5` | `TLV9061IDBVR` | `C398358` | 210,554 | 5 | $0.09 | Single RRIO CMOS buffer for `VBIAS` |
+| `U4` | `LP5907MFX-3.3/NOPB` | `C80670` | 33,487 | 5 | $0.16 | Ultra-low-noise LDO (6.5 µVrms) for `CODEC_3V3` |
+| `K1` | `G6K-2F-Y-TR DC5` | `C231390` | 818 | 1 | $1.14 | Low-power DPDT signal relay for click-free hard mute |
+| `D1` | `PESD5V0S1BA,115` | `C19224` | 32,862 | 20 | $0.07 | Low-capacitance (35 pF) bidirectional ESD diode on guitar input |
+| `C14` | `CC0805JKNPO9BN103` | `C527201` | 12,962 | 5 | $0.08 | 10 nF / 50 V C0G/NP0 input coupling cap (avoids piezoelectric microphonics) |
 
 ## JLCPCB Order Settings to Avoid Extra Fees
 
