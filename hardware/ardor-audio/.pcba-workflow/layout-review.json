@@ -1,0 +1,66 @@
+{
+  "schema": "pcb-layout-review-v1",
+  "status": "USER_REVIEW",
+  "board_revision": "A0",
+  "board_sha256": "15adf7c20776664063a8140e79da4e878ff95cc8aeaed0ad3d425543192cfaa2",
+  "project_sha256": "d25d82e68db8bb02265381ce0926aebd51fb21795361e594d092c0a67bb3c31c",
+  "stackup": [
+    "F.Cu signal and ground",
+    "1.6 mm nominal FR-4 substrate",
+    "B.Cu mostly ground with signal crossovers"
+  ],
+  "outline_mm": [
+    65,
+    30
+  ],
+  "placement": {
+    "logical": "PASS",
+    "visual_mechanical": "USER_REVIEW",
+    "cad_visual_check": "PASS",
+    "physical_fit": "Pending"
+  },
+  "connectivity": {
+    "raw_disconnects": 0,
+    "signal_splits": 0,
+    "power_disconnects": 0
+  },
+  "drc": {
+    "real_errors": 0,
+    "warnings": 0,
+    "schematic_erc_errors": 0,
+    "schematic_parity_issues": 0,
+    "waivers": []
+  },
+  "layout_checks": {
+    "failures": 0,
+    "warnings": [
+      "Header-side clock routes cross short clearances in the bottom fill. Check edge quality and the assembled stack return paths on the Pi."
+    ]
+  },
+  "critical_nets": [
+    "Codec-side BCLK, LRCLK, DIN and DOUT are on F.Cu over B.Cu ground.",
+    "The high-impedance buffer input is on F.Cu over B.Cu ground.",
+    "All four DAC differential legs stay on F.Cu. Both faces are ground filled and stitched."
+  ],
+  "via_drill_histogram": {
+    "0.30 mm": 46
+  },
+  "manufacturing_findings": [
+    "Minimum trace is 0.15 mm. Nominal rule clearance is 0.15 mm. QFN pads use TI RGE0024R geometry including A1–A4.",
+    "One 0.30 mm via lies in the exposed ground pad. Confirm via closure and stencil handling with the assembler."
+  ],
+  "renders": {
+    "top": "../review/top.png",
+    "bottom": "../review/bottom.png",
+    "isometric": "../review/iso.png",
+    "layers": [
+      "../review/Ardor_Audio-F_Cu.svg",
+      "../review/Ardor_Audio-B_Cu.svg"
+    ]
+  },
+  "unresolved": [
+    "Dry-fit to the actual Raspberry Pi 4, enclosure, standoffs, display flex and selected socket height.",
+    "Verify clock integrity, noise, headroom and mute transients on an assembled board.",
+    "Confirm BOM and assembly acceptance, including exposed-pad via and stencil."
+  ]
+}
