@@ -10028,11 +10028,11 @@
 				)
 			)
 		)
-		(property "MPN" "0805C0G103J500NT"
+		(property "MPN" "CC0805JKNPO9BN103"
 			(at 124.46 120.65 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "JLCPCB Part #" "C49326666"
+		(property "JLCPCB Part #" "C527201"
 			(at 124.46 120.65 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)

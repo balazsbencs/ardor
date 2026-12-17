@@ -2,7 +2,7 @@
   "schema": "pcb-layout-review-v1",
   "status": "USER_REVIEW",
   "board_revision": "A0",
-  "board_sha256": "3ebcbdcb2d79a691435963b03c70ff17c8750c05d47dcda07be8f6252766f309",
+  "board_sha256": "553f895e44ced7d097c242481f8ecd829a56b8f3397c62b682304dbd18218622",
   "project_sha256": "b527de470b28da35f6f15af1de61d74bb9e9a57e660d89a62d3ccab1ce16c533",
   "stackup": [
     "F.Cu signal and ground",
@@ -47,9 +47,9 @@
     "0.30 mm": 84
   },
   "manufacturing_findings": [
-    "Minimum trace is 0.15 mm. Nominal rule clearance is 0.15 mm (matched in Ardor_Audio.kicad_pro). QFN pads use TI RGE0024R geometry including A1–A4.",
-    "F.Cu and B.Cu ground pours use thermal reliefs on passives and through-hole connectors while keeping U1 EP/A1–A4 solid.",
-    "Component reference designators and TP1–TP9 bring-up test pads are exposed on the board.",
+    "Minimum trace is 0.15 mm. Nominal rule clearance is 0.15 mm (matched in Ardor_Audio.kicad_pro). QFN pads use TI RGE0024R geometry including A1\u2013A4.",
+    "F.Cu and B.Cu ground pours use thermal reliefs on passives and through-hole connectors while keeping U1 EP/A1\u2013A4 solid.",
+    "Component reference designators and TP1\u2013TP9 bring-up test pads are exposed on the board.",
     "One 0.30 mm via lies in the exposed ground pad. Confirm via closure and stencil handling with the assembler."
   ],
   "renders": {
