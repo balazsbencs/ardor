@@ -25,9 +25,23 @@ Pi enclosure fit, codec driver bring-up, and analog measurements.
 
 | Connector | Wiring |
 | --- | --- |
-| J2 guitar | 1 tip, 2 sleeve/ground. Use a short shielded lead from the panel jack. |
-| J3 stereo line | 1 left, 2 ground, 3 right. Nominally 1 V RMS at full scale into a line input. Use a load of at least 10 kΩ per channel. |
+| J2 guitar | 1 tip (`T`), 2 sleeve/ground (`G`). Use a short shielded lead from the panel jack. |
+| J3 stereo line | 1 left (`L`), 2 ground (`G`), 3 right (`R`), labeled on `B.SilkS`. Nominally 1 V RMS at full scale into a line input. Use a load of at least 10 kΩ per channel. |
 | J1 Pi | Physical pins 1/17 supply 3.3 V logic, 2/4 supply 5 V, 3/5 carry I²C. Pin 12 is BCLK, 35 is LRCLK, 38 is capture into the Pi, and 40 is playback from the Pi. Pin 19 is the existing GPIO10 output-enable signal. |
+
+### Bring-up test points
+
+| Test point | Net | Purpose |
+| --- | --- | --- |
+| `TP1` | `ANALOG_5V` | Filtered 5 V analog rail |
+| `TP2` | `CODEC_3V3` | Local 3.3 V codec analog rail (`U4` output) |
+| `TP3` | `VBIAS` | Buffered 2.5 V midrail bias (`U5` output) |
+| `TP4` | `GND` | Analog ground reference |
+| `TP5` | `GTR_BUF` | Guitar buffer output (`U2A` output) |
+| `TP6` | `AMP_READY` | Pi `GPIO10` relay-enable signal |
+| `TP7` | `SCL` | I²C clock |
+| `TP8` | `SDA` | I²C data |
+| `TP9` | `BCLK` | Codec-side I²S bit clock |
 
 Match J1 pin 1 to the Pi's square pad on the inner row. The design uses the
 Pi's I²C pull-ups. The 4.7 kΩ ADDR strap selects codec address `0x51`. Firmware
@@ -48,8 +62,11 @@ replacing Codec Zero AUX OUT.
    AC-coupled differential mode and disable ADC2. Use differential DAC line
    mode for both outputs. The TAC5212 ASoC driver, overlay and mixer profile
    are still required for Ardor.
-3. Keep the outputs muted until the streams and analog bias settle. GPIO10
-   low makes U6 select VBIAS. High selects audio from the two line receivers.
+3. Keep the outputs muted until the streams and analog bias settle. When
+   unpowered or while GPIO10 is low, the post-cap DPDT signal relay `K1`
+   (`G6K-2F-Y-DC5`) physically shorts `LINE_L` and `LINE_R` to ground while
+   `R26`/`R27` bleed `C20`/`C21` to 0 V. Driving GPIO10 high switches `Q1`
+   (`AO3400A`) to energize `K1` from `PI_5V` and connect the line receivers.
    Monitor the analog outputs for transients on unmute, shutdown and rapid
    power cycling. Start with a recorder or dummy line load.
 4. Compare the board with buffered Codec Zero using the same input sensitivity,
