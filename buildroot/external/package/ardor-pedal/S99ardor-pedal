@@ -14,9 +14,13 @@ RELAY_ENABLE=/sys/class/leds/ardor:audio-output-enable/brightness
 : "${IR_SAMPLES:=8192}"
 : "${CAPTURE_DEVICE:=-1}"
 : "${PLAYBACK_DEVICE:=-1}"
-# ALSA's card 0 may be HDMI, which has no capture channel. Select the Codec
-# Zero by its stable card name when the app uses the default audio device.
-: "${ALSA_CARD:=Zero}"
+# Select the boot overlay's audio card by ID. HDMI may be ALSA card 0.
+sound_name=/proc/device-tree/soc/sound/simple-audio-card,name
+default_alsa_card=Zero
+if [ -r "$sound_name" ] && [ "$(tr -d '\000' < "$sound_name")" = ArdorA0 ]; then
+  default_alsa_card=ArdorA0
+fi
+: "${ALSA_CARD:=$default_alsa_card}"
 export ALSA_CARD
 : "${INPUT_CHANNEL:=0}"
 : "${OUTPUT_CHANNEL:=both}"
@@ -152,7 +156,7 @@ run_supervised() {
   shutdown_supervisor() {
     set_output_relay 0
     [ -n "$AUDIO_READY_FILE" ] && rm -f "$AUDIO_READY_FILE"
-    amixer -q set 'Headphone' mute 2>/dev/null
+    codec_zero_headphone mute
     if [ -n "${APP:-}" ]; then
       kill "$APP" 2>/dev/null
       wait "$APP" 2>/dev/null
@@ -163,8 +167,10 @@ run_supervised() {
   # allowing it to respawn the child after an intentional service stop.
   # Exit explicitly; the EXIT trap above keeps the hardware output muted.
   trap 'exit 0' INT TERM
-  amixer -q set 'Headphone' mute 2>/dev/null
-  alsactl restore -f /etc/ardor-codec-zero.state 2>/dev/null
+  codec_zero_headphone mute
+  if [ "$ALSA_CARD" = Zero ]; then
+    alsactl restore -f /etc/ardor-codec-zero.state 2>/dev/null
+  fi
   for policy in /sys/devices/system/cpu/cpufreq/policy*/scaling_governor; do
     [ -w "$policy" ] && echo performance > "$policy"
   done
@@ -222,7 +228,7 @@ run_supervised() {
       kill -0 "$APP" 2>/dev/null && audio_ready=1
     fi
     if [ "$audio_ready" = "1" ] && kill -0 "$APP" 2>/dev/null; then
-      amixer -q set 'Headphone' unmute 2>/dev/null
+      codec_zero_headphone unmute
       if ! set_output_relay 1; then
         echo "Refusing hardware unmute: $RELAY_ENABLE is unavailable" >&2
       fi
@@ -232,9 +238,15 @@ run_supervised() {
     [ -n "$AUDIO_READY_FILE" ] && rm -f "$AUDIO_READY_FILE"
     set_output_relay 0
     echo "ardor-pedal exited ($app_status), respawning" >&2
-    amixer -q set 'Headphone' mute 2>/dev/null
+    codec_zero_headphone mute
     sleep 1
   done
+}
+
+codec_zero_headphone() {
+  if [ "$ALSA_CARD" = Zero ]; then
+    amixer -q set 'Headphone' "$1" 2>/dev/null
+  fi
 }
 
 case "$1" in
