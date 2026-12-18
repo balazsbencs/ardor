@@ -2,6 +2,12 @@
 
 All notable changes are generated from Conventional Commit messages.
 
+## [0.1.145](https://github.com/balazsbencs/ardor/compare/v0.1.144...v0.1.145) (2026-12-18)
+
+### Bug Fixes
+
+* **ui:** restore MIDI learn cancel button and OTA update overlay ([bcc49be](https://github.com/balazsbencs/ardor/commit/bcc49be1694f94459145d8467c7b9b1cc624d53d))
+
 ## [0.1.144](https://github.com/balazsbencs/ardor/compare/v0.1.141...v0.1.144) (2026-12-14)
 
 ### Features
