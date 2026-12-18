@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
+import type { ManagerTransport } from "../api/transport";
 import type { UpdateStatus, WiFiSettings } from "../api/types";
 import "../app/dialogs.css";
 import { Button, IconButton, cx } from "../components/ui";
@@ -25,19 +26,12 @@ import { localAuthAPI } from "../localAuth/api";
 import { isDeviceHostedRuntime } from "../runtime/platform";
 import { paletteById, palettes, paletteVariables, type PaletteId } from "../theme/accent";
 import { Tag } from "../ui/Tag";
+import { updatePhases } from "./OtaUpdateOverlay";
 import "./settings.css";
 
 type SettingsSection = "appearance" | "wifi" | "data" | "updates" | "security";
 
 type StatusTone = "line" | "warn" | "danger";
-
-const updatePhases: Partial<Record<string, string>> = {
-  downloading: "Downloading the release…",
-  verifying: "Verifying the signed release…",
-  staged: "Preparing to restart…",
-  restarting: "Restarting the pedal applications…",
-  validating: "Checking that the new software is running…",
-};
 
 function wifiTone(status?: string): StatusTone {
   return status === "connecting" || status === "restarting" ? "warn" : "line";
@@ -59,11 +53,13 @@ export function SettingsDialog({
   onOpenChange,
   palette,
   onPaletteChange,
+  onInstallingChange,
 }: {
   open: boolean;
   onOpenChange(open: boolean): void;
   palette: PaletteId;
   onPaletteChange(palette: PaletteId): void;
+  onInstallingChange?(installing: boolean): void;
 }) {
   const session = useDeviceSession();
   const [section, setSection] = useState<SettingsSection>("appearance");
@@ -83,6 +79,8 @@ export function SettingsDialog({
   const [updateError, setUpdateError] = useState<string>();
   const [installPhase, setInstallPhase] = useState<string>();
   const installing = installPhase !== undefined;
+  const installingRef = useRef(false);
+  const mountedRef = useRef(true);
   const dialogContent = useRef<HTMLDivElement>(null);
 	const [backupBusy, setBackupBusy] = useState<"export" | "restore">();
 	const [backupNotice, setBackupNotice] = useState<string>();
@@ -91,8 +89,15 @@ export function SettingsDialog({
   const localDevice = isDeviceHostedRuntime();
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
+  useEffect(() => {
     if (installing) dialogContent.current?.focus();
-  }, [installing]);
+    onInstallingChange?.(installing);
+    return () => { if (installing) onInstallingChange?.(false); };
+  }, [installing, onInstallingChange]);
 
   const wifiAvailable = session.status === "connected"
     && Boolean(session.client)
@@ -154,13 +159,61 @@ export function SettingsDialog({
     return () => { cancelled = true; };
   }, [open, section, session.client, wifiAvailable]);
 
+  const monitorUpdate = async (client: ManagerTransport, initial: UpdateStatus) => {
+    if (installingRef.current) return;
+    installingRef.current = true;
+    setUpdateStatus(initial);
+    setInstallPhase(updatePhases[initial.state] ?? "Starting the update…");
+    let succeeded = false;
+    try {
+      const reconnectTimeout = 2 * 60_000;
+      let deadline = Date.now() + reconnectTimeout;
+      while (mountedRef.current && Date.now() < deadline) {
+        await new Promise((resolve) => window.setTimeout(resolve, 2_000));
+        if (!mountedRef.current) return;
+        let status: UpdateStatus;
+        try {
+          status = await client.getUpdateStatus();
+        } catch {
+          if (mountedRef.current) setInstallPhase("Waiting for the pedal to reconnect…");
+          continue;
+        }
+        if (!mountedRef.current) return;
+        setUpdateStatus(status);
+        if (status.state === "failed" || status.state === "rolled_back") return;
+        const phase = updatePhases[status.state];
+        if (status.state === "succeeded") {
+          setInstallPhase("Update complete. Reopening Manager…");
+          window.location.reload();
+          succeeded = true;
+          return;
+        }
+        setInstallPhase(phase ?? "Update in progress…");
+        if (phase) deadline = Date.now() + reconnectTimeout;
+      }
+      if (mountedRef.current) {
+        setUpdateError("Manager could not confirm the update finished. Keep the pedal powered, reconnect, and open Updates again.");
+      }
+    } finally {
+      installingRef.current = false;
+      if (!succeeded && mountedRef.current) setInstallPhase(undefined);
+    }
+  };
+
   useEffect(() => {
     if (!open || section !== "updates" || !updateAvailable || !session.client) return;
+    const client = session.client;
     let cancelled = false;
     setUpdateBusy(true);
     setUpdateError(undefined);
-    void session.client.getUpdateStatus()
-      .then((status) => { if (!cancelled) setUpdateStatus(status); })
+    void client.getUpdateStatus()
+      .then((status) => {
+        if (cancelled) return;
+        setUpdateStatus(status);
+        if (updatePhases[status.state]) {
+          void monitorUpdate(client, status);
+        }
+      })
       .catch((reason: unknown) => {
         if (!cancelled) setUpdateError(reason instanceof Error ? reason.message : "Could not read update status.");
       })
@@ -242,43 +295,18 @@ export function SettingsDialog({
   const installUpdate = async () => {
     const available = updateStatus?.available;
     const client = session.client;
-    if (!client || !available || updateBusy || installing || available.reflashRequired) return;
+    if (!client || !available || updateBusy || installing || installingRef.current || available.reflashRequired) return;
     if (!window.confirm(`Install Ardor ${available.version}? Audio will mute and Manager will disconnect briefly while the pedal applications restart.`)) return;
     setInstallPhase("Starting the update…");
     setUpdateError(undefined);
-    let succeeded = false;
     try {
       const started = await client.installUpdate(available.version);
-      setUpdateStatus(started);
-      setInstallPhase(updatePhases[started.state] ?? "Starting the update…");
-      const reconnectTimeout = 2 * 60_000;
-      let deadline = Date.now() + reconnectTimeout;
-      while (Date.now() < deadline) {
-        await new Promise((resolve) => window.setTimeout(resolve, 2_000));
-        let status: UpdateStatus;
-        try {
-          status = await client.getUpdateStatus();
-        } catch {
-          setInstallPhase("Waiting for the pedal to reconnect…");
-          continue;
-        }
-        setUpdateStatus(status);
-        if (status.state === "failed" || status.state === "rolled_back") return;
-        const phase = updatePhases[status.state];
-        if (status.state === "succeeded") {
-          setInstallPhase("Update complete. Reopening Manager…");
-          window.location.reload();
-          succeeded = true;
-          return;
-        }
-        setInstallPhase(phase ?? "Update in progress…");
-        if (phase) deadline = Date.now() + reconnectTimeout;
-      }
-      setUpdateError("Manager could not confirm the update finished. Keep the pedal powered, reconnect, and open Updates again.");
+      await monitorUpdate(client, started);
     } catch (reason) {
-      setUpdateError(reason instanceof Error ? reason.message : "Could not start the update.");
-    } finally {
-      if (!succeeded) setInstallPhase(undefined);
+      if (mountedRef.current) {
+        setUpdateError(reason instanceof Error ? reason.message : "Could not start the update.");
+        setInstallPhase(undefined);
+      }
     }
   };
 
@@ -291,6 +319,8 @@ export function SettingsDialog({
             ref={dialogContent}
             className={installing ? "ota-overlay" : "settings-dialog"}
             onEscapeKeyDown={installing ? (event) => event.preventDefault() : undefined}
+            onPointerDownOutside={installing ? (event) => event.preventDefault() : undefined}
+            onInteractOutside={installing ? (event) => event.preventDefault() : undefined}
             onKeyDown={installing ? (event) => event.stopPropagation() : undefined}
           >
           {installing ? (

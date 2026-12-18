@@ -81,11 +81,21 @@ int main()
     };
     ardor::LvglUi remoteUi(remoteActions);
     remoteUi.build(lv_screen_active(), state);
+    // Another modal moving to foreground must not cover a later OTA overlay.
+    remoteUi.openPresetNameEditor(state);
+    remoteUi.refresh(lv_screen_active(), state);
     const auto overlayVisible = []{return findLabel(lv_screen_active(), "UPDATING ARDOR");};
     if (overlayVisible()) return 7;
     if (!pump(remoteUi, []{return findLabel(lv_screen_active(), "Verifying update...");})) {
       std::cerr << "OTA overlay missing for a Manager-started update on the preset screen\n";
       return 8;
+    }
+    lv_obj_t* title = overlayVisible();
+    lv_obj_t* overlay = title ? lv_obj_get_parent(lv_obj_get_parent(title)) : nullptr;
+    lv_obj_t* canvas = overlay ? lv_obj_get_parent(overlay) : nullptr;
+    if (!canvas || lv_obj_get_child(canvas, -1) != overlay) {
+      std::cerr << "OTA overlay was not moved above other overlays\n";
+      return 15;
     }
     if (!pump(remoteUi, [&]{return remoteReads >= 3;})) return 9;
     remoteUi.refresh(lv_screen_active(), state);

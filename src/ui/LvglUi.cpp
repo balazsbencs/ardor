@@ -234,7 +234,8 @@ void LvglUi::build(lv_obj_t* root, UiState& state)
   midiLearnSaveButton_ = learnActions[1];
   lv_obj_add_event_cb(midiLearnSaveButton_, onMidiLearnSave,
                       LV_EVENT_CLICKED, remember(state));
-  lv_obj_add_event_cb(learnActions[2], onMidiLearnCancel, LV_EVENT_CLICKED, remember(state));
+  midiLearnCancelButton_ = learnActions[2];
+  lv_obj_add_event_cb(midiLearnCancelButton_, onMidiLearnCancel, LV_EVENT_CLICKED, remember(state));
   lv_obj_add_flag(midiLearnOverlay_, LV_OBJ_FLAG_HIDDEN);
 
   rebuildPresetView(state);
@@ -349,6 +350,7 @@ void LvglUi::syncPersistentViews(UiState& state)
     else lv_obj_add_state(editUndoButton_, LV_STATE_DISABLED);
   }
   syncBlockingOverlays(state);
+  syncUpdateOverlay();
 }
 
 void LvglUi::syncBlockingOverlays(const UiState& state)
@@ -362,7 +364,12 @@ void LvglUi::syncBlockingOverlays(const UiState& state)
     if (learn.stage == UiMidiLearnStage::None) {
       lv_obj_add_flag(midiLearnOverlay_, LV_OBJ_FLAG_HIDDEN);
     } else {
-      lv_obj_remove_flag(midiLearnOverlay_, LV_OBJ_FLAG_HIDDEN);
+      if (lv_obj_has_flag(midiLearnOverlay_, LV_OBJ_FLAG_HIDDEN)) {
+        lv_obj_remove_flag(midiLearnOverlay_, LV_OBJ_FLAG_HIDDEN);
+      }
+      if (lv_obj_get_child(lv_obj_get_parent(midiLearnOverlay_), -1) != midiLearnOverlay_) {
+        lv_obj_move_foreground(midiLearnOverlay_);
+      }
       const bool captured = learn.controlChange >= 0;
       const bool advanced = learn.stage == UiMidiLearnStage::Advanced;
       lv_label_set_text(midiLearnGuidanceLabel_, captured
@@ -388,9 +395,8 @@ void LvglUi::syncBlockingOverlays(const UiState& state)
       lv_obj_set_height(card, height);
       lv_obj_set_y(card, (kDesignHeight - height) / 2);
       for (lv_obj_t* action : {midiLearnAdvancedButton_, midiLearnSaveButton_,
-                               lv_obj_get_child(card, static_cast<int32_t>(
-                                 lv_obj_get_child_count(card)) - 1)}) {
-        lv_obj_set_y(action, height - 2 - 28 - lb::kButtonHeight);
+                               midiLearnCancelButton_}) {
+        if (action) lv_obj_set_y(action, height - 2 - 28 - lb::kButtonHeight);
       }
       if (advanced) {
         lv_obj_remove_flag(midiLearnAdvancedGroup_, LV_OBJ_FLAG_HIDDEN);
@@ -485,6 +491,7 @@ void LvglUi::refresh(lv_obj_t* root, UiState& state)
   // input device. The control loop forces this retained state to the display
   // before it starts synchronous engine preparation.
   syncBlockingOverlays(state);
+  syncUpdateOverlay();
   if (activeInteractions_ > 0) {
     pendingChanges_ = changes;
     return;
