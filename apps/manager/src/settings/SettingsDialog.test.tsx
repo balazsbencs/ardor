@@ -88,4 +88,62 @@ describe("global settings", () => {
     expect(await screen.findByRole("alert", {}, { timeout: 3500 })).toHaveTextContent("Release verification failed.");
     expect(screen.getByRole("button", { name: "Close settings" })).toBeEnabled();
   });
+
+  it("shows the blocking OTA overlay when opening Updates during an active install", async () => {
+    const user = userEvent.setup();
+    const downloading: UpdateStatus = {
+      state: "downloading", enabled: true, installedVersion: "0.1.130",
+      baseVersion: "0.1.54", updaterVersion: "0.1.54",
+    };
+    const getUpdateStatus = vi.fn<() => Promise<UpdateStatus>>()
+      .mockResolvedValueOnce(downloading)
+      .mockResolvedValue({ ...downloading, state: "failed", errorMessage: "Checksum mismatch." });
+    vi.spyOn(deviceSession, "useDeviceSession").mockReturnValue({
+      status: "connected",
+      device: { capabilities: { softwareUpdate: true } },
+      client: { getUpdateStatus },
+    } as unknown as deviceSession.DeviceSessionValue);
+    renderWithProviders(<SettingsDialog open onOpenChange={() => {}} palette="slate" onPaletteChange={() => {}} />);
+
+    await user.click(screen.getByRole("button", { name: "Updates" }));
+
+    expect(await screen.findByRole("dialog", { name: "Updating Ardor" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Downloading the release…");
+    expect(await screen.findByRole("alert", {}, { timeout: 3500 })).toHaveTextContent("Checksum mismatch.");
+  });
+
+  it("shows the blocking OTA overlay in AppShell for an update started on the pedal", async () => {
+    const downloading: UpdateStatus = {
+      state: "verifying", enabled: true, installedVersion: "0.1.130",
+      baseVersion: "0.1.54", updaterVersion: "0.1.54",
+    };
+    const getUpdateStatus = vi.fn<() => Promise<UpdateStatus>>().mockResolvedValue(downloading);
+    vi.spyOn(deviceSession, "useDeviceSession").mockReturnValue({
+      status: "connected",
+      baseUrl: "http://ardor.local",
+      device: { capabilities: { softwareUpdate: true } },
+      client: { getUpdateStatus },
+      models: [],
+      irs: [],
+      reverbIrs: [],
+      supportsReverbIrs: false,
+      presets: [],
+      busy: { save: false, apply: false, upload: false },
+      needsTokenFocus: false,
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+      selectLocation: vi.fn(),
+      refreshAssets: vi.fn(),
+      refreshAssetUsage: vi.fn(),
+      refreshPresets: vi.fn(),
+      saveCurrent: vi.fn(),
+      applyCurrent: vi.fn(),
+      uploadAsset: vi.fn(),
+    } as unknown as deviceSession.DeviceSessionValue);
+
+    renderWithProviders(<AppShell />);
+
+    expect(await screen.findByRole("dialog", { name: "Updating Ardor" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Verifying the signed release…");
+  });
 });

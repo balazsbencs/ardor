@@ -9,6 +9,7 @@ import { StageWorkspace } from "../stage/StageWorkspace";
 import { normalizePalette, paletteVariables, type PaletteId } from "../theme/accent";
 import { SurfaceProvider } from "../theme/surface";
 import { isHostedCloudRuntime } from "../runtime/platform";
+import { OtaUpdateOverlay } from "../settings/OtaUpdateOverlay";
 import { AppBar } from "./AppBar";
 import { useAppView } from "./useAppView";
 import { useFileDrop } from "./useFileDrop";
@@ -49,6 +50,7 @@ export function AppShell({ onCloudDevices, tone3000DeviceId }: { onCloudDevices?
   const hostedCloud = isHostedCloudRuntime();
   const [connectionOpen, setConnectionOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsInstalling, setSettingsInstalling] = useState(false);
   const [palette, setPalette] = useState<PaletteId>(() => normalizePalette(localStorage.getItem("ardor-manager.palette")));
   useEffect(() => { localStorage.setItem("ardor-manager.palette", palette); }, [palette]);
 
@@ -64,9 +66,11 @@ export function AppShell({ onCloudDevices, tone3000DeviceId }: { onCloudDevices?
         <ConnectionDialog open={connectionOpen} onOpenChange={setConnectionOpen} />
         {!hostedCloud && settingsOpen && (
           <Suspense fallback={null}>
-            <SettingsDialog open onOpenChange={setSettingsOpen} palette={palette} onPaletteChange={setPalette} />
+            <SettingsDialog open onOpenChange={setSettingsOpen} palette={palette} onPaletteChange={setPalette}
+              onInstallingChange={setSettingsInstalling} />
           </Suspense>
         )}
+        {!hostedCloud && <OtaUpdateOverlay palette={palette} suppressed={settingsInstalling} />}
       </div>
     </SurfaceProvider>
   );

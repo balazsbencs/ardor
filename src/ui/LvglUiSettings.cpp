@@ -262,10 +262,15 @@ void LvglUi::syncUpdateOverlay()
     ? "Starting update..." : updatePhaseMessage(updateStatus_.state);
   if (phase) {
     if (std::string_view(lv_label_get_text(updatePhaseLabel_)) != phase) {
-      lv_label_set_text_static(updatePhaseLabel_, phase);
+      lv_label_set_text(updatePhaseLabel_, phase);
     }
-    lv_obj_remove_flag(updateOverlay_, LV_OBJ_FLAG_HIDDEN);
-  } else {
+    if (lv_obj_has_flag(updateOverlay_, LV_OBJ_FLAG_HIDDEN)) {
+      lv_obj_remove_flag(updateOverlay_, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (lv_obj_get_child(lv_obj_get_parent(updateOverlay_), -1) != updateOverlay_) {
+      lv_obj_move_foreground(updateOverlay_);
+    }
+  } else if (!lv_obj_has_flag(updateOverlay_, LV_OBJ_FLAG_HIDDEN)) {
     lv_obj_add_flag(updateOverlay_, LV_OBJ_FLAG_HIDDEN);
   }
 }

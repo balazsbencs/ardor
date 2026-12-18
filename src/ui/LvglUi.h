@@ -318,6 +318,7 @@ private:
   lv_obj_t* midiLearnAdvancedGroup_ = nullptr;
   lv_obj_t* midiLearnAdvancedButton_ = nullptr;
   lv_obj_t* midiLearnSaveButton_ = nullptr;
+  lv_obj_t* midiLearnCancelButton_ = nullptr;
   lv_obj_t* midiLearnModeButton_ = nullptr;
   std::array<lv_obj_t*, 2> midiLearnSliders_{};
   std::array<lv_obj_t*, 2> midiLearnValueLabels_{};

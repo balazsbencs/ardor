@@ -62,7 +62,8 @@ bool managerUpdateRequest(const std::string& method, const std::string& path,
     error = "Invalid response from update service";
     return false;
   }
-  const bool success = response.starts_with("HTTP/1.0 200") || response.starts_with("HTTP/1.0 202");
+  const bool success = response.starts_with("HTTP/1.0 200") || response.starts_with("HTTP/1.0 202")
+    || response.starts_with("HTTP/1.1 200") || response.starts_with("HTTP/1.1 202");
   try {
     const auto json = nlohmann::json::parse(response.substr(headerEnd + 4));
     result.state = json.value("state", "idle");
@@ -70,7 +71,13 @@ bool managerUpdateRequest(const std::string& method, const std::string& path,
     result.installedVersion = json.value("installedVersion", std::string{});
     result.baseVersion = json.value("baseVersion", std::string{});
     result.errorMessage = json.value("errorMessage", std::string{});
+    if (!success && result.errorMessage.empty()) {
+      result.errorMessage = json.value("message", std::string{});
+    }
     result.availableVersion.clear();
+    result.bundleSize = 0;
+    result.reflashRequired = false;
+    result.incompatibility.clear();
     if (json.contains("available") && json["available"].is_object()) {
       const auto& available = json["available"];
       result.availableVersion = available.value("version", std::string{});

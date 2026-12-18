@@ -1,0 +1,41 @@
+.ota-overlay {
+  position: fixed;
+  z-index: 101;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: clamp(24px, 6vw, 64px);
+  background: var(--surface);
+  color: var(--text);
+  font: 400 15px/1.5 var(--f-body);
+}
+.ota-overlay__content { width: min(100%, 28rem); }
+.ota-overlay__title {
+  margin: 0;
+  font: 700 clamp(38px, 8vw, 64px)/1 var(--f-cond);
+  text-transform: uppercase;
+}
+.ota-overlay__activity {
+  overflow: hidden;
+  height: 6px;
+  margin: 24px 0 16px;
+  background: var(--line-strong);
+}
+.ota-overlay__activity span {
+  display: block;
+  width: 30%;
+  height: 100%;
+  background: var(--lamp);
+  animation: ota-activity 1.8s ease-in-out infinite;
+}
+@keyframes ota-activity {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(334%); }
+}
+.ota-overlay__phase { margin: 0; font-weight: 600; }
+.ota-overlay__description { margin: 6px 0 0; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ota-overlay__activity span { animation: none; }
+}

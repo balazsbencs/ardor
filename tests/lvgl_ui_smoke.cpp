@@ -1550,21 +1550,36 @@ int main()
   lv_obj_t* listeningLabel = findLabel(lv_screen_active(), "LISTENING...");
   lv_obj_t* midiLearnCard = listeningLabel ? lv_obj_get_parent(listeningLabel) : nullptr;
   lv_obj_t* midiLearnTitle = midiLearnCard ? findLabel(midiLearnCard, "MIDI LEARN") : nullptr;
+  const auto cancelWithinCard = [&]() {
+    lv_obj_t* cancelLabel = midiLearnCard ? findLabel(midiLearnCard, "CANCEL") : nullptr;
+    if (!cancelLabel) return false;
+    lv_obj_t* cancelButton = lv_obj_get_parent(cancelLabel);
+    lv_obj_update_layout(lv_screen_active());
+    lv_area_t cardArea{}, buttonArea{};
+    lv_obj_get_coords(midiLearnCard, &cardArea);
+    lv_obj_get_coords(cancelButton, &buttonArea);
+    return !lv_obj_has_flag(cancelButton, LV_OBJ_FLAG_HIDDEN)
+      && buttonArea.x1 >= cardArea.x1 && buttonArea.x2 <= cardArea.x2
+      && buttonArea.y1 >= cardArea.y1 && buttonArea.y2 <= cardArea.y2;
+  };
   if (require(midiLearnTitle
-                && listeningLabel,
-              "MIDI Learn should show a blocking listening sheet")) return 1;
+                && listeningLabel
+                && cancelWithinCard(),
+              "MIDI Learn should show a blocking listening sheet with a visible Cancel button")) return 1;
   ardor::observeMidiLearnControlChange(state, 0, 11, 64);
   ui.refresh(lv_screen_active(), state);
   lv_obj_t* advancedLearn = midiLearnCard ? findLabel(midiLearnCard, "ADVANCED") : nullptr;
   if (require(findLabel(lv_screen_active(), "CC 11  ·  CHANNEL 1")
-                && advancedLearn && findLabel(midiLearnCard, "SAVE"),
-              "captured CC should expose Save and Advanced actions")) return 1;
+                && advancedLearn && findLabel(midiLearnCard, "SAVE")
+                && cancelWithinCard(),
+              "captured CC should expose Save, Advanced, and Cancel actions inside the sheet")) return 1;
   lv_obj_send_event(lv_obj_get_parent(advancedLearn), LV_EVENT_CLICKED, nullptr);
   ui.refresh(lv_screen_active(), state);
   if (require(findLabel(lv_screen_active(), "CONTINUOUS")
                 && findLabel(lv_screen_active(), "1")
-                && findLabel(lv_screen_active(), "2"),
-              "advanced MIDI Learn should show mode and two endpoint sliders")) return 1;
+                && findLabel(lv_screen_active(), "2")
+                && cancelWithinCard(),
+              "advanced MIDI Learn should show mode, two endpoint sliders, and Cancel")) return 1;
   lv_obj_t* cancelLearn = midiLearnCard ? findLabel(midiLearnCard, "CANCEL") : nullptr;
   lv_obj_send_event(lv_obj_get_parent(cancelLearn), LV_EVENT_CLICKED, nullptr);
   ui.refresh(lv_screen_active(), state);
