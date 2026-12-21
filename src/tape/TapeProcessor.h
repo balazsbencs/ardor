@@ -51,6 +51,9 @@ public:
   bool setParameterTarget(std::string_view key, float value);
   void reset();
   StereoSample process(StereoSample input);
+  void processBlock(const float* inputLeft, const float* inputRight,
+                    float* outputLeft, float* outputRight, std::size_t frames,
+                    bool stereo = true);
 
   // Exactly this many frames, not approximately. See kWetTrim below.
   std::size_t latencyFrames() const noexcept { return kBlockLatency; }
@@ -190,6 +193,7 @@ private:
   float output_ = 1.0f;
   float driveGain_ = 1.0f;
   float makeup_ = 1.0f;
+  bool lastBlockStereo_ = true;
 
   // Makeup measured at configure() time by running a probe tone through a
   // scratch copy of the magnetics at each of these drive settings. Nothing

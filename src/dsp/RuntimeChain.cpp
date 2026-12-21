@@ -1049,11 +1049,8 @@ void RuntimeChain::processBlock(const float* input, float* left, float* right, s
       currentIsStereo = true;
       break;
     case Block::Kind::Compressor:
-      for (size_t i = 0; i < frames; ++i) {
-        const auto processed = block.compressor->process({currentLeft[i], currentRight[i]});
-        nextLeft[i] = processed.left;
-        nextRight[i] = processed.right;
-      }
+      block.compressor->processBlock(currentLeft, currentRight, nextLeft, nextRight, frames,
+                                     currentIsStereo);
       break;
     case Block::Kind::NoiseGate:
       for (size_t i = 0; i < frames; ++i) {
@@ -1074,8 +1071,8 @@ void RuntimeChain::processBlock(const float* input, float* left, float* right, s
                                     currentIsStereo);
       break;
     case Block::Kind::Equalizer:
-      block.equalizer->processBlock(currentLeft, currentRight, nextLeft, nextRight, frames);
-      currentIsStereo = true;
+      block.equalizer->processBlock(currentLeft, currentRight, nextLeft, nextRight, frames,
+                                    currentIsStereo);
       break;
     case Block::Kind::Wah:
       for (size_t i = 0; i < frames; ++i) {
@@ -1090,16 +1087,21 @@ void RuntimeChain::processBlock(const float* input, float* left, float* right, s
         using Processor = std::decay_t<decltype(processor)>;
         if constexpr (std::is_same_v<Processor, CheeseProcessor>) {
           processor.processBlock(currentLeft, currentRight, nextLeft, nextRight, frames);
+          currentIsStereo = false;
+        } else if constexpr (std::is_same_v<Processor, TapeProcessor>) {
+          processor.processBlock(currentLeft, currentRight, nextLeft, nextRight, frames,
+                                 currentIsStereo);
+          // TapeTransport adds stereo flutter/hiss even to mono input.
+          currentIsStereo = true;
         } else {
           for (size_t i = 0; i < frames; ++i) {
             const auto processed = processor.process({currentLeft[i], currentRight[i]});
             nextLeft[i] = processed.left;
             nextRight[i] = processed.right;
           }
+          currentIsStereo = false;
         }
       }, *block.distortion);
-      // The pedal is mono, so both channels carry the same signal from here.
-      currentIsStereo = false;
       break;
     case Block::Kind::DualAmp:
       block.dualAmp->processBlock(currentLeft, currentRight, nextLeft, nextRight, frames);
@@ -1113,26 +1115,52 @@ void RuntimeChain::processBlock(const float* input, float* left, float* right, s
 
     const bool processedIsStereo = currentIsStereo;
     if (!renderLetRing && (enabled || block.bypassMix > 0.0f)) {
-      float mix = block.bypassMix;
-      for (size_t i = 0; i < frames; ++i) {
-        mix = advanceBypassMix(mix, enabled);
-        nextLeft[i] = bypassLeft[i] + mix * (nextLeft[i] - bypassLeft[i]);
-        nextRight[i] = bypassRight[i] + mix * (nextRight[i] - bypassRight[i]);
+      if (!(enabled && block.bypassMix >= 1.0f)) {
+        float mix = block.bypassMix;
+        for (size_t i = 0; i < frames; ++i) {
+          mix = advanceBypassMix(mix, enabled);
+          nextLeft[i] = bypassLeft[i] + mix * (nextLeft[i] - bypassLeft[i]);
+          nextRight[i] = bypassRight[i] + mix * (nextRight[i] - bypassRight[i]);
+        }
+        block.bypassMix = mix;
+        currentIsStereo = mix <= 0.0f ? inputWasStereo
+                         : mix >= 1.0f ? processedIsStereo
+                         : inputWasStereo || processedIsStereo;
       }
-      block.bypassMix = mix;
-      currentIsStereo = mix <= 0.0f ? inputWasStereo
-                       : mix >= 1.0f ? processedIsStereo
-                       : inputWasStereo || processedIsStereo;
     } else if (!renderLetRing) {
       currentIsStereo = inputWasStereo;
     }
 
     bool nonFinite = false;
-    for (size_t i = 0; i < frames; ++i) {
-      if (!std::isfinite(nextLeft[i]) || !std::isfinite(nextRight[i])) {
-        nextLeft[i] = 0.0f;
-        nextRight[i] = 0.0f;
-        nonFinite = true;
+    float peak = 0.0f;
+    uint64_t overloadFrames = 0;
+    if (!currentIsStereo) {
+      for (size_t i = 0; i < frames; ++i) {
+        float sample = nextLeft[i];
+        if (!std::isfinite(sample)) {
+          sample = 0.0f;
+          nextLeft[i] = 0.0f;
+          nextRight[i] = 0.0f;
+          nonFinite = true;
+        }
+        const float framePeak = std::fabs(sample);
+        peak = std::max(peak, framePeak);
+        overloadFrames += framePeak > 1.0f ? 1U : 0U;
+      }
+    } else {
+      for (size_t i = 0; i < frames; ++i) {
+        float l = nextLeft[i];
+        float r = nextRight[i];
+        if (!std::isfinite(l) || !std::isfinite(r)) {
+          l = 0.0f;
+          r = 0.0f;
+          nextLeft[i] = 0.0f;
+          nextRight[i] = 0.0f;
+          nonFinite = true;
+        }
+        const float framePeak = std::max(std::fabs(l), std::fabs(r));
+        peak = std::max(peak, framePeak);
+        overloadFrames += framePeak > 1.0f ? 1U : 0U;
       }
     }
     if (nonFinite) {
@@ -1142,13 +1170,6 @@ void RuntimeChain::processBlock(const float* input, float* left, float* right, s
       faults_->firstIndex.compare_exchange_strong(expected, index, std::memory_order_relaxed);
     }
 
-    float peak = 0.0f;
-    uint64_t overloadFrames = 0;
-    for (size_t i = 0; i < frames; ++i) {
-      const float framePeak = std::max(std::fabs(nextLeft[i]), std::fabs(nextRight[i]));
-      peak = std::max(peak, framePeak);
-      overloadFrames += framePeak > 1.0f ? 1U : 0U;
-    }
     const uint32_t peakBits = std::bit_cast<uint32_t>(peak);
     uint32_t previousPeak = block.meter->peakBits.load(std::memory_order_relaxed);
     while (previousPeak < peakBits

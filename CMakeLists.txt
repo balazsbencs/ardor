@@ -361,6 +361,15 @@ if(ARDOR_ENABLE_RUST_NAM)
   include(cmake/RustNam.cmake)
 endif()
 target_link_libraries(ardor_dsp PUBLIC ardor_cheese ardor_daisyfx ardor_dynamics ardor_equalizer ardor_looper ardor_rat ardor_tape ardor_wah ardor_realtime_fft)
+# Buildroot defaults to -O2 with -fmath-errno even in Release. Enable -O3 and
+# disable errno/trapping checks on all DSP libraries while preserving IEEE
+# NaN/Inf semantics so explicit std::isfinite() guards remain intact.
+foreach(_dsp_target
+  ardor_daisyfx_runtime ardor_realtime_fft ardor_pog3 ardor_daisyfx
+  ardor_dynamics ardor_equalizer ardor_wah ardor_rat ardor_tape ardor_looper ardor_dsp)
+  target_compile_options(${_dsp_target} PRIVATE
+    "$<$<AND:$<CONFIG:Release>,$<CXX_COMPILER_ID:GNU,Clang>>:-O3;-fno-math-errno;-fno-trapping-math>")
+endforeach()
 if(UNIX AND NOT APPLE)
   target_link_libraries(ardor_dsp PUBLIC stdc++fs)
 endif()
@@ -423,17 +432,10 @@ if(NOT ARDOR_UI_BACKEND STREQUAL "none")
     src/ui/LvglUiStatus.cpp
     src/ui/LvglUiStyle.cpp
     src/ui/LvglUiTuner.cpp
-    src/ui/fonts/OpenSansRegular.c
-    src/ui/fonts/OpenSansSemibold.c
     src/ui/fonts/SairaCondSemibold11.c
     src/ui/fonts/SairaCondMedium18.c
     src/ui/fonts/SairaCondSemibold22.c
     src/ui/fonts/SairaCondSemibold28.c
-    src/ui/fonts/SairaCondSemibold38.c
-    src/ui/fonts/SairaCondSemibold52.c
-    src/ui/fonts/SairaCondSemibold72.c
-    src/ui/fonts/SairaLight12.c
-    src/ui/fonts/SairaLight44.c
     src/ui/fonts/SairaCondSemiboldTuner110.c
   )
   file(GLOB ARDOR_LAMP_BLACK_FONTS CONFIGURE_DEPENDS src/ui/fonts/lamp/*.c)
@@ -474,6 +476,16 @@ add_library(ardor_audio
   src/audio/WavIo.cpp
 )
 target_include_directories(ardor_audio PUBLIC src ${miniaudio_SOURCE_DIR})
+# Keep WAV decoding/encoding enabled while stripping unused FLAC/MP3/engine/node
+# graph code out of the mlockall()-pinned pedal binary.
+target_compile_definitions(ardor_audio PUBLIC
+  MA_NO_FLAC
+  MA_NO_MP3
+  MA_NO_GENERATION
+  MA_NO_ENGINE
+  MA_NO_RESOURCE_MANAGER
+  MA_NO_NODE_GRAPH
+)
 target_link_libraries(ardor_audio PUBLIC ardor_dsp ardor_preset)
 
 add_library(ardor_control
