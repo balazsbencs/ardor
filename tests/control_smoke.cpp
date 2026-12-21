@@ -1,6 +1,12 @@
 #include "control/ControlEvents.h"
 #include "control/Expression.h"
 #include "control/Midi.h"
+#if defined(__linux__)
+#include "control/LinuxControlIo.h"
+#include <filesystem>
+#include <fstream>
+#include <unistd.h>
+#endif
 
 #include <chrono>
 #include <cmath>
@@ -397,6 +403,77 @@ int main()
   ardor::ExpressionFilter invalidExpression{{100, 100, 0.5f, 0.01f}};
   if (require(!invalidExpression.valid() && !invalidExpression.update(100),
               "invalid expression calibration should reject samples")) return 1;
+
+#if defined(__linux__)
+  {
+    const auto tempRoot = std::filesystem::temp_directory_path()
+      / ("ardor-iio-test-" + std::to_string(static_cast<long>(::getpid())));
+    std::error_code ec;
+    std::filesystem::remove_all(tempRoot, ec);
+    const auto writeFile = [](const std::filesystem::path& path, std::string_view contents) {
+      std::filesystem::create_directories(path.parent_path());
+      std::ofstream out{path, std::ios::binary};
+      out.write(contents.data(), static_cast<std::streamsize>(contents.size()));
+    };
+
+    const auto other = tempRoot / "iio:device0";
+    writeFile(other / "name", "bme280\n");
+    writeFile(other / "in_voltage0_raw", "123\n");
+
+    const auto ads1015Named = tempRoot / "iio:device1";
+    writeFile(ads1015Named / "name", "ads1015\n");
+    writeFile(ads1015Named / "in_voltage0_raw", "13200\n");
+
+    const auto foundAds1015 = ardor::LinuxExpressionInput::findIioDevice({}, tempRoot);
+    if (require(foundAds1015 == ads1015Named,
+                "auto IIO discovery should match ti-ads1015 driver name ads1015")) {
+      std::filesystem::remove_all(tempRoot, ec);
+      return 1;
+    }
+
+    const auto ads1115Compat = tempRoot / "iio:device2";
+    writeFile(ads1115Compat / "name", "ads1015\n");
+    writeFile(ads1115Compat / "in_voltage0_raw", "26400\n");
+    writeFile(ads1115Compat / "of_node" / "compatible", std::string_view{"ti,ads1115\0", 11});
+
+    const auto preferredCompat = ardor::LinuxExpressionInput::findIioDevice({}, tempRoot);
+    if (require(preferredCompat == ads1115Compat,
+                "auto IIO discovery should prefer ads1115 device-tree compatible")) {
+      std::filesystem::remove_all(tempRoot, ec);
+      return 1;
+    }
+
+    const auto ads1115Named = tempRoot / "iio:device3";
+    writeFile(ads1115Named / "name", "ads1115\n");
+    writeFile(ads1115Named / "in_voltage0_raw", "20000\n");
+
+    const auto preferredNamed = ardor::LinuxExpressionInput::findIioDevice({}, tempRoot);
+    if (require(preferredNamed == ads1115Named,
+                "auto IIO discovery should still match literal ads1115 name")) {
+      std::filesystem::remove_all(tempRoot, ec);
+      return 1;
+    }
+
+    const auto explicitMatch = ardor::LinuxExpressionInput::findIioDevice("bme280", tempRoot);
+    if (require(explicitMatch == other,
+                "explicit IIO device name lookup should match exact name")) {
+      std::filesystem::remove_all(tempRoot, ec);
+      return 1;
+    }
+
+    ardor::LinuxExpressionInput expressionInput;
+    std::string openError;
+    int raw = 0;
+    if (require(expressionInput.open(ads1115Compat, openError)
+                  && expressionInput.readRaw(raw) && raw == 26400,
+                "LinuxExpressionInput should open and read in_voltage0_raw from IIO device dir")) {
+      std::filesystem::remove_all(tempRoot, ec);
+      return 1;
+    }
+    expressionInput.close();
+    std::filesystem::remove_all(tempRoot, ec);
+  }
+#endif
 
   return 0;
 }

@@ -1,10 +1,13 @@
 #include "control/LinuxControlIo.h"
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <charconv>
 #include <cstring>
 #include <fstream>
+#include <iterator>
+#include <vector>
 
 #include <fcntl.h>
 #include <termios.h>
@@ -124,24 +127,72 @@ void LinuxExpressionInput::close()
   }
 }
 
-std::filesystem::path LinuxExpressionInput::findIioDevice(std::string_view deviceName)
+namespace {
+
+std::string readTrimmedLine(const std::filesystem::path& path)
 {
-  const std::filesystem::path root{"/sys/bus/iio/devices"};
+  std::ifstream file{path};
+  std::string line;
+  if (!std::getline(file, line)) return {};
+  while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) {
+    line.pop_back();
+  }
+  return line;
+}
+
+bool compatibleContains(const std::filesystem::path& deviceDir, std::string_view needle)
+{
+  for (const auto& candidate : {
+         deviceDir / "of_node" / "compatible",
+         deviceDir / "device" / "of_node" / "compatible",
+       }) {
+    std::ifstream file{candidate, std::ios::binary};
+    if (!file) continue;
+    std::string content{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
+    if (content.find(needle) != std::string::npos) return true;
+  }
+  return false;
+}
+
+} // namespace
+
+std::filesystem::path LinuxExpressionInput::findIioDevice(
+  std::string_view deviceName,
+  const std::filesystem::path& root)
+{
+  std::vector<std::filesystem::path> devices;
   std::error_code error;
   for (std::filesystem::directory_iterator it{root, error}, end;
        !error && it != end; it.increment(error)) {
     if (it->path().filename().string().rfind("iio:device", 0) != 0) continue;
-    std::ifstream nameFile{it->path() / "name"};
-    std::string name;
-    std::getline(nameFile, name);
-    if (name == deviceName
-        && std::filesystem::exists(it->path() / "in_voltage0_raw", error)
-        && !error) {
-      return it->path();
-    }
-    error.clear();
+    devices.push_back(it->path());
   }
-  return {};
+  std::sort(devices.begin(), devices.end());
+
+  std::filesystem::path compatibleMatch;
+  std::filesystem::path fallbackMatch;
+  for (const auto& device : devices) {
+    error.clear();
+    if (!std::filesystem::exists(device / "in_voltage0_raw", error) || error) {
+      continue;
+    }
+    const auto name = readTrimmedLine(device / "name");
+    if (!deviceName.empty()) {
+      if (name == deviceName) return device;
+      continue;
+    }
+    if (name == "ads1115") {
+      return device;
+    }
+    if (name == "ads1015") {
+      if (compatibleMatch.empty() && compatibleContains(device, "ads1115")) {
+        compatibleMatch = device;
+      } else if (fallbackMatch.empty()) {
+        fallbackMatch = device;
+      }
+    }
+  }
+  return !compatibleMatch.empty() ? compatibleMatch : fallbackMatch;
 }
 
 } // namespace ardor

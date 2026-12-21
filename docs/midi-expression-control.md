@@ -161,8 +161,10 @@ EXPRESSION_DEADBAND=0.002
 ```
 
 `MIDI_CHANNEL` accepts `omni` or MIDI channels `1`..`16`.
-`EXPRESSION_DEVICE=auto` finds the Linux IIO device named `ads1115`; an IIO
-device directory or its `in_voltage0_raw` file may be supplied explicitly.
+`EXPRESSION_DEVICE=auto` finds the Linux IIO device for the ADS1115 (matching
+the upstream `ti-ads1015` kernel driver's `ads1015` IIO `name` as well as
+`ads1115`); an IIO device directory or its `in_voltage0_raw` file may be
+supplied explicitly.
 The ADC is sampled in the management loop at 125 Hz, normalized between the
 calibration endpoints, smoothed, and dead-band filtered. MIDI and ADC I/O stay
 outside the realtime audio callback.

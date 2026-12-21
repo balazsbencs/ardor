@@ -214,7 +214,8 @@ shorted.
 The firmware enables `uart4`, the MIDI baud-rate clock overlay, and the ADS1115
 IIO device. UART4 appears as `/dev/ttyAMA4`; request `38400` baud in userspace,
 which the MIDI overlay converts to the physical `31250` baud rate. The ADC
-appears under `/sys/bus/iio/devices/` after the `ads1115` driver binds.
+appears under `/sys/bus/iio/devices/` after the `ti-ads1015` driver binds (its
+IIO `name` attribute reports `ads1015` even when configured as an ADS1115).
 
 ## Audio Wiring
 
