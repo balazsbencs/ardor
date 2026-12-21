@@ -2,11 +2,15 @@
 
 All notable changes are generated from Conventional Commit messages.
 
-## [0.1.147](https://github.com/balazsbencs/ardor/compare/v0.1.146...v0.1.147) (2026-12-21)
+## [0.1.148](https://github.com/balazsbencs/ardor/compare/v0.1.146...v0.1.148) (2026-12-21)
 
 ### Performance Improvements
 
+* **boot:** instrument startup and optimize Pi boot time ([22ba99b](https://github.com/balazsbencs/ardor/commit/22ba99b160a9c7dbd1bb07f65f6fdbb843b65ee1))
+* **boot:** run splash after udev, disable unused BT, and update device IP ([450c9e0](https://github.com/balazsbencs/ardor/commit/450c9e00a49924af841f49cc8ad7f98f2b4489d6))
+* **boot:** switch data partition from data=journal to data=ordered,commit=60 ([e7a188d](https://github.com/balazsbencs/ardor/commit/e7a188d9697459bb6f4e4e118aa5ed25cb9ca657))
 * **ci:** cache Buildroot base image and optimize Pi firmware build ([56ff117](https://github.com/balazsbencs/ardor/commit/56ff117ea544620b8aca1ed9c5efc61025c2a64a))
+* **nam:** integrate NeuralAmpModelerCore v0.7.0 with AArch64 NEON optimizations ([4a942ca](https://github.com/balazsbencs/ardor/commit/4a942ca7a6cfd6368d66343c361981c85377b75f))
 
 ## [0.1.146](https://github.com/balazsbencs/ardor/compare/v0.1.145...v0.1.146) (2026-12-21)
 
