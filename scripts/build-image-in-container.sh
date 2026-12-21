@@ -224,6 +224,10 @@ if [ "$base_only" = "1" ]; then
   for ov in vc4-kms-v3d vc4-kms-v3d-pi4 rpi-codeczero vc4-kms-dsi-ili9881-5inch; do
     require_file "output/build/linux-custom/arch/arm/boot/dts/overlays/${ov}-overlay.dts"
   done
+  sha256sum \
+    "$external/configs/busybox-ntpd.fragment" \
+    "$external/configs/linux-ardor.fragment" \
+    > /buildroot/.ardor-base-kconfig.sha256
   exit 0
 fi
 
@@ -282,6 +286,43 @@ if command -v ccache >/dev/null 2>&1; then
   export CCACHE_SLOPPINESS=time_macros
   mkdir -p "$CCACHE_DIR"
 fi
+
+# Prebuilt base images prune intermediate source trees for kconfig packages
+# (busybox, linux). Fresh Git checkouts give mounted config fragments newer
+# mtimes than the frozen .stamp_dotconfig files, which would make Buildroot
+# attempt merge_config / make oldconfig inside pruned directories.
+if [ -f /buildroot/.ardor-base-kconfig.sha256 ]; then
+  sha256sum -c /buildroot/.ardor-base-kconfig.sha256 >/dev/null ||
+    die "kconfig fragments changed since base image was built; rebuild the Buildroot base image"
+fi
+for kconfig_stamp in output/build/*/.stamp_dotconfig; do
+  [ -f "$kconfig_stamp" ] || continue
+  pkg_dir=$(dirname -- "$kconfig_stamp")
+  [ -f "$pkg_dir/.stamp_installed" ] || continue
+  base_name=$(basename -- "$pkg_dir")
+  pruned=0
+  case "$base_name" in
+    linux-custom)
+      [ ! -d "$pkg_dir/drivers" ] && pruned=1
+      ;;
+    *)
+      [ ! -f "$pkg_dir/Makefile" ] && pruned=1
+      ;;
+  esac
+  if [ "$pruned" = "1" ]; then
+    for stamp in \
+      .stamp_dotconfig \
+      .stamp_kconfig_fixup_done \
+      .stamp_configured \
+      .stamp_built \
+      .stamp_staging_installed \
+      .stamp_images_installed \
+      .stamp_target_installed \
+      .stamp_installed; do
+      [ -f "$pkg_dir/$stamp" ] && touch "$pkg_dir/$stamp"
+    done
+  fi
+done
 
 make ardor-managerd-dirclean BR2_EXTERNAL="$external"
 make ardor-pedal-dirclean BR2_EXTERNAL="$external"
