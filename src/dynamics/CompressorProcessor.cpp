@@ -168,7 +168,7 @@ void CompressorProcessor::reset()
   envelopeRight_ = 0.0f;
   gain_ = 1.0f;
   lastGainReductionDb_ = 0.0f;
-  lastBlockStereo_ = true;
+  lastBlockStereo_ = false;
 }
 
 float CompressorProcessor::detectorLevel(float input, float& previousInput, float& previousOutput, float& envelope) const
@@ -237,8 +237,7 @@ void CompressorProcessor::processBlock(const float* inputLeft, const float* inpu
   const float wetMixScale = makeupGain_ * mix_;
   float gainDb = 0.0f;
 
-  if (!stereo) {
-    lastBlockStereo_ = false;
+  if (!stereo && !lastBlockStereo_) {
     for (std::size_t i = 0; i < frames; ++i) {
       const float in = inputLeft[i];
       const float driven = in * inputGain_;
@@ -248,6 +247,29 @@ void CompressorProcessor::processBlock(const float* inputLeft, const float* inpu
       const float out = in * dryMix + driven * gain_ * wetMixScale;
       outputLeft[i] = out;
       outputRight[i] = out;
+    }
+  } else if (!stereo) {
+    // Keep both detectors running across stereo->mono transitions until the
+    // right-channel sidechain HPF and release envelope have converged with the
+    // left channel, preventing abrupt gain jumps when right was louder.
+    for (std::size_t i = 0; i < frames; ++i) {
+      const float in = inputLeft[i];
+      const float driven = in * inputGain_;
+      const float leftLevel = detectorLevel(driven, sidechainPreviousInputLeft_,
+                                            sidechainPreviousOutputLeft_, envelopeLeft_);
+      const float rightLevel = detectorLevel(driven, sidechainPreviousInputRight_,
+                                             sidechainPreviousOutputRight_, envelopeRight_);
+      gain_ = gainForLevel(std::max(leftLevel, rightLevel), gainDb);
+      const float out = in * dryMix + driven * gain_ * wetMixScale;
+      outputLeft[i] = out;
+      outputRight[i] = out;
+    }
+    if (std::fabs(envelopeLeft_ - envelopeRight_) <= 1.0e-6f
+        && std::fabs(sidechainPreviousOutputLeft_ - sidechainPreviousOutputRight_) <= 1.0e-6f) {
+      sidechainPreviousInputRight_ = sidechainPreviousInputLeft_;
+      sidechainPreviousOutputRight_ = sidechainPreviousOutputLeft_;
+      envelopeRight_ = envelopeLeft_;
+      lastBlockStereo_ = false;
     }
   } else {
     if (!lastBlockStereo_) {

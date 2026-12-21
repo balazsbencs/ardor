@@ -88,24 +88,43 @@ CloudClaimOverlay::~CloudClaimOverlay()
 }
 
 #if defined(__linux__)
-void CloudClaimOverlay::refreshWatches()
+bool CloudClaimOverlay::refreshWatches()
 {
-  if (inotifyFd_ < 0) return;
+  if (inotifyFd_ < 0) return false;
   constexpr uint32_t kDirMask =
     IN_CREATE | IN_MOVED_TO | IN_CLOSE_WRITE | IN_DELETE | IN_MOVED_FROM
     | IN_DELETE_SELF | IN_MOVE_SELF;
+  bool newlyAttached = false;
+  bool attachmentFailed = false;
   const auto attach = [&](int& wd, const std::filesystem::path& path) {
     if (wd >= 0) return;
     std::error_code ec;
-    if (!std::filesystem::is_directory(path, ec)) return;
+    if (!std::filesystem::is_directory(path, ec)) {
+      if (ec) attachmentFailed = true;
+      return;
+    }
     wd = ::inotify_add_watch(inotifyFd_, path.c_str(), kDirMask);
-    if (wd >= 0) watchScanNeeded_ = true;
+    if (wd >= 0) {
+      newlyAttached = true;
+      watchScanNeeded_ = true;
+    } else {
+      attachmentFailed = true;
+    }
   };
   const auto runtimeDir = directory_.parent_path();
   attach(rootWatch_, runtimeDir.parent_path());
   attach(runtimeWatch_, runtimeDir);
   attach(cloudWatch_, directory_);
   attach(localWatch_, localDirectory_);
+  watchAttachmentFailed_ = attachmentFailed;
+  return newlyAttached;
+}
+
+bool CloudClaimOverlay::fullyWatched() const noexcept
+{
+  return inotifyFd_ >= 0
+    && !watchAttachmentFailed_
+    && (rootWatch_ >= 0 || (cloudWatch_ >= 0 && localWatch_ >= 0));
 }
 
 bool CloudClaimOverlay::consumeWatchEvents()
@@ -133,9 +152,8 @@ bool CloudClaimOverlay::consumeWatchEvents()
       offset += static_cast<ssize_t>(sizeof(struct inotify_event) + event->len);
     }
   }
-  if (changed || cloudWatch_ < 0 || localWatch_ < 0) {
-    refreshWatches();
-    if (watchScanNeeded_) {
+  if (changed || !fullyWatched()) {
+    if (refreshWatches()) {
       watchScanNeeded_ = false;
       changed = true;
     }
@@ -151,7 +169,8 @@ void CloudClaimOverlay::poll()
   nextPoll_ = now + std::chrono::milliseconds(250);
 
 #if defined(__linux__)
-  if (inotifyFd_ >= 0 && !consumeWatchEvents()) {
+  const bool watchTriggered = consumeWatchEvents();
+  if (fullyWatched() && !watchTriggered) {
     return;
   }
 #endif

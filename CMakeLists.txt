@@ -1127,4 +1127,7 @@ if(UNIX AND ARDOR_BUILD_TESTS)
   add_executable(pedal-live-preview-smoke tests/live_preview_smoke.cpp)
   target_link_libraries(pedal-live-preview-smoke PRIVATE ardor_audio)
   add_test(NAME pedal-live-preview-smoke COMMAND pedal-live-preview-smoke)
+  add_test(NAME pedal-asset-seeding-smoke
+           COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/asset_seeding_smoke.sh
+                   ${CMAKE_CURRENT_SOURCE_DIR}/buildroot/external/package/ardor-pedal/S99ardor-pedal)
 endif()

@@ -1071,8 +1071,8 @@ void RuntimeChain::processBlock(const float* input, float* left, float* right, s
                                     currentIsStereo);
       break;
     case Block::Kind::Equalizer:
-      block.equalizer->processBlock(currentLeft, currentRight, nextLeft, nextRight, frames,
-                                    currentIsStereo);
+      currentIsStereo = block.equalizer->processBlock(
+        currentLeft, currentRight, nextLeft, nextRight, frames, currentIsStereo);
       break;
     case Block::Kind::Wah:
       for (size_t i = 0; i < frames; ++i) {
@@ -1117,15 +1117,17 @@ void RuntimeChain::processBlock(const float* input, float* left, float* right, s
     if (!renderLetRing && (enabled || block.bypassMix > 0.0f)) {
       if (!(enabled && block.bypassMix >= 1.0f)) {
         float mix = block.bypassMix;
+        const float firstMix = advanceBypassMix(mix, enabled);
         for (size_t i = 0; i < frames; ++i) {
           mix = advanceBypassMix(mix, enabled);
           nextLeft[i] = bypassLeft[i] + mix * (nextLeft[i] - bypassLeft[i]);
           nextRight[i] = bypassRight[i] + mix * (nextRight[i] - bypassRight[i]);
         }
         block.bypassMix = mix;
-        currentIsStereo = mix <= 0.0f ? inputWasStereo
-                         : mix >= 1.0f ? processedIsStereo
-                         : inputWasStereo || processedIsStereo;
+        const float minMix = std::min(firstMix, mix);
+        const float maxMix = std::max(firstMix, mix);
+        currentIsStereo = (minMix < 1.0f && inputWasStereo)
+                       || (maxMix > 0.0f && processedIsStereo);
       }
     } else if (!renderLetRing) {
       currentIsStereo = inputWasStereo;

@@ -84,7 +84,7 @@ bool ParametricEqProcessor::configure(const ParametricEqParams& params, float sa
   }
   appliedRevision_ = targetRevision_.load(std::memory_order_relaxed);
   smoothingActive_ = false;
-  lastBlockStereo_ = true;
+  lastBlockStereo_ = false;
   configured_ = true;
   reset();
   return true;
@@ -317,16 +317,43 @@ void ParametricEqProcessor::processPreparedMono(float& sample)
   }
 }
 
+void ParametricEqProcessor::syncRightFromLeft() noexcept
+{
+  for (std::size_t s = 0; s < 2; ++s) {
+    highPassStates_[s][1] = highPassStates_[s][0];
+    lowPassStates_[s][1] = lowPassStates_[s][0];
+  }
+  for (std::size_t i = 0; i < kParametricEqBandCount; ++i) {
+    states_[i][1] = states_[i][0];
+  }
+}
+
+bool ParametricEqProcessor::stereoStatesConverged() const noexcept
+{
+  constexpr float kStateEps = 1.0e-6f;
+  const auto close = [](const FilterState& a, const FilterState& b) {
+    return std::fabs(a.z1 - b.z1) <= kStateEps && std::fabs(a.z2 - b.z2) <= kStateEps;
+  };
+  if (highPassMix_ > 0.0f) {
+    for (std::size_t s = 0; s < highPassCascade_.sectionCount; ++s) {
+      if (!close(highPassStates_[s][0], highPassStates_[s][1])) return false;
+    }
+  }
+  for (std::size_t i = 0; i < kParametricEqBandCount; ++i) {
+    if (bandActive_[i] && !close(states_[i][0], states_[i][1])) return false;
+  }
+  if (lowPassMix_ > 0.0f) {
+    for (std::size_t s = 0; s < lowPassCascade_.sectionCount; ++s) {
+      if (!close(lowPassStates_[s][0], lowPassStates_[s][1])) return false;
+    }
+  }
+  return true;
+}
+
 void ParametricEqProcessor::process(float& left, float& right)
 {
   if (!lastBlockStereo_) {
-    for (std::size_t s = 0; s < 2; ++s) {
-      highPassStates_[s][1] = highPassStates_[s][0];
-      lowPassStates_[s][1] = lowPassStates_[s][0];
-    }
-    for (std::size_t i = 0; i < kParametricEqBandCount; ++i) {
-      states_[i][1] = states_[i][0];
-    }
+    syncRightFromLeft();
     lastBlockStereo_ = true;
   }
   if (scalarSamplesUntilUpdate_ == 0) {
@@ -337,33 +364,42 @@ void ParametricEqProcessor::process(float& left, float& right)
   processPrepared(left, right);
 }
 
-void ParametricEqProcessor::processBlock(const float* inputLeft, const float* inputRight,
+bool ParametricEqProcessor::processBlock(const float* inputLeft, const float* inputRight,
                                          float* outputLeft, float* outputRight, std::size_t frames,
                                          bool stereo)
 {
   if (frames == 0) {
-    return;
+    return stereo || lastBlockStereo_;
   }
 
   updateCoefficients(frames);
-  if (!stereo) {
-    lastBlockStereo_ = false;
+  if (!stereo && !lastBlockStereo_) {
     for (std::size_t i = 0; i < frames; ++i) {
       float sample = inputLeft[i];
       processPreparedMono(sample);
       outputLeft[i] = sample;
       outputRight[i] = sample;
     }
-    return;
+    return false;
+  }
+  if (!stereo) {
+    // Allow right-channel IIR ringing from a prior stereo block to settle
+    // before switching to the single-channel mono path.
+    for (std::size_t i = 0; i < frames; ++i) {
+      float left = inputLeft[i];
+      float right = left;
+      processPrepared(left, right);
+      outputLeft[i] = left;
+      outputRight[i] = right;
+    }
+    if (stereoStatesConverged()) {
+      syncRightFromLeft();
+      lastBlockStereo_ = false;
+    }
+    return true;
   }
   if (!lastBlockStereo_) {
-    for (std::size_t s = 0; s < 2; ++s) {
-      highPassStates_[s][1] = highPassStates_[s][0];
-      lowPassStates_[s][1] = lowPassStates_[s][0];
-    }
-    for (std::size_t i = 0; i < kParametricEqBandCount; ++i) {
-      states_[i][1] = states_[i][0];
-    }
+    syncRightFromLeft();
     lastBlockStereo_ = true;
   }
   for (std::size_t i = 0; i < frames; ++i) {
@@ -373,6 +409,7 @@ void ParametricEqProcessor::processBlock(const float* inputLeft, const float* in
     outputLeft[i] = left;
     outputRight[i] = right;
   }
+  return true;
 }
 
 void ParametricEqProcessor::reset()
@@ -407,7 +444,7 @@ void ParametricEqProcessor::reset()
     appliedRevision_ = targetRevision_.load(std::memory_order_acquire);
     smoothingActive_ = false;
   }
-  lastBlockStereo_ = true;
+  lastBlockStereo_ = false;
   for (auto& channels : states_) {
     for (auto& state : channels) {
       state = {};

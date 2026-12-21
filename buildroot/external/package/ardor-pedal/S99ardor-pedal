@@ -96,20 +96,27 @@ expression_args=""
 seed_missing_tree() {
   src_dir="$1"
   dst_dir="$2"
+  status=0
   [ -d "$src_dir" ] || return 0
   for item in "$src_dir"/*; do
     [ -e "$item" ] || continue
     name="${item##*/}"
     if [ -d "$item" ]; then
-      seed_missing_tree "$item" "$dst_dir/$name"
+      ( seed_missing_tree "$item" "$dst_dir/$name" ) || status=1
     elif [ -f "$item" ]; then
       target="$dst_dir/$name"
       if [ ! -f "$target" ]; then
-        mkdir -p "$dst_dir"
-        cp "$item" "$target"
+        tmp_target="${target}.tmp.$$"
+        if mkdir -p "$dst_dir" && cp "$item" "$tmp_target" && mv -f "$tmp_target" "$target"; then
+          :
+        else
+          rm -f "$tmp_target" 2>/dev/null || true
+          status=1
+        fi
       fi
     fi
   done
+  return "$status"
 }
 
 seed_missing_assets() {
@@ -119,11 +126,24 @@ seed_missing_assets() {
      && [ -d "$DATA_ROOT/assets" ] && [ -d "$DATA_ROOT/models" ]; then
     return 0
   fi
-  seed_missing_tree /usr/share/ardor-pedal/assets "$DATA_ROOT/assets"
-  seed_missing_tree /usr/share/ardor-pedal/models "$DATA_ROOT/models"
-  if [ -r /etc/ardor-release.json ]; then
-    cp /etc/ardor-release.json "$stamp" 2>/dev/null || true
+  assets_ok=0
+  models_ok=0
+  seed_missing_tree /usr/share/ardor-pedal/assets "$DATA_ROOT/assets" && assets_ok=1
+  seed_missing_tree /usr/share/ardor-pedal/models "$DATA_ROOT/models" && models_ok=1
+  if [ "$assets_ok" = "1" ] && [ "$models_ok" = "1" ]; then
+    if [ -r /etc/ardor-release.json ]; then
+      tmp_stamp="${stamp}.tmp.$$"
+      if cp /etc/ardor-release.json "$tmp_stamp" 2>/dev/null \
+         && mv -f "$tmp_stamp" "$stamp" 2>/dev/null; then
+        :
+      else
+        rm -f "$tmp_stamp" 2>/dev/null || true
+      fi
+    fi
+    return 0
   fi
+  rm -f "$stamp" 2>/dev/null || true
+  return 1
 }
 
 touchscreen_ready() {
