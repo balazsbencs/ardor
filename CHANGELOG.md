@@ -2,6 +2,12 @@
 
 All notable changes are generated from Conventional Commit messages.
 
+## [0.1.147](https://github.com/balazsbencs/ardor/compare/v0.1.146...v0.1.147) (2026-12-21)
+
+### Performance Improvements
+
+* **ci:** cache Buildroot base image and optimize Pi firmware build ([56ff117](https://github.com/balazsbencs/ardor/commit/56ff117ea544620b8aca1ed9c5efc61025c2a64a))
+
 ## [0.1.146](https://github.com/balazsbencs/ardor/compare/v0.1.145...v0.1.146) (2026-12-21)
 
 ### Bug Fixes
