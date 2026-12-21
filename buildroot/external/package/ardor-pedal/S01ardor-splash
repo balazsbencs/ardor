@@ -3,8 +3,15 @@
 LEGACY_PID=/var/run/ardor-splash.pid
 BIN=/usr/bin/ardor-splash
 
+if [ -r /etc/ardor-boot-timing.sh ]; then
+  . /etc/ardor-boot-timing.sh
+else
+  ardor_boot_mark() { :; }
+fi
+
 case "$1" in
   start)
+    ardor_boot_mark splash-start
     [ -x "$BIN" ] || exit 0
     [ -e /dev/fb0 ] || {
       i=0
@@ -13,8 +20,18 @@ case "$1" in
         i=$((i + 1))
       done
     }
-    [ -e /dev/fb0 ] || exit 0
-    "$BIN" /dev/fb0 /usr/share/ardor-pedal/ardor-splash.rgb565
+    [ -e /dev/fb0 ] || {
+      ardor_boot_mark splash-no-fb0
+      exit 0
+    }
+    ardor_boot_mark splash-fb0-ready
+    if "$BIN" /dev/fb0 /usr/share/ardor-pedal/ardor-splash.rgb565; then
+      ardor_boot_mark splash-done
+    else
+      status=$?
+      ardor_boot_mark splash-failed "$status"
+      exit "$status"
+    fi
     ;;
   stop)
     # Terminate a painter left by the earlier continuously animated

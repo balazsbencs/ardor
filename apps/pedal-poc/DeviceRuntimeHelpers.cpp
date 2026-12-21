@@ -1,7 +1,9 @@
 #include "DeviceRuntimeHelpers.h"
 
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <string>
 #include <system_error>
 #include <thread>
 
@@ -55,6 +57,27 @@ void waitForFirstAudioCallback(const MiniaudioBackend& backend)
   while (backend.callbackCount() == 0 && !backend.deviceStopped()
          && std::chrono::steady_clock::now() < deadline) {
     std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  }
+}
+
+void recordBootTiming(const char* stage, std::chrono::steady_clock::time_point processStart)
+{
+  const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+    std::chrono::steady_clock::now() - processStart).count();
+#if defined(__linux__)
+  const char* logPath = std::getenv("ARDOR_BOOT_TIMING_LOG");
+  if (!logPath || !*logPath) logPath = "/run/ardor-boot-timing.log";
+  std::ifstream uptimeFile("/proc/uptime");
+  std::string uptime;
+  if (uptimeFile >> uptime) {
+    std::ofstream out(logPath, std::ios::app);
+    if (out) {
+      out << uptime << " " << stage << " (+" << elapsedMs << "ms)\n";
+    }
+  }
+#endif
+  if (std::getenv("ARDOR_BOOT_TIMING") != nullptr) {
+    std::cerr << "[boot] " << stage << " +" << elapsedMs << "ms\n";
   }
 }
 

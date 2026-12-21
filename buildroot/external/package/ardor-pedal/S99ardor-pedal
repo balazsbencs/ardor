@@ -4,6 +4,12 @@ PID=/var/run/ardor-pedal.pid
 ENV=/etc/ardor-pedal.env
 RELAY_ENABLE=/sys/class/leds/ardor:audio-output-enable/brightness
 
+if [ -r /etc/ardor-boot-timing.sh ]; then
+  . /etc/ardor-boot-timing.sh
+else
+  ardor_boot_mark() { :; }
+fi
+
 [ -r "$ENV" ] && . "$ENV"
 
 : "${DATA_ROOT:=/opt/ardor-pedal}"
@@ -87,23 +93,28 @@ expression_args=""
 # keeps its presets across an update therefore never receives circuit tables
 # added after it was flashed, and every block that reads one reports a missing
 # asset. Copy anything the root filesystem carries that the data root lacks.
-seed_missing_assets() {
-  src=/usr/share/ardor-pedal/assets
-  [ -d "$src" ] || return 0
-  find "$src" -type f | while read -r file; do
-    target="$DATA_ROOT/assets/${file#"$src"/}"
-    [ -f "$target" ] && continue
-    mkdir -p "$(dirname "$target")"
-    cp "$file" "$target"
+seed_missing_tree() {
+  src_dir="$1"
+  dst_dir="$2"
+  [ -d "$src_dir" ] || return 0
+  for item in "$src_dir"/*; do
+    [ -e "$item" ] || continue
+    name="${item##*/}"
+    if [ -d "$item" ]; then
+      seed_missing_tree "$item" "$dst_dir/$name"
+    elif [ -f "$item" ]; then
+      target="$dst_dir/$name"
+      if [ ! -f "$target" ]; then
+        mkdir -p "$dst_dir"
+        cp "$item" "$target"
+      fi
+    fi
   done
-  model_src=/usr/share/ardor-pedal/models
-  if [ -d "$model_src" ]; then
-    mkdir -p "$DATA_ROOT/models"
-    find "$model_src" -type f | while read -r file; do
-      target="$DATA_ROOT/models/${file##*/}"
-      [ -f "$target" ] || cp "$file" "$target"
-    done
-  fi
+}
+
+seed_missing_assets() {
+  seed_missing_tree /usr/share/ardor-pedal/assets "$DATA_ROOT/assets"
+  seed_missing_tree /usr/share/ardor-pedal/models "$DATA_ROOT/models"
 }
 
 touchscreen_ready() {
@@ -119,23 +130,26 @@ restore_touchscreen() {
   touchscreen_ready && return 0
   # The DSI Touch Display 2 can answer its first Goodix I2C probe too late.
   # A failed probe leaves no input node, and the app only opens touch at launch.
-  # Retry the driver bind once the panel has had time to power up.
-  for attempt in 1 2 3 4 5; do
-    sleep 1
-    touchscreen_ready && return 0
+  # Try binding immediately, then retry briefly at 200 ms intervals (up to 5 s).
+  attempt=0
+  while [ "$attempt" -lt 25 ]; do
     if [ -e /sys/bus/i2c/devices/10-005d ] &&
        [ ! -e /sys/bus/i2c/devices/10-005d/driver ] &&
        [ -w /sys/bus/i2c/drivers/Goodix-TS/bind ]; then
       echo 10-005d > /sys/bus/i2c/drivers/Goodix-TS/bind 2>/dev/null || true
     fi
     touchscreen_ready && return 0
+    sleep 0.2
+    touchscreen_ready && return 0
+    attempt=$((attempt + 1))
   done
   echo "Warning: Goodix touchscreen is unavailable" >&2
 }
 
 run_supervised() {
   # Leave the splash's final frame in place until LVGL paints over it.
-  /etc/init.d/S01ardor-splash stop 2>/dev/null || true
+  # Only invoke stop when migrating from the old continuously animated splash.
+  [ -f /var/run/ardor-splash.pid ] && /etc/init.d/S01ardor-splash stop 2>/dev/null || true
 
   # Silence the framebuffer console so it stops drawing over the LVGL UI.
   # Do NOT unbind vtcon: dropping fbcon releases the DRM pipe and freezes
@@ -165,11 +179,13 @@ run_supervised() {
   trap 'exit 0' INT TERM
   amixer -q set 'Headphone' mute 2>/dev/null
   alsactl restore -f /etc/ardor-codec-zero.state 2>/dev/null
+  ardor_boot_mark pedal-alsa-restored
   for policy in /sys/devices/system/cpu/cpufreq/policy*/scaling_governor; do
     [ -w "$policy" ] && echo performance > "$policy"
   done
   while :; do
     restore_touchscreen
+    ardor_boot_mark pedal-touch-ready
     # The touchscreen stores its audio choice in the global settings document.
     # Re-read it for every supervised launch so a clean child exit can apply a
     # new period without restarting the supervisor shell itself.
@@ -208,6 +224,7 @@ run_supervised() {
       $expression_args \
       $control_args &
     APP=$!
+    ardor_boot_mark pedal-launched
     audio_ready=0
     if [ -n "$AUDIO_READY_FILE" ]; then
       while kill -0 "$APP" 2>/dev/null; do
@@ -215,16 +232,19 @@ run_supervised() {
           audio_ready=1
           break
         fi
-        sleep 0.1
+        sleep 0.02
       done
     else
       sleep 1
       kill -0 "$APP" 2>/dev/null && audio_ready=1
     fi
     if [ "$audio_ready" = "1" ] && kill -0 "$APP" 2>/dev/null; then
+      ardor_boot_mark pedal-audio-ready-observed
       amixer -q set 'Headphone' unmute 2>/dev/null
       if ! set_output_relay 1; then
         echo "Refusing hardware unmute: $RELAY_ENABLE is unavailable" >&2
+      else
+        ardor_boot_mark pedal-relay-unmuted
       fi
     fi
     wait $APP
@@ -239,11 +259,13 @@ run_supervised() {
 
 case "$1" in
   start)
+    ardor_boot_mark pedal-service-start
     echo "Starting ardor-pedal"
     start-stop-daemon -S -b -m -p "$PID" --exec /bin/sh -- "$0" run
     ;;
   run)
     seed_missing_assets
+    ardor_boot_mark pedal-assets-seeded
     run_supervised
     ;;
   stop)

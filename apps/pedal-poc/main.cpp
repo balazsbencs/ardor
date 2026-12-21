@@ -88,6 +88,7 @@ using ardor::applyPresetParameterValue;
 using ardor::clearAudioReadyFile;
 using ardor::findPresetBlock;
 using ardor::publishRuntimeTelemetry;
+using ardor::recordBootTiming;
 using ardor::replaceResultName;
 using ardor::sceneParameterValue;
 using ardor::sceneTargetIndex;
@@ -339,6 +340,8 @@ int main(int argc, char** argv)
 
     // Realtime slot mode: unique_ptr engine enables stop/swap/restart switching
     if (args.realtime && args.presetSlotMode) {
+      const auto bootStart = std::chrono::steady_clock::now();
+      recordBootTiming("pedal-main-enter", bootStart);
       auto liveEngine = std::make_unique<ardor::PedalEngine>();
       std::unique_ptr<ardor::PreviewSession> managerPreview;
       bool managerControlAltered = false;
@@ -415,6 +418,7 @@ int main(int argc, char** argv)
         activePreset.name = "No valid preset";
         activePresetRevision.clear();
       }
+      recordBootTiming("pedal-preset-loaded", bootStart);
 
       requestedSlot.store(-1, std::memory_order_relaxed);
       requestedBank.store(-1, std::memory_order_relaxed);
@@ -462,9 +466,27 @@ int main(int argc, char** argv)
         return 1;
       }
       waitForFirstAudioCallback(backend);
+      recordBootTiming("pedal-audio-started", bootStart);
       writeAudioReadyFile(args.audioReadyFile);
+      recordBootTiming("pedal-audio-ready-file", bootStart);
       ardor::AsyncPresetPreparer presetPreparer;
-      presetPreparer.prewarmBank({args.bank, args.slot}, args.dataRoot, loadOptions);
+      bool bankPrewarmStarted = false;
+      const auto startInitialBankPrewarm = [&] {
+        if (bankPrewarmStarted) return;
+        bankPrewarmStarted = true;
+        presetPreparer.prewarmBank({args.bank, args.slot}, args.dataRoot, loadOptions);
+        recordBootTiming("pedal-prewarm-started", bootStart);
+      };
+#if !defined(ARDOR_HAS_UI)
+      startInitialBankPrewarm();
+#else
+      // When the UI is enabled, defer prewarming the other 3 bank slots until
+      // after the first LVGL frame paints so background NAM/IR loading does
+      // not contend with UI startup for CPU and SD I/O.
+      if (!args.enableUi) {
+        startInitialBankPrewarm();
+      }
+#endif
       DeviceRecoveryController deviceRecovery;
       managerPreview = std::make_unique<ardor::PreviewSession>(args.dataRoot, loadOptions, runtimeDir);
 
@@ -600,6 +622,7 @@ int main(int argc, char** argv)
         lv_sdl_mousewheel_create();
         lv_sdl_keyboard_create();
 #endif
+        recordBootTiming("pedal-lvgl-init", bootStart);
         uiState = ardor::makeDemoUiState();
         uiState.settings = globalSettings.load();
         // The command line is the source of truth for the running engine. The
@@ -615,7 +638,9 @@ int main(int argc, char** argv)
         args.expressionSmoothing = uiState.settings.expressionSmoothing;
         args.expressionDeadband = uiState.settings.expressionDeadband;
         ardor::loadAssetsFromDataRoot(uiState, args.dataRoot);
+        recordBootTiming("pedal-assets-loaded", bootStart);
         ardor::loadBankFromStore(uiState, store, args.bank);
+        recordBootTiming("pedal-bank-loaded", bootStart);
         // The engine was loaded immediately above. Reflect that state in the
         // UI without queuing the same preset for another audio-engine swap.
         ardor::synchronizePresetSelection(uiState, static_cast<std::size_t>(args.slot));
@@ -1036,8 +1061,10 @@ int main(int argc, char** argv)
         });
         if (sceneLayerActive && activePreset.sceneSet) ardor::enterScenesMode(uiState);
         ui->build(lv_screen_active(), uiState);
+        recordBootTiming("pedal-ui-built", bootStart);
         claimOverlay = std::make_unique<ardor::CloudClaimOverlay>(args.dataRoot);
       }
+      bool bootFirstFrameLogged = false;
 #endif
 
       ardor::RuntimeState runtime;
@@ -1696,6 +1723,11 @@ int main(int argc, char** argv)
           }
           claimOverlay->poll();
           lv_timer_handler();
+          if (!bootFirstFrameLogged) {
+            bootFirstFrameLogged = true;
+            recordBootTiming("pedal-first-frame", bootStart);
+            startInitialBankPrewarm();
+          }
           ui->refresh(lv_screen_active(), uiState);
           // LVGL's default delay is a busy-wait when LV_USE_OS is
           // LV_OS_NONE. Yield the core while preserving the 5 ms input

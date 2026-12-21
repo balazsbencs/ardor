@@ -1,6 +1,9 @@
 kernel=Image
 arm_64bit=1
 enable_uart=1
+# Run at full clock during boot and skip the default firmware boot delay.
+boot_delay=0
+initial_turbo=30
 # Suppress the firmware rainbow; Ardor draws its own splash once KMS is ready.
 disable_splash=1
 # Full KMS: kernel drives all displays including the DSI panel

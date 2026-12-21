@@ -3,3 +3,7 @@
 CONFIG_NEW_LEDS=y
 CONFIG_LEDS_CLASS=y
 CONFIG_LEDS_GPIO=y
+
+# Boot directly in performance mode instead of waiting for S99ardor-pedal to
+# switch cpufreq governors after kernel init and coldplug have already run.
+CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE=y
