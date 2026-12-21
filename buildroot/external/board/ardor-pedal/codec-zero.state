@@ -862,7 +862,7 @@ state.Zero {
 	control.67 {
 		iface MIXER
 		name 'MIC Jack Switch'
-		value true
+		value false
 		comment {
 			access 'read write'
 			type BOOLEAN
@@ -872,7 +872,7 @@ state.Zero {
 	control.68 {
 		iface MIXER
 		name 'Onboard MIC Switch'
-		value true
+		value false
 		comment {
 			access 'read write'
 			type BOOLEAN
@@ -2057,7 +2057,7 @@ state.IQaudIOCODEC {
 	control.67 {
 		iface MIXER
 		name 'MIC Jack Switch'
-		value true
+		value false
 		comment {
 			access 'read write'
 			type BOOLEAN
@@ -2067,7 +2067,7 @@ state.IQaudIOCODEC {
 	control.68 {
 		iface MIXER
 		name 'Onboard MIC Switch'
-		value true
+		value false
 		comment {
 			access 'read write'
 			type BOOLEAN

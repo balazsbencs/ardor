@@ -453,22 +453,74 @@ int main(int argc, char** argv)
 #endif
       const std::filesystem::path runtimeDir = args.runtimeDir.empty()
         ? ardor::defaultRuntimeDir(args.dataRoot) : args.runtimeDir;
+      ardor::ControlState controls{args.slot, 80};
+      ardor::ActivePresetSelection activeSelection{args.bank, args.slot};
+      liveEngine->setMasterVolume(static_cast<float>(controls.masterVolume) / 100.0f);
+      {
+        std::string stateError;
+        const auto sceneIndex = static_cast<std::size_t>(
+          liveEngine->sceneTransitionTelemetry().currentSceneIndex);
+        const std::string sceneId = activePreset.sceneSet && sceneIndex < 4
+          ? activePreset.sceneSet->scenes[sceneIndex].id : std::string{};
+        const bool published = initialPresetLoaded
+          ? ardor::writeRuntimeActivePresetAt(runtimeDir, activeSelection.bank,
+                                              activeSelection.slot, activePreset.name,
+                                              stateError, liveEngine->scenePresetGeneration(),
+                                              sceneId, sceneId.empty() ? -1 : static_cast<int>(sceneIndex),
+                                              activePresetRevision)
+          : ardor::clearRuntimeActivePresetAt(runtimeDir, stateError);
+        if (!published && !stateError.empty()) {
+          std::cerr << "Warning: could not publish active preset state: " << stateError << "\n";
+        }
+      }
       clearAudioReadyFile(args.audioReadyFile);
       // Declared first so even an early return stops audio before either
       // side of an unfinished handoff is destroyed.
       std::optional<ardor::AsyncPresetPreparationResult> replacing;
       std::uint64_t draftToken = 0;
       ardor::MiniaudioBackend backend;
-      if (!backend.start(*liveEngine, options)) {
-        std::cerr << "Failed to start realtime audio";
-        if (!backend.lastError().empty()) std::cerr << ": " << backend.lastError();
-        std::cerr << "\n";
-        return 1;
+      struct AudioStartThreadGuard {
+        std::thread thread;
+        ~AudioStartThreadGuard()
+        {
+          if (thread.joinable()) thread.join();
+        }
+      } audioStartGuard;
+      bool audioStartOk = false;
+      const auto runAudioStart = [&] {
+        audioStartOk = backend.start(*liveEngine, options);
+        if (!audioStartOk) return;
+        waitForFirstAudioCallback(backend);
+        recordBootTiming("pedal-audio-started", bootStart);
+        writeAudioReadyFile(args.audioReadyFile);
+        recordBootTiming("pedal-audio-ready-file", bootStart);
+      };
+      const auto finishAudioStart = [&]() -> bool {
+        if (audioStartGuard.thread.joinable()) {
+          audioStartGuard.thread.join();
+        }
+        if (!audioStartOk) {
+          std::cerr << "Failed to start realtime audio";
+          if (!backend.lastError().empty()) std::cerr << ": " << backend.lastError();
+          std::cerr << "\n";
+          return false;
+        }
+        return true;
+      };
+#if defined(ARDOR_HAS_UI)
+      // Overlap ALSA/codec bring-up with LVGL initialization and first-frame
+      // paint so the UI appears immediately instead of sitting behind kernel
+      // codec power-up delays.
+      if (args.enableUi) {
+        audioStartGuard.thread = std::thread(runAudioStart);
+      } else {
+        runAudioStart();
+        if (!finishAudioStart()) return 1;
       }
-      waitForFirstAudioCallback(backend);
-      recordBootTiming("pedal-audio-started", bootStart);
-      writeAudioReadyFile(args.audioReadyFile);
-      recordBootTiming("pedal-audio-ready-file", bootStart);
+#else
+      runAudioStart();
+      if (!finishAudioStart()) return 1;
+#endif
       ardor::AsyncPresetPreparer presetPreparer;
       bool bankPrewarmStarted = false;
       const auto startInitialBankPrewarm = [&] {
@@ -481,8 +533,8 @@ int main(int argc, char** argv)
       startInitialBankPrewarm();
 #else
       // When the UI is enabled, defer prewarming the other 3 bank slots until
-      // after the first LVGL frame paints so background NAM/IR loading does
-      // not contend with UI startup for CPU and SD I/O.
+      // after the first LVGL frame paints and audio is live so background
+      // NAM/IR loading does not contend with boot.
       if (!args.enableUi) {
         startInitialBankPrewarm();
       }
@@ -490,7 +542,6 @@ int main(int argc, char** argv)
       DeviceRecoveryController deviceRecovery;
       managerPreview = std::make_unique<ardor::PreviewSession>(args.dataRoot, loadOptions, runtimeDir);
 
-      ardor::ControlState controls{args.slot, 80};
       ardor::FootswitchGesture footswitchGesture;
       bool sceneLayerActive = activePreset.sceneSet
         && activePreset.sceneSet->openIn == ardor::PresetSceneOpenMode::Scenes;
@@ -514,7 +565,6 @@ int main(int argc, char** argv)
           available, sceneLayerActive, sceneLayerChordEnabled);
       };
       ardor::LooperController looperController;
-      ardor::ActivePresetSelection activeSelection{args.bank, args.slot};
       bool runtimePresetAvailable = initialPresetLoaded;
       ardor::RuntimeSceneRecall networkRecall;
       std::vector<ardor::RuntimeSceneRecall> recentSceneRecalls;
@@ -527,23 +577,6 @@ int main(int argc, char** argv)
         else recentSceneRecalls.push_back(std::move(result));
         if (recentSceneRecalls.size() > 128) recentSceneRecalls.erase(recentSceneRecalls.begin());
       };
-      {
-        std::string stateError;
-        const auto sceneIndex = static_cast<std::size_t>(
-          liveEngine->sceneTransitionTelemetry().currentSceneIndex);
-        const std::string sceneId = activePreset.sceneSet && sceneIndex < 4
-          ? activePreset.sceneSet->scenes[sceneIndex].id : std::string{};
-        const bool published = initialPresetLoaded
-          ? ardor::writeRuntimeActivePresetAt(runtimeDir, activeSelection.bank,
-                                              activeSelection.slot, activePreset.name,
-                                              stateError, liveEngine->scenePresetGeneration(),
-                                              sceneId, sceneId.empty() ? -1 : static_cast<int>(sceneIndex),
-                                              activePresetRevision)
-          : ardor::clearRuntimeActivePresetAt(runtimeDir, stateError);
-        if (!published && !stateError.empty()) {
-          std::cerr << "Warning: could not publish active preset state: " << stateError << "\n";
-        }
-      }
       constexpr std::size_t looperMemoryBudget = 128ULL * 1024ULL * 1024ULL;
       ardor::LooperStore looperStore(args.dataRoot);
       std::future<LooperSaveCompletion> looperSaveFuture;
@@ -570,7 +603,6 @@ int main(int argc, char** argv)
       std::string deferredTunerApplyId;
       std::string deferredTunerSceneId;
       std::string deferredTunerRevision;
-      liveEngine->setMasterVolume(static_cast<float>(controls.masterVolume) / 100.0f);
       bool presetMidiMappingsChanged = false;
 
 #if defined(ARDOR_HAS_UI)
@@ -1063,8 +1095,11 @@ int main(int argc, char** argv)
         ui->build(lv_screen_active(), uiState);
         recordBootTiming("pedal-ui-built", bootStart);
         claimOverlay = std::make_unique<ardor::CloudClaimOverlay>(args.dataRoot);
+        lv_timer_handler();
+        recordBootTiming("pedal-first-frame", bootStart);
+        if (!finishAudioStart()) return 1;
+        startInitialBankPrewarm();
       }
-      bool bootFirstFrameLogged = false;
 #endif
 
       ardor::RuntimeState runtime;
@@ -1723,11 +1758,6 @@ int main(int argc, char** argv)
           }
           claimOverlay->poll();
           lv_timer_handler();
-          if (!bootFirstFrameLogged) {
-            bootFirstFrameLogged = true;
-            recordBootTiming("pedal-first-frame", bootStart);
-            startInitialBankPrewarm();
-          }
           ui->refresh(lv_screen_active(), uiState);
           // LVGL's default delay is a busy-wait when LV_USE_OS is
           // LV_OS_NONE. Yield the core while preserving the 5 ms input

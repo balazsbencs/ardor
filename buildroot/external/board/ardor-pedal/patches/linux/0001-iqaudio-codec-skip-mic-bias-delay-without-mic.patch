@@ -1,0 +1,26 @@
+From: Ardor <info@ardor.audio>
+Subject: [PATCH] ASoC: bcm: iqaudio-codec: skip mic bias ramp delay when mic pins are disabled
+
+The Codec Zero machine driver registers a global SND_SOC_DAPM_POST widget
+that sleeps unconditionally for 1000 ms on every DAPM power-up cycle to
+let an electret microphone bias ramp settle. When only line/AUX input and
+headphone/line output are used, this stalls duplex ALSA startup and device
+restarts by ~4 seconds across capture/playback prepare and start.
+
+Gate the 1000 ms delay on MIC Jack or Onboard MIC actually being enabled.
+
+--- a/sound/soc/bcm/iqaudio-codec.c
++++ b/sound/soc/bcm/iqaudio-codec.c
+@@ -65,8 +65,10 @@
+ {
+      switch (event) {
+      case SND_SOC_DAPM_POST_PMU:
+-           /* Delay for mic bias ramp */
+-           msleep(1000);
++           /* Delay for mic bias ramp only when a microphone pin is enabled */
++           if (snd_soc_dapm_get_pin_status(w->dapm, "MIC Jack") ||
++               snd_soc_dapm_get_pin_status(w->dapm, "Onboard MIC"))
++                 msleep(1000);
+            break;
+      default:
+            break;
