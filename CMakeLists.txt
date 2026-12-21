@@ -30,6 +30,7 @@ set(BUILD_SHARED_LIBS OFF)
 set(ARDOR_UI_BACKEND "sdl" CACHE STRING "UI backend: sdl, fbdev, memory (embedded editor), or none")
 
 option(ARDOR_BUILD_CLAP_PLUGIN "Build the full-chain Ardor CLAP plugin" OFF)
+option(ARDOR_BUILD_TESTS "Build test, benchmark, and helper executables" ON)
 if(ARDOR_BUILD_CLAP_PLUGIN)
   # DSP archives and NAM registration objects become part of a shared module.
   set(CMAKE_POSITION_INDEPENDENT_CODE ON)
@@ -61,6 +62,7 @@ if(NOT ARDOR_UI_BACKEND STREQUAL "none")
   endif()
   set(CONFIG_LV_BUILD_DEMOS OFF CACHE BOOL "" FORCE)
   set(CONFIG_LV_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+  set(CONFIG_LV_USE_THORVG_INTERNAL OFF CACHE BOOL "" FORCE)
   set(LV_BUILD_CONF_PATH "${CMAKE_CURRENT_SOURCE_DIR}/lv_conf.h" CACHE PATH "" FORCE)
   FetchContent_Declare(
     lvgl
@@ -430,18 +432,20 @@ if(NOT ARDOR_UI_BACKEND STREQUAL "none")
   target_sources(ardor_ui PRIVATE ${ARDOR_LAMP_BLACK_FONTS})
   target_link_libraries(ardor_ui PUBLIC lvgl Threads::Threads)
 
-  add_executable(pedal-lvgl-ui-smoke tests/lvgl_ui_smoke.cpp)
-  target_link_libraries(pedal-lvgl-ui-smoke PRIVATE ardor_ui)
+  if(ARDOR_BUILD_TESTS)
+    add_executable(pedal-lvgl-ui-smoke tests/lvgl_ui_smoke.cpp)
+    target_link_libraries(pedal-lvgl-ui-smoke PRIVATE ardor_ui)
 
-  add_executable(pedal-ota-ui-regression tests/ota_ui_regression.cpp)
-  target_link_libraries(pedal-ota-ui-regression PRIVATE ardor_ui Threads::Threads)
+    add_executable(pedal-ota-ui-regression tests/ota_ui_regression.cpp)
+    target_link_libraries(pedal-ota-ui-regression PRIVATE ardor_ui Threads::Threads)
 
-  # Renders every screen to PPM for visual review; not a ctest.
-  add_executable(pedal-lvgl-ui-screenshots tests/lvgl_ui_screenshots.cpp)
-  target_link_libraries(pedal-lvgl-ui-screenshots PRIVATE ardor_ui)
+    # Renders every screen to PPM for visual review; not a ctest.
+    add_executable(pedal-lvgl-ui-screenshots tests/lvgl_ui_screenshots.cpp)
+    target_link_libraries(pedal-lvgl-ui-screenshots PRIVATE ardor_ui)
 
-  add_executable(pedal-cloud-claim-overlay-smoke tests/cloud_claim_overlay_smoke.cpp)
-  target_link_libraries(pedal-cloud-claim-overlay-smoke PRIVATE ardor_ui)
+    add_executable(pedal-cloud-claim-overlay-smoke tests/cloud_claim_overlay_smoke.cpp)
+    target_link_libraries(pedal-cloud-claim-overlay-smoke PRIVATE ardor_ui)
+  endif()
 
   if(ARDOR_UI_BACKEND STREQUAL "sdl")
     add_executable(pedal-ui-sim apps/pedal-ui-sim/main.cpp)
@@ -508,6 +512,7 @@ if(NOT ARDOR_UI_BACKEND STREQUAL "none")
   target_compile_definitions(pedal-poc PRIVATE ARDOR_HAS_UI)
 endif()
 
+if(ARDOR_BUILD_TESTS)
 add_executable(wah-table-gen apps/wah-table-gen/main.cpp)
 target_link_libraries(wah-table-gen PRIVATE ardor_wah)
 
@@ -1049,6 +1054,7 @@ add_test(NAME pedal-preset-reload-stress COMMAND pedal-preset-reload-stress)
 add_test(NAME pedal-control-smoke COMMAND pedal-control-smoke)
 add_test(NAME pedal-devices-indexed COMMAND pedal-poc --devices)
 set_tests_properties(pedal-devices-indexed PROPERTIES PASS_REGULAR_EXPRESSION "\\[0\\]")
+endif()
 
 if(APPLE)
   target_link_libraries(pedal-poc PRIVATE "-framework CoreAudio" "-framework AudioToolbox" "-framework AudioUnit")
@@ -1056,7 +1062,9 @@ if(APPLE)
 elseif(UNIX)
   target_link_libraries(pedal-poc PRIVATE pthread m dl)
   target_link_libraries(ardor_audio PRIVATE pthread m dl)
-  target_link_libraries(audio-probe PRIVATE pthread m dl)
+  if(TARGET audio-probe)
+    target_link_libraries(audio-probe PRIVATE pthread m dl)
+  endif()
 endif()
 
 # A dedicated end-user desktop host. It is deliberately opt-in so device
@@ -1095,7 +1103,7 @@ if(ARDOR_BUILD_POG3_HEADROOM_PROBE)
   target_link_libraries(pedal-pog3-audition PRIVATE ardor_pog3 ${ALSA_LIBRARIES} Threads::Threads)
 endif()
 
-if(UNIX)
+if(UNIX AND ARDOR_BUILD_TESTS)
   add_executable(pedal-live-preview-smoke tests/live_preview_smoke.cpp)
   target_link_libraries(pedal-live-preview-smoke PRIVATE ardor_audio)
   add_test(NAME pedal-live-preview-smoke COMMAND pedal-live-preview-smoke)

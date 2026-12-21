@@ -7,6 +7,7 @@
 #define LV_USE_STDLIB_STRING LV_STDLIB_BUILTIN
 #define LV_USE_STDLIB_SPRINTF LV_STDLIB_BUILTIN
 #define LV_USE_FONT_COMPRESSED 1
+#define LV_USE_THORVG_INTERNAL 0
 
 #ifdef ARDOR_UI_BACKEND_FBDEV
 // Pi DSI framebuffer is RGB565; LVGL must render in the same format

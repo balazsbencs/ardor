@@ -41,6 +41,9 @@ image=${ARDOR_DOCKER_IMAGE:-ubuntu:24.04}
 output=${ARDOR_OUTPUT_IMAGE:-$repo_dir/sdcard.img}
 payload_output=${ARDOR_OUTPUT_PAYLOAD_DIR:-}
 download_dir=${ARDOR_BUILDROOT_DL_DIR:-}
+fetchcontent_dir=${ARDOR_FETCHCONTENT_DIR:-}
+rust_cache_dir=${ARDOR_RUST_CACHE_DIR:-}
+ccache_dir=${ARDOR_CCACHE_DIR:-}
 release_version=${ARDOR_RELEASE_VERSION:-0.0.0}
 release_commit=${ARDOR_RELEASE_COMMIT:-$(git -C "$repo_dir" rev-parse HEAD 2>/dev/null || echo unknown)}
 update_public_key=${ARDOR_UPDATE_PUBLIC_KEY_BASE64:-}
@@ -96,6 +99,26 @@ if [ -n "$download_dir" ]; then
   mkdir -p "$download_dir"
 fi
 
+resolve_cache_dir() {
+  dir=$1
+  case "$dir" in
+    /*) ;;
+    *) dir="$repo_dir/$dir" ;;
+  esac
+  mkdir -p "$dir"
+  printf '%s\n' "$dir"
+}
+
+if [ -n "$fetchcontent_dir" ]; then
+  fetchcontent_dir=$(resolve_cache_dir "$fetchcontent_dir")
+fi
+if [ -n "$rust_cache_dir" ]; then
+  rust_cache_dir=$(resolve_cache_dir "$rust_cache_dir")
+fi
+if [ -n "$ccache_dir" ]; then
+  ccache_dir=$(resolve_cache_dir "$ccache_dir")
+fi
+
 docker_host_raw=$(docker info --format '{{.Architecture}}') ||
   die "Docker daemon is unavailable"
 docker_host_arch=$(normalize_arch "$docker_host_raw")
@@ -114,7 +137,9 @@ fi
 [ "$image_arch" = "$docker_host_arch" ] ||
   die "Docker image architecture $image_arch does not match host $docker_host_arch"
 
-docker volume create "$volume" >/dev/null
+if [ "$volume" != "none" ]; then
+  docker volume create "$volume" >/dev/null
+fi
 
 staging="$repo_dir/.ardor-sdcard.img.$$.tmp"
 payload_staging="$repo_dir/.ardor-ota-payload.$$.tmp"
@@ -124,8 +149,11 @@ rm -f "$staging" "$output_tmp"
 rm -rf "$payload_staging"
 trap 'rm -f "$staging" "$output_tmp"; rm -rf "$payload_staging"' EXIT HUP INT TERM
 
-set -- docker run --rm \
-  -v "$volume:/buildroot" \
+set -- docker run --rm
+if [ "$volume" != "none" ]; then
+  set -- "$@" -v "$volume:/buildroot"
+fi
+set -- "$@" \
   -v "$repo_dir:/ardor" \
   -w /buildroot \
   -e FORCE_UNSAFE_CONFIGURE=1 \
@@ -155,6 +183,25 @@ if [ -n "$download_dir" ]; then
   set -- "$@" \
     -v "$download_dir:/buildroot-dl" \
     -e ARDOR_BUILDROOT_DL_DIR=/buildroot-dl
+fi
+
+if [ -n "$fetchcontent_dir" ]; then
+  set -- "$@" \
+    -v "$fetchcontent_dir:/ardor-cache/fetchcontent" \
+    -e ARDOR_FETCHCONTENT_BASE_DIR=/ardor-cache/fetchcontent
+fi
+
+if [ -n "$rust_cache_dir" ]; then
+  set -- "$@" \
+    -v "$rust_cache_dir:/ardor-cache/rust" \
+    -e ARDOR_CARGO_CACHE_DIR=/ardor-cache/rust/cargo \
+    -e ARDOR_RUST_TARGET_DIR=/ardor-cache/rust/target
+fi
+
+if [ -n "$ccache_dir" ]; then
+  set -- "$@" \
+    -v "$ccache_dir:/ardor-cache/ccache" \
+    -e ARDOR_CCACHE_DIR=/ardor-cache/ccache
 fi
 
 if [ -n "$wifi_config" ]; then
