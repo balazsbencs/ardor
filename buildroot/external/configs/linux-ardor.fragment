@@ -7,3 +7,8 @@ CONFIG_LEDS_GPIO=y
 # Boot directly in performance mode instead of waiting for S99ardor-pedal to
 # switch cpufreq governors after kernel init and coldplug have already run.
 CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE=y
+
+# Keep kernel preemption deterministic and allow adaptive tickless isolation
+# (nohz_full=2,3 / rcu_nocbs=2,3 in cmdline.txt) on the realtime audio cores.
+CONFIG_PREEMPT=y
+CONFIG_NO_HZ_FULL=y
