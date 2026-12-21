@@ -2,7 +2,12 @@
 
 All notable changes are generated from Conventional Commit messages.
 
-## [0.1.148](https://github.com/balazsbencs/ardor/compare/v0.1.146...v0.1.148) (2026-12-21)
+## [0.1.149](https://github.com/balazsbencs/ardor/compare/v0.1.146...v0.1.149) (2026-12-21)
+
+### Bug Fixes
+
+* **ci:** fix cached Buildroot base image env and kconfig stamp refresh ([21251a0](https://github.com/balazsbencs/ardor/commit/21251a0e7e36739c9124b2cebeb67e16f42d1f0f))
+* **clap:** harden AArch64 denormal guard and retry transient validator warning ([49686d5](https://github.com/balazsbencs/ardor/commit/49686d589f4d79f06d11b07b6e51e5031d2b2e71))
 
 ### Performance Improvements
 
