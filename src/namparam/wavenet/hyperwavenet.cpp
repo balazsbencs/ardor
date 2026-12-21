@@ -238,6 +238,13 @@ void HyperWaveNet::process(NAM_SAMPLE** input, NAM_SAMPLE** output, const int nu
   else WaveNet::process(input, output, num_frames);
 }
 
+void HyperWaveNet::prewarm(const NAM_SAMPLE* constantInput, NAM_SAMPLE* constantOutput)
+{
+  // Bypass WaveNet's static-weight prewarm cache so dynamic hypernet-conditioned
+  // weights (and optional _inference / _fast_a2 delegates) are always applied via process().
+  DSP::prewarm(constantInput, constantOutput);
+}
+
 int HyperWaveNet::GetPrewarmSamples() {
   if (_inference) return _inference->GetPrewarmSamples();
   return _fast_a2 ? _fast_a2->GetPrewarmSamples() : WaveNet::GetPrewarmSamples();

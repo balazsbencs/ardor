@@ -49,8 +49,11 @@ FetchContent_MakeAvailable(miniaudio)
 
 FetchContent_Declare(
   NeuralAmpModelerCore
-  GIT_REPOSITORY https://github.com/sdatkinson/NeuralAmpModelerCore.git
-  GIT_TAG 4c0ee78b71abd5eb20aec58562e7540f43caac3b
+  # Fork of sdatkinson/NeuralAmpModelerCore v0.7.0 (98e6836) with upstream PRs
+  # #360 (NEON LSTM), #363 (block-batched gating/blending), #365 (NEON
+  # activations/PReLU), #366 (NEON Conv1D), and #369 (fused NEON A2 ch3/ch8).
+  GIT_REPOSITORY https://github.com/balazsbencs/NeuralAmpModelerCore.git
+  GIT_TAG bedeea5aa5494301dbd8673b4fd8d1048508655b
   GIT_SUBMODULES_RECURSE TRUE
   SOURCE_SUBDIR cmake-do-not-add
 )
@@ -85,7 +88,12 @@ endif()
 file(GLOB NAM_SOURCES
   ${neuralampmodelercore_SOURCE_DIR}/NAM/*.cpp
   ${neuralampmodelercore_SOURCE_DIR}/NAM/*/*.cpp
+  ${neuralampmodelercore_SOURCE_DIR}/NAM/*/*/*.cpp
 )
+# Buildroot supplies -O2 even for Release. NAM's NEON kernels rely on -O3
+# unrolling/inlining under ordinary IEEE floating-point rules (no fast-math).
+set_property(SOURCE ${NAM_SOURCES} APPEND PROPERTY
+  COMPILE_OPTIONS "$<$<AND:$<CONFIG:Release>,$<CXX_COMPILER_ID:GNU,Clang>>:-O3>")
 
 # Ardor-maintained hosted Daisy FX sources. This is a source-only copy; no
 # upstream CMake module is included or linked.
