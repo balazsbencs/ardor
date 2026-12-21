@@ -113,8 +113,17 @@ seed_missing_tree() {
 }
 
 seed_missing_assets() {
+  stamp="$DATA_ROOT/.assets-seeded-release"
+  if [ -r /etc/ardor-release.json ] && [ -r "$stamp" ] \
+     && cmp -s /etc/ardor-release.json "$stamp" \
+     && [ -d "$DATA_ROOT/assets" ] && [ -d "$DATA_ROOT/models" ]; then
+    return 0
+  fi
   seed_missing_tree /usr/share/ardor-pedal/assets "$DATA_ROOT/assets"
   seed_missing_tree /usr/share/ardor-pedal/models "$DATA_ROOT/models"
+  if [ -r /etc/ardor-release.json ]; then
+    cp /etc/ardor-release.json "$stamp" 2>/dev/null || true
+  fi
 }
 
 touchscreen_ready() {
