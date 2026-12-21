@@ -2,6 +2,12 @@
 
 All notable changes are generated from Conventional Commit messages.
 
+## [0.1.146](https://github.com/balazsbencs/ardor/compare/v0.1.145...v0.1.146) (2026-12-21)
+
+### Bug Fixes
+
+* **control:** detect ADS1115 expression ADC under ti-ads1015 IIO name ([05ffa96](https://github.com/balazsbencs/ardor/commit/05ffa968609279ea7df7a140348f2a726afa8c26))
+
 ## [0.1.145](https://github.com/balazsbencs/ardor/compare/v0.1.144...v0.1.145) (2026-12-18)
 
 ### Bug Fixes
