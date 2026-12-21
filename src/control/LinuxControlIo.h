@@ -30,7 +30,13 @@ public:
   bool readRaw(int& raw);
   void close();
 
-  static std::filesystem::path findIioDevice(std::string_view deviceName = "ads1115");
+  // Finds a matching IIO device under `root` exposing `in_voltage0_raw`.
+  // When `deviceName` is empty, matches the TI ADS1115/ADS1015 driver
+  // ("ads1115" or "ads1015", since Linux's ti-ads1015 driver reports name
+  // "ads1015" for ADS1115 chips as well).
+  static std::filesystem::path findIioDevice(
+    std::string_view deviceName = {},
+    const std::filesystem::path& root = "/sys/bus/iio/devices");
 
 private:
   int fd_ = -1;
