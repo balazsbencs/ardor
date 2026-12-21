@@ -20,6 +20,8 @@ dtparam=audio=off
 dtparam=i2c_arm=on
 dtparam=i2s=on
 dtoverlay=rpi-codeczero
+# For Ardor Audio A0, replace rpi-codeczero above with ardor-tac5212.
+#dtoverlay=ardor-tac5212
 # Control I/O companion: UART4 uses GPIO8 TX / GPIO9 RX. The MIDI clock
 # overlay makes userspace B38400 produce the physical MIDI rate of 31.25 kbaud.
 dtoverlay=uart4

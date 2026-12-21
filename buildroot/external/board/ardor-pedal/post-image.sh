@@ -110,14 +110,15 @@ fetch_firmware_blob() {
 fetch_firmware_blob start4.elf "${START4_SHA256}"
 fetch_firmware_blob fixup4.dat "${FIXUP4_SHA256}"
 
-# Compile the Ardor controls overlay. Missing hardware controls are an image
-# failure, not an optional degradation.
-dtc -@ -I dts -O dtb -o "${BOOT}/overlays/ardor-controls.dtbo" \
-    "${BOARD_DIR}/ardor-controls.dts"
-[ -s "${BOOT}/overlays/ardor-controls.dtbo" ] || {
-    echo "ERROR: ardor-controls.dtbo was not generated." >&2
-    exit 1
-}
+# Compile the Ardor overlays from their board sources.
+for ov in ardor-controls ardor-tac5212; do
+    dtc -@ -I dts -O dtb -o "${BOOT}/overlays/${ov}.dtbo" \
+        "${BOARD_DIR}/${ov}.dts"
+    [ -s "${BOOT}/overlays/${ov}.dtbo" ] || {
+        echo "ERROR: ${ov}.dtbo was not generated." >&2
+        exit 1
+    }
+done
 
 # Recompile version-sensitive overlays from the validated kernel source.
 KDIR="${BUILD_DIR}/linux-custom"
@@ -147,6 +148,7 @@ for required in \
     "${BOOT}/Image" \
     "${BOOT}/bcm2711-rpi-4-b.dtb" \
     "${BOOT}/overlays/ardor-controls.dtbo" \
+    "${BOOT}/overlays/ardor-tac5212.dtbo" \
     "${BOOT}/overlays/vc4-kms-dsi-ili9881-5inch.dtbo" \
     "${BINARIES}/rootfs.ext4" \
     "${BINARIES}/data.ext4"; do

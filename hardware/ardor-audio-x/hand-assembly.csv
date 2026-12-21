@@ -1,0 +1,15 @@
+Reference,Quantity,Part,Fit
+J1,1,2x20 female 2.54 mm extended height,Underside. Size for Pi connector clearance before choosing socket
+J2,1,B2B-PH-K-S,Guitar
+J3,1,B3B-PH-K-S,Line
+J4 J5,2,1x03 2.54 mm male,Optional headphone harness only
+J6 J7 J8 J9,4,1x02 2.54 mm male,Switches
+J201 J301,0,1x04 2.54 mm,Leave empty for probes
+J202,1,1x02 2.54 mm male,MIDI DIN
+J203,1,1x02 2.54 mm male,Case bond
+J302,1,1x03 2.54 mm male,Expression TRS
+JP301,1,2x03 2.54 mm male,Polarity
+JP302,1,1x03 2.54 mm male,Address
+JP301 JP302,3,2.54 mm shunt,Two polarity and one address
+JP303 JP304,0,1x02 2.54 mm,Leave open on Pi
+U201,1,onsemi H11L1M DIP-6 7.62 mm,Manual only. Catalogue C16587

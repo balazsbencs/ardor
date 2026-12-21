@@ -1,0 +1,5 @@
+(sym_lib_table
+(version 7)
+(lib (name "ArdorAudio") (type "KiCad") (uri "${KIPRJMOD}/ArdorAudio.kicad_sym") (options "") (descr "Ardor Audio symbols"))
+(lib (name "Ardor") (type "KiCad") (uri "${KIPRJMOD}/Ardor.kicad_sym") (options "") (descr "M1 symbols"))
+)
