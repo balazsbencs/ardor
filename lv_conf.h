@@ -12,6 +12,14 @@
 #ifdef ARDOR_UI_BACKEND_FBDEV
 // Pi DSI framebuffer is RGB565; LVGL must render in the same format
 #define LV_COLOR_DEPTH 16
+#if defined(__aarch64__) || defined(__ARM_NEON)
+#define LV_USE_DRAW_SW_ASM LV_DRAW_SW_ASM_NEON
+#endif
+// Trim unused software blenders from the mlockall()-pinned pedal binary.
+#define LV_DRAW_SW_SUPPORT_RGB565_SWAPPED 0
+#define LV_DRAW_SW_SUPPORT_L8 0
+#define LV_DRAW_SW_SUPPORT_AL88 0
+#define LV_DRAW_SW_SUPPORT_I1 0
 #else
 #define LV_COLOR_DEPTH 32
 #endif

@@ -52,6 +52,16 @@ private:
   lv_obj_t* detail_ = nullptr;
   lv_obj_t* approve_ = nullptr;
   lv_obj_t* reject_ = nullptr;
+#if defined(__linux__)
+  int inotifyFd_ = -1;
+  int rootWatch_ = -1;
+  int runtimeWatch_ = -1;
+  int cloudWatch_ = -1;
+  int localWatch_ = -1;
+  bool watchScanNeeded_ = true;
+  void refreshWatches();
+  bool consumeWatchEvents();
+#endif
 };
 
 } // namespace ardor

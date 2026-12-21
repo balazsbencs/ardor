@@ -3,6 +3,12 @@
 
 #include <fstream>
 #include <system_error>
+#if defined(__linux__)
+#include <array>
+#include <cerrno>
+#include <sys/inotify.h>
+#include <unistd.h>
+#endif
 
 #include <nlohmann/json.hpp>
 
@@ -64,12 +70,79 @@ CloudClaimOverlay::CloudClaimOverlay(std::filesystem::path dataRoot)
     factoryPendingPath_(localDirectory_ / "factory-reset.json"),
     factoryDecisionPath_(localDirectory_ / "factory-reset-decision.json")
 {
+#if defined(__linux__)
+  inotifyFd_ = ::inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+  refreshWatches();
+#endif
 }
 
 CloudClaimOverlay::~CloudClaimOverlay()
 {
   hide();
+#if defined(__linux__)
+  if (inotifyFd_ >= 0) {
+    ::close(inotifyFd_);
+    inotifyFd_ = -1;
+  }
+#endif
 }
+
+#if defined(__linux__)
+void CloudClaimOverlay::refreshWatches()
+{
+  if (inotifyFd_ < 0) return;
+  constexpr uint32_t kDirMask =
+    IN_CREATE | IN_MOVED_TO | IN_CLOSE_WRITE | IN_DELETE | IN_MOVED_FROM
+    | IN_DELETE_SELF | IN_MOVE_SELF;
+  const auto attach = [&](int& wd, const std::filesystem::path& path) {
+    if (wd >= 0) return;
+    std::error_code ec;
+    if (!std::filesystem::is_directory(path, ec)) return;
+    wd = ::inotify_add_watch(inotifyFd_, path.c_str(), kDirMask);
+    if (wd >= 0) watchScanNeeded_ = true;
+  };
+  const auto runtimeDir = directory_.parent_path();
+  attach(rootWatch_, runtimeDir.parent_path());
+  attach(runtimeWatch_, runtimeDir);
+  attach(cloudWatch_, directory_);
+  attach(localWatch_, localDirectory_);
+}
+
+bool CloudClaimOverlay::consumeWatchEvents()
+{
+  if (inotifyFd_ < 0) return true;
+  bool changed = watchScanNeeded_;
+  watchScanNeeded_ = false;
+  alignas(struct inotify_event) std::array<char, 2048> buffer{};
+  for (;;) {
+    const ssize_t bytes = ::read(inotifyFd_, buffer.data(), buffer.size());
+    if (bytes <= 0) {
+      if (bytes < 0 && errno == EINTR) continue;
+      break;
+    }
+    changed = true;
+    ssize_t offset = 0;
+    while (offset < bytes) {
+      const auto* event = reinterpret_cast<const struct inotify_event*>(buffer.data() + offset);
+      if (event->mask & (IN_IGNORED | IN_DELETE_SELF | IN_MOVE_SELF)) {
+        if (event->wd == rootWatch_) rootWatch_ = -1;
+        if (event->wd == runtimeWatch_) runtimeWatch_ = -1;
+        if (event->wd == cloudWatch_) cloudWatch_ = -1;
+        if (event->wd == localWatch_) localWatch_ = -1;
+      }
+      offset += static_cast<ssize_t>(sizeof(struct inotify_event) + event->len);
+    }
+  }
+  if (changed || cloudWatch_ < 0 || localWatch_ < 0) {
+    refreshWatches();
+    if (watchScanNeeded_) {
+      watchScanNeeded_ = false;
+      changed = true;
+    }
+  }
+  return changed;
+}
+#endif
 
 void CloudClaimOverlay::poll()
 {
@@ -77,7 +150,21 @@ void CloudClaimOverlay::poll()
   if (now < nextPoll_) return;
   nextPoll_ = now + std::chrono::milliseconds(250);
 
-  const auto factory = readObject(factoryPendingPath_);
+#if defined(__linux__)
+  if (inotifyFd_ >= 0 && !consumeWatchEvents()) {
+    return;
+  }
+#endif
+
+  std::error_code ec;
+  const bool hasCloudDir = std::filesystem::is_directory(directory_, ec);
+  const bool hasLocalDir = std::filesystem::is_directory(localDirectory_, ec);
+  if (!hasCloudDir && !hasLocalDir) {
+    hide();
+    return;
+  }
+
+  const auto factory = hasLocalDir ? readObject(factoryPendingPath_) : nlohmann::json::object();
   if (factory.value("version", 0) == 1) {
     const auto resetId = factory.value("resetId", std::string{});
     if (!resetId.empty()) {
@@ -95,7 +182,7 @@ void CloudClaimOverlay::poll()
     }
   }
 
-  const auto pending = readObject(pendingPath_);
+  const auto pending = hasCloudDir ? readObject(pendingPath_) : nlohmann::json::object();
   if (pending.value("version", 0) == 1) {
     const auto flowId = pending.value("claimFlowId", std::string{});
     const auto accountName = pending.value("accountDisplayName", std::string{});
@@ -114,7 +201,7 @@ void CloudClaimOverlay::poll()
     }
   }
 
-  const auto code = readObject(codePath_);
+  const auto code = hasCloudDir ? readObject(codePath_) : nlohmann::json::object();
   if (code.value("version", 0) == 1) {
     const auto flowId = code.value("claimFlowId", std::string{});
     const auto manualCode = code.value("manualCode", std::string{});
@@ -126,7 +213,7 @@ void CloudClaimOverlay::poll()
     }
   }
 
-  const auto setup = readObject(localSetupPath_);
+  const auto setup = hasLocalDir ? readObject(localSetupPath_) : nlohmann::json::object();
   if (setup.value("version", 0) == 1) {
     const auto setupId = setup.value("setupId", std::string{});
     const auto manualCode = setup.value("manualCode", std::string{});
