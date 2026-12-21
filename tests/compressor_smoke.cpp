@@ -1,5 +1,6 @@
 #include "dynamics/CompressorProcessor.h"
 
+#include <array>
 #include <cmath>
 #include <stdexcept>
 #include <string>
@@ -97,4 +98,64 @@ int main()
   nlohmann::json invalid = settings;
   invalid["detector"] = "unknown";
   require(!compressor.configure(invalid, 48000.0f, error), "invalid detector rejected");
+
+  // Switching from stereo (with a louder right channel driving gain reduction)
+  // to mono blocks must preserve the right channel's release envelope instead
+  // of snapping gain immediately to the quieter left channel.
+  for (const char* detectorName : {"peak", "rms"}) {
+    nlohmann::json releaseSettings = settings;
+    releaseSettings["detector"] = detectorName;
+    releaseSettings["release_ms"] = 120.0f;
+
+    ardor::CompressorProcessor blockComp;
+    ardor::CompressorProcessor refComp;
+    require(blockComp.configure(releaseSettings, 48000.0f, error), error);
+    require(refComp.configure(releaseSettings, 48000.0f, error), error);
+
+    std::array<float, 64> inL{};
+    std::array<float, 64> inR{};
+    std::array<float, 64> outL{};
+    std::array<float, 64> outR{};
+
+    // Charge right detector heavily while left stays silent.
+    for (int blk = 0; blk < 16; ++blk) {
+      for (std::size_t i = 0; i < inL.size(); ++i) {
+        inL[i] = 0.0f;
+        inR[i] = ((blk * 64 + static_cast<int>(i)) % 2 == 0) ? 1.0f : -1.0f;
+        (void)refComp.process({inL[i], inR[i]});
+      }
+      blockComp.processBlock(inL.data(), inR.data(), outL.data(), outR.data(), inL.size(), true);
+    }
+    require(blockComp.currentGainReductionDb() < -10.0f,
+            std::string(detectorName) + " right-heavy stereo input must engage heavy gain reduction");
+
+    // Switch to quiet mono blocks and verify release matches the scalar
+    // stereo-linked reference across the entire release and after settling.
+    float firstMonoGr = 0.0f;
+    float settledMonoGr = 0.0f;
+    for (int blk = 0; blk < 250; ++blk) {
+      for (std::size_t i = 0; i < inL.size(); ++i) {
+        const float sample = ((blk * 64 + static_cast<int>(i)) % 2 == 0) ? 0.01f : -0.01f;
+        inL[i] = sample;
+        inR[i] = sample;
+      }
+      blockComp.processBlock(inL.data(), inR.data(), outL.data(), outR.data(), inL.size(), false);
+      for (std::size_t i = 0; i < inL.size(); ++i) {
+        const auto ref = refComp.process({inL[i], inR[i]});
+        require(std::fabs(outL[i] - ref.left) < 1.0e-4f
+                  && std::fabs(outR[i] - ref.right) < 1.0e-4f,
+                std::string(detectorName)
+                  + " stereo-to-mono release must match stereo-linked reference on block "
+                  + std::to_string(blk));
+      }
+      if (blk == 0) firstMonoGr = blockComp.currentGainReductionDb();
+      if (blk == 249) settledMonoGr = blockComp.currentGainReductionDb();
+    }
+    require(firstMonoGr < -10.0f,
+            std::string(detectorName)
+              + " first mono block after stereo must preserve right-channel gain reduction");
+    require(settledMonoGr > firstMonoGr + 8.0f,
+            std::string(detectorName)
+              + " mono release must smoothly restore gain after stereo-to-mono switch");
+  }
 }

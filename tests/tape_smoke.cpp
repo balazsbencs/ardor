@@ -535,6 +535,44 @@ void testToneControlsCanUpdateWhileProcessing()
   }
 }
 
+void testDriveSmoothingConvergesExactly()
+{
+  auto scalarTape = makeTape({{"drive", 0.0f}});
+  auto blockTape = makeTape({{"drive", 0.0f}});
+  require(scalarTape.setParameterTarget("drive", 12.0f), "set scalar drive to 12 dB");
+  require(blockTape.setParameterTarget("drive", 12.0f), "set block drive to 12 dB");
+
+  std::array<float, 64> in{};
+  std::array<float, 64> outL{};
+  std::array<float, 64> outR{};
+  in.fill(0.1f);
+  for (std::size_t blk = 0; blk < 1500; ++blk) { // 96,000 samples = 2 s at 48 kHz
+    for (std::size_t i = 0; i < in.size(); ++i) {
+      const auto out = scalarTape.process({in[i], in[i]});
+      require(std::isfinite(out.left) && std::isfinite(out.right),
+              "scalar drive convergence must stay finite");
+    }
+    blockTape.processBlock(in.data(), in.data(), outL.data(), outR.data(), in.size(), false);
+    require(std::isfinite(outL[0]) && std::isfinite(outR[0]),
+            "block drive convergence must stay finite");
+  }
+  require(scalarTape.currentDriveDb() == 12.0f,
+          "scalar tape drive must snap to exact target 12 dB instead of stalling");
+  require(blockTape.currentDriveDb() == 12.0f,
+          "block tape drive must snap to exact target 12 dB instead of stalling");
+
+  require(scalarTape.setParameterTarget("drive", -12.0f), "set scalar drive to -12 dB");
+  require(blockTape.setParameterTarget("drive", -12.0f), "set block drive to -12 dB");
+  for (std::size_t blk = 0; blk < 1500; ++blk) {
+    for (std::size_t i = 0; i < in.size(); ++i) (void)scalarTape.process({in[i], in[i]});
+    blockTape.processBlock(in.data(), in.data(), outL.data(), outR.data(), in.size(), true);
+  }
+  require(scalarTape.currentDriveDb() == -12.0f,
+          "scalar tape drive must snap to exact target -12 dB");
+  require(blockTape.currentDriveDb() == -12.0f,
+          "block tape drive must snap to exact target -12 dB");
+}
+
 } // namespace
 
 int main()
@@ -557,6 +595,7 @@ int main()
     testResetReturnsToConstructedState();
     testRejectsBadConfiguration();
     testToneControlsCanUpdateWhileProcessing();
+    testDriveSmoothingConvergesExactly();
   } catch (const std::exception& error) {
     std::fprintf(stderr, "tape smoke failed: %s\n", error.what());
     return 1;

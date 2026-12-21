@@ -357,6 +357,19 @@ float TapeProcessor::readDry(const std::array<float, kDryBufferSize>& buffer) co
   return buffer[(dryWrite_ + kDryBufferSize - 1U - kBlockLatency) & kDryBufferMask];
 }
 
+void TapeProcessor::advanceDriveSmoothing()
+{
+  if (driveDb_ == driveDbTarget_) return;
+  const float next = driveDb_ + smoothing_ * (driveDbTarget_ - driveDb_);
+  if (next == driveDb_ || std::fabs(driveDbTarget_ - next) < 1.0e-5f) {
+    driveDb_ = driveDbTarget_;
+  } else {
+    driveDb_ = next;
+  }
+  driveGain_ = std::pow(10.0f, driveDb_ / 20.0f);
+  makeup_ = driveMakeup(driveDb_);
+}
+
 StereoSample TapeProcessor::process(StereoSample input)
 {
   refreshLiveParameters();
@@ -364,12 +377,7 @@ StereoSample TapeProcessor::process(StereoSample input)
     right_ = left_;
     lastBlockStereo_ = true;
   }
-  if (driveDb_ != driveDbTarget_) {
-    driveDb_ += smoothing_ * (driveDbTarget_ - driveDb_);
-    if (std::fabs(driveDbTarget_ - driveDb_) < 1.0e-5f) driveDb_ = driveDbTarget_;
-    driveGain_ = std::pow(10.0f, driveDb_ / 20.0f);
-    makeup_ = driveMakeup(driveDb_);
-  }
+  advanceDriveSmoothing();
   mix_ += smoothing_ * (mixTarget_ - mix_);
   output_ += smoothing_ * (outputTarget_ - output_);
 
@@ -403,12 +411,7 @@ void TapeProcessor::processBlock(const float* inputLeft, const float* inputRight
   }
 
   for (std::size_t i = 0; i < frames; ++i) {
-    if (driveDb_ != driveDbTarget_) {
-      driveDb_ += smoothing_ * (driveDbTarget_ - driveDb_);
-      if (std::fabs(driveDbTarget_ - driveDb_) < 1.0e-5f) driveDb_ = driveDbTarget_;
-      driveGain_ = std::pow(10.0f, driveDb_ / 20.0f);
-      makeup_ = driveMakeup(driveDb_);
-    }
+    advanceDriveSmoothing();
     mix_ += smoothing_ * (mixTarget_ - mix_);
     output_ += smoothing_ * (outputTarget_ - output_);
 

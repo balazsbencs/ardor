@@ -57,6 +57,7 @@ public:
 
   // Exactly this many frames, not approximately. See kWetTrim below.
   std::size_t latencyFrames() const noexcept { return kBlockLatency; }
+  float currentDriveDb() const noexcept { return driveDb_; }
 
 private:
   TapeProcessor(const TapeProcessor&) = delete;
@@ -169,6 +170,7 @@ private:
 
   void rebuildFilters(bool resetMagnetics = false);
   void refreshLiveParameters() noexcept;
+  void advanceDriveSmoothing();
   void calibrateDriveMakeup();
   float driveMakeup(float driveDb) const;
   TapeHysteresis::Parameters solverParameters() const;

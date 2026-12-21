@@ -59,8 +59,10 @@ private:
   int cloudWatch_ = -1;
   int localWatch_ = -1;
   bool watchScanNeeded_ = true;
-  void refreshWatches();
+  bool watchAttachmentFailed_ = false;
+  bool refreshWatches();
   bool consumeWatchEvents();
+  bool fullyWatched() const noexcept;
 #endif
 };
 
