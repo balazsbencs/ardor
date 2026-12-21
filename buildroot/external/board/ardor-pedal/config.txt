@@ -1,6 +1,9 @@
 kernel=Image
 arm_64bit=1
 enable_uart=1
+# Disable unused onboard Bluetooth so S10udev skips hci_uart/firmware probing
+# and PL011 stays on ttyAMA0 for cmdline.txt's console=ttyAMA0,115200.
+dtoverlay=disable-bt
 # Run at full clock during boot and skip the default firmware boot delay.
 boot_delay=0
 initial_turbo=30

@@ -149,7 +149,7 @@ restore_touchscreen() {
 run_supervised() {
   # Leave the splash's final frame in place until LVGL paints over it.
   # Only invoke stop when migrating from the old continuously animated splash.
-  [ -f /var/run/ardor-splash.pid ] && /etc/init.d/S01ardor-splash stop 2>/dev/null || true
+  [ -f /var/run/ardor-splash.pid ] && /etc/init.d/S20ardor-splash stop 2>/dev/null || true
 
   # Silence the framebuffer console so it stops drawing over the LVGL UI.
   # Do NOT unbind vtcon: dropping fbcon releases the DRM pipe and freezes

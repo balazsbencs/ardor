@@ -239,7 +239,7 @@ on the writable `/opt/ardor-pedal` data partition.
 Connect to the known development device:
 
 ```sh
-ssh root@192.168.88.18
+ssh root@192.168.88.12
 ```
 
 On the Pi, verify services, storage, and audio devices:
@@ -318,10 +318,10 @@ to the SD card can recover this credential.
 Run these from the Mac. They do not modify assets or presets:
 
 ```sh
-curl -fsS http://192.168.88.18:8080/api/device | jq .
-curl -fsS http://192.168.88.18:8080/api/auth/status | jq .
+curl -fsS http://192.168.88.12:8080/api/device | jq .
+curl -fsS http://192.168.88.12:8080/api/auth/status | jq .
 curl -sS -o /tmp/ardor-protected.json -w '%{http_code}\n' \
-  http://192.168.88.18:8080/api/presets
+  http://192.168.88.12:8080/api/presets
 jq -e '.error == "unauthorized"' /tmp/ardor-protected.json
 ```
 
@@ -336,7 +336,7 @@ Rebuild and deploy both `/usr/bin/ardor-pedal` and
 `/usr/bin/ardor-managerd`, including the embedded browser manager:
 
 ```sh
-./scripts/deploy-lan.sh 192.168.88.18
+./scripts/deploy-lan.sh 192.168.88.12
 ```
 
 This command requires a Buildroot volume initialized by `scripts/build-image.sh`,
@@ -362,7 +362,7 @@ your network, select another mirror for the deployment, for example:
 
 ```sh
 ARDOR_APT_MIRROR=http://hu.archive.ubuntu.com/ubuntu \
-  ./scripts/deploy-lan.sh 192.168.88.18
+  ./scripts/deploy-lan.sh 192.168.88.12
 ```
 
 Use `ARDOR_SKIP_BUILD=1` only when both repository-root binaries already exist.

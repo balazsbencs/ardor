@@ -38,8 +38,9 @@ endif
 ARDOR_PEDAL_MAKE_OPTS = pedal-poc ardor-splash
 
 define ARDOR_PEDAL_INSTALL_INIT_SYSV
-	$(INSTALL) -D -m 0755 $(BR2_EXTERNAL_ARDOR_PEDAL_PATH)/package/ardor-pedal/S01ardor-splash \
-		$(TARGET_DIR)/etc/init.d/S01ardor-splash
+	$(RM) $(TARGET_DIR)/etc/init.d/S01ardor-splash
+	$(INSTALL) -D -m 0755 $(BR2_EXTERNAL_ARDOR_PEDAL_PATH)/package/ardor-pedal/S20ardor-splash \
+		$(TARGET_DIR)/etc/init.d/S20ardor-splash
 	$(INSTALL) -D -m 0755 $(BR2_EXTERNAL_ARDOR_PEDAL_PATH)/package/ardor-pedal/S99ardor-pedal \
 		$(TARGET_DIR)/etc/init.d/S99ardor-pedal
 endef
