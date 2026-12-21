@@ -40,7 +40,9 @@
 #if defined(__linux__)
 #include <cerrno>
 #include <cstring>
+#include <sys/inotify.h>
 #include <sys/mman.h>
+#include <unistd.h>
 #endif
 #include <chrono>
 #include <csignal>
@@ -270,6 +272,92 @@ int printDevices(bool alsaExclusive)
   ma_context_uninit(&context);
   return 0;
 }
+
+#if defined(__linux__)
+class RuntimeCommandWatcher {
+public:
+  explicit RuntimeCommandWatcher(const std::filesystem::path& runtimeDir)
+    : runtimeDir_(runtimeDir),
+      commandsDir_(runtimeDir / "commands"),
+      liveCommandsDir_(runtimeDir / "live-commands")
+  {
+    fd_ = ::inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+    attachWatches();
+  }
+
+  ~RuntimeCommandWatcher()
+  {
+    if (fd_ >= 0) ::close(fd_);
+  }
+
+  RuntimeCommandWatcher(const RuntimeCommandWatcher&) = delete;
+  RuntimeCommandWatcher& operator=(const RuntimeCommandWatcher&) = delete;
+
+  bool shouldConsume()
+  {
+    if (fd_ < 0) return true;
+    bool triggered = initialScan_;
+    initialScan_ = false;
+    alignas(struct inotify_event) std::array<char, 2048> buffer{};
+    for (;;) {
+      const ssize_t bytes = ::read(fd_, buffer.data(), buffer.size());
+      if (bytes <= 0) {
+        if (bytes < 0 && errno == EINTR) continue;
+        break;
+      }
+      triggered = true;
+      ssize_t offset = 0;
+      while (offset < bytes) {
+        const auto* event = reinterpret_cast<const struct inotify_event*>(buffer.data() + offset);
+        if (event->mask & (IN_IGNORED | IN_DELETE_SELF | IN_MOVE_SELF)) {
+          if (event->wd == runtimeWatch_) runtimeWatch_ = -1;
+          if (event->wd == commandsWatch_) commandsWatch_ = -1;
+          if (event->wd == liveCommandsWatch_) liveCommandsWatch_ = -1;
+        }
+        offset += static_cast<ssize_t>(sizeof(struct inotify_event) + event->len);
+      }
+    }
+    if (triggered || commandsWatch_ < 0 || liveCommandsWatch_ < 0) {
+      if (attachWatches()) triggered = true;
+    }
+    return triggered;
+  }
+
+  bool fullyWatched() const noexcept
+  {
+    return fd_ >= 0 && commandsWatch_ >= 0 && liveCommandsWatch_ >= 0;
+  }
+
+private:
+  bool attachWatches()
+  {
+    if (fd_ < 0) return false;
+    bool newlyAttached = false;
+    constexpr uint32_t kMask =
+      IN_CREATE | IN_MOVED_TO | IN_CLOSE_WRITE | IN_DELETE_SELF | IN_MOVE_SELF;
+    const auto attach = [&](int& wd, const std::filesystem::path& path) {
+      if (wd >= 0) return;
+      std::error_code ec;
+      if (!std::filesystem::is_directory(path, ec)) return;
+      wd = ::inotify_add_watch(fd_, path.c_str(), kMask);
+      if (wd >= 0) newlyAttached = true;
+    };
+    attach(runtimeWatch_, runtimeDir_);
+    attach(commandsWatch_, commandsDir_);
+    attach(liveCommandsWatch_, liveCommandsDir_);
+    return newlyAttached;
+  }
+
+  std::filesystem::path runtimeDir_;
+  std::filesystem::path commandsDir_;
+  std::filesystem::path liveCommandsDir_;
+  int fd_ = -1;
+  int runtimeWatch_ = -1;
+  int commandsWatch_ = -1;
+  int liveCommandsWatch_ = -1;
+  bool initialScan_ = true;
+};
+#endif
 
 } // namespace
 
@@ -1193,6 +1281,9 @@ int main(int argc, char** argv)
       }
 #endif
       auto nextRuntimeCommandPoll = std::chrono::steady_clock::now();
+#if defined(__linux__)
+      RuntimeCommandWatcher runtimeCommandWatcher(runtimeDir);
+#endif
       std::string requestedApplyId;
       std::string requestedApplySceneId;
       std::string requestedApplyRevision;
@@ -2132,8 +2223,15 @@ int main(int argc, char** argv)
           }
 #endif
         }
+#if defined(__linux__)
+        const bool commandReady = runtimeCommandWatcher.shouldConsume()
+          || (!runtimeCommandWatcher.fullyWatched() && now >= nextRuntimeCommandPoll);
+        if (commandReady) {
+          nextRuntimeCommandPoll = now + std::chrono::milliseconds(100);
+#else
         if (now >= nextRuntimeCommandPoll) {
           nextRuntimeCommandPoll = now + std::chrono::milliseconds(25);
+#endif
           bool reloadAssets = false;
           for (const auto& command : ardor::consumeRuntimeCommandsAt(runtimeDir)) {
             if (command.type == ardor::RuntimeCommandType::ReloadAssets) {

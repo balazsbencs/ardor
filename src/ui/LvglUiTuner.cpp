@@ -118,32 +118,63 @@ void LvglUi::syncTunerView(UiState& state)
   if (!tunerNoteLabel_ || !tunerNeedle_) return;
   const auto& tuner = state.tuner;
   const auto centreGuidance = [this](const char* guidance, std::uint32_t color) {
-    lv_label_set_text(tunerGuidanceLabel_, guidance);
-    lv_obj_set_style_text_color(tunerGuidanceLabel_, lv_color_hex(color), 0);
-    lv_obj_set_x(tunerGuidanceLabel_,
-                 (kDesignWidth - lb::textWidth(lb::type::controlLabel, guidance)) / 2);
+    if (setLabelTextIfChanged(tunerGuidanceLabel_, guidance)) {
+      lv_obj_set_x(tunerGuidanceLabel_,
+                   (kDesignWidth - lb::textWidth(lb::type::controlLabel, guidance)) / 2);
+    }
+    const auto hex = lv_color_hex(color);
+    if (!lv_color_eq(lv_obj_get_style_text_color(tunerGuidanceLabel_, LV_PART_MAIN), hex)) {
+      lv_obj_set_style_text_color(tunerGuidanceLabel_, hex, 0);
+    }
   };
   const auto styleVerdicts = [this](int active, std::uint32_t color) {
     for (std::size_t i = 0; i < tunerVerdictLamps_.size(); ++i) {
       lv_obj_t* cell = tunerVerdictLamps_[i];
       if (!cell) continue;
       const bool on = static_cast<int>(i) == active;
-      lv_obj_set_style_bg_color(cell, lv_color_hex(on ? plateHi : panel), 0);
-      lv_obj_set_style_text_color(lb::buttonLabel(cell), lv_color_hex(on ? text : disabled), 0);
-      lv_obj_set_style_bg_color(lv_obj_get_child(cell, 1), lv_color_hex(on ? color : rule), 0);
+      const auto bgColor = lv_color_hex(on ? plateHi : panel);
+      if (!lv_color_eq(lv_obj_get_style_bg_color(cell, LV_PART_MAIN), bgColor)) {
+        lv_obj_set_style_bg_color(cell, bgColor, 0);
+      }
+      lv_obj_t* lbl = lb::buttonLabel(cell);
+      const auto inkColor = lv_color_hex(on ? text : disabled);
+      if (!lv_color_eq(lv_obj_get_style_text_color(lbl, LV_PART_MAIN), inkColor)) {
+        lv_obj_set_style_text_color(lbl, inkColor, 0);
+      }
+      lv_obj_t* foot = lv_obj_get_child(cell, 1);
+      const auto footColor = lv_color_hex(on ? color : rule);
+      if (!lv_color_eq(lv_obj_get_style_bg_color(foot, LV_PART_MAIN), footColor)) {
+        lv_obj_set_style_bg_color(foot, footColor, 0);
+      }
+    }
+  };
+  const auto setColorIfChanged = [](lv_obj_t* obj, std::uint32_t hex, bool border, bool textColor) {
+    const auto color = lv_color_hex(hex);
+    if (textColor) {
+      if (!lv_color_eq(lv_obj_get_style_text_color(obj, LV_PART_MAIN), color)) {
+        lv_obj_set_style_text_color(obj, color, 0);
+      }
+    } else if (border) {
+      if (!lv_color_eq(lv_obj_get_style_border_color(obj, LV_PART_MAIN), color)) {
+        lv_obj_set_style_border_color(obj, color, 0);
+      }
+    } else {
+      if (!lv_color_eq(lv_obj_get_style_bg_color(obj, LV_PART_MAIN), color)) {
+        lv_obj_set_style_bg_color(obj, color, 0);
+      }
     }
   };
   if (!tuner.signalDetected) {
-    lv_label_set_text(tunerNoteLabel_, "--");
-    lv_label_set_text(tunerFrequencyLabel_, "PLAY A STRING");
-    lv_label_set_text(tunerCentsLabel_, "");
+    setLabelTextIfChanged(tunerNoteLabel_, "--");
+    setLabelTextIfChanged(tunerFrequencyLabel_, "PLAY A STRING");
+    setLabelTextIfChanged(tunerCentsLabel_, "");
     centreGuidance("PLAY A STRING", disabled);
     styleVerdicts(-1, rule);
-    lv_obj_set_style_bg_color(tunerPlate_, lv_color_hex(panel), 0);
-    lv_obj_set_style_border_color(tunerPlate_, lv_color_hex(rule), 0);
-    lv_obj_set_style_text_color(tunerNoteLabel_, lv_color_hex(disabled), 0);
-    lv_obj_set_style_text_color(tunerFrequencyLabel_, lv_color_hex(muted), 0);
-    lv_obj_add_flag(tunerNeedle_, LV_OBJ_FLAG_HIDDEN);
+    setColorIfChanged(tunerPlate_, panel, false, false);
+    setColorIfChanged(tunerPlate_, rule, true, false);
+    setColorIfChanged(tunerNoteLabel_, disabled, false, true);
+    setColorIfChanged(tunerFrequencyLabel_, muted, false, true);
+    setHiddenIfChanged(tunerNeedle_, true);
     return;
   }
 
@@ -152,9 +183,9 @@ void LvglUi::syncTunerView(UiState& state)
   std::snprintf(note, sizeof(note), "%s%d", tuner.note.c_str(), tuner.octave);
   std::snprintf(detail, sizeof(detail), "%.1f HZ  \xC2\xB7  %+.1f CENTS", tuner.frequencyHz,
                 tuner.cents);
-  lv_label_set_text(tunerNoteLabel_, note);
-  lv_label_set_text(tunerFrequencyLabel_, detail);
-  lv_label_set_text(tunerCentsLabel_, detail);
+  setLabelTextIfChanged(tunerNoteLabel_, note);
+  setLabelTextIfChanged(tunerFrequencyLabel_, detail);
+  setLabelTextIfChanged(tunerCentsLabel_, detail);
 
   const float absoluteCents = std::fabs(tuner.cents);
   const bool inTune = absoluteCents <= 3.0f;
@@ -162,15 +193,17 @@ void LvglUi::syncTunerView(UiState& state)
   centreGuidance(inTune ? "IN TUNE" : (tuner.cents < 0.0f ? "FLAT  -  TUNE UP" : "SHARP  -  TUNE DOWN"),
                  inTune ? text : color);
   styleVerdicts(inTune ? 1 : (tuner.cents < 0.0f ? 0 : 2), color);
-  lv_obj_set_style_bg_color(tunerPlate_, lv_color_hex(inTune ? lamp : panel), 0);
-  lv_obj_set_style_border_color(tunerPlate_, lv_color_hex(inTune ? lamp : rule), 0);
-  lv_obj_set_style_text_color(tunerNoteLabel_, lv_color_hex(inTune ? lampInk : text), 0);
-  lv_obj_set_style_text_color(tunerFrequencyLabel_, lv_color_hex(inTune ? lampInk : muted), 0);
-  lv_obj_set_style_bg_color(tunerNeedle_, lv_color_hex(inTune ? text : color), 0);
+  setColorIfChanged(tunerPlate_, inTune ? lamp : panel, false, false);
+  setColorIfChanged(tunerPlate_, inTune ? lamp : rule, true, false);
+  setColorIfChanged(tunerNoteLabel_, inTune ? lampInk : text, false, true);
+  setColorIfChanged(tunerFrequencyLabel_, inTune ? lampInk : muted, false, true);
+  setColorIfChanged(tunerNeedle_, inTune ? text : color, false, false);
   const int needleX = kTunerScaleMargin + static_cast<int>(std::lround(
     (std::clamp(tuner.cents, -50.0f, 50.0f) + 50.0f) / 100.0f * kTunerScaleWidth)) - 4;
-  lv_obj_set_x(tunerNeedle_, needleX);
-  lv_obj_remove_flag(tunerNeedle_, LV_OBJ_FLAG_HIDDEN);
+  if (lv_obj_get_x(tunerNeedle_) != needleX) {
+    lv_obj_set_x(tunerNeedle_, needleX);
+  }
+  setHiddenIfChanged(tunerNeedle_, false);
 }
 
 } // namespace ardor

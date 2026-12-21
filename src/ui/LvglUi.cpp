@@ -73,11 +73,6 @@ void onMidiLearnSlider(lv_event_t* event)
 
 } // namespace
 
-LvglUi::LvglUi(UiActions actions)
-  : actions_(std::move(actions))
-{
-}
-
 UiEventContext* LvglUi::remember(UiState& state, std::size_t index, std::string filter)
 {
   contexts_.emplace_back();
@@ -257,6 +252,7 @@ void LvglUi::build(lv_obj_t* root, UiState& state)
   contextRegion_ = UiContextRegion::Settings;
   renderSettingsView(settingsLayer_, state);
   contextRegion_ = UiContextRegion::None;
+  settingsDirty_ = false;
   contextRegion_ = UiContextRegion::PresetName;
   renderPresetNameEditor(canvas, state);
   contextRegion_ = UiContextRegion::None;
@@ -439,6 +435,9 @@ void LvglUi::refresh(lv_obj_t* root, UiState& state)
   if (!viewsInitialized_ || root != lv_obj_get_parent(canvas_)) {
     build(root, state);
     return;
+  }
+  if (settingsDirty_) {
+    rebuildSettingsView(state);
   }
 
   syncUpdateOverlay();

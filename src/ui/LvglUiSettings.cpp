@@ -5,9 +5,14 @@
 
 #include <algorithm>
 #include <array>
+#include <condition_variable>
 #include <cstdint>
+#include <deque>
+#include <mutex>
 #include <string>
 #include <string_view>
+#include <thread>
+#include <utility>
 
 namespace ardor {
 namespace {
@@ -133,6 +138,92 @@ void onUpdateInstallClicked(lv_event_t* event)
 
 } // namespace
 
+struct LvglUi::UpdateWorker {
+  struct Job {
+    UpdateAction action;
+    DeviceUpdateStatus status;
+    std::promise<UpdateResult> promise;
+  };
+
+  std::mutex mutex;
+  std::condition_variable cv;
+  std::deque<Job> queue;
+  bool stopping = false;
+  std::thread thread;
+
+  UpdateWorker()
+    : thread([this] { run(); })
+  {
+  }
+
+  ~UpdateWorker()
+  {
+    {
+      std::lock_guard lock(mutex);
+      stopping = true;
+      queue.clear();
+    }
+    cv.notify_one();
+    if (thread.joinable()) thread.join();
+  }
+
+  std::future<UpdateResult> enqueue(UpdateAction action, DeviceUpdateStatus status)
+  {
+    std::promise<UpdateResult> promise;
+    auto future = promise.get_future();
+    {
+      std::lock_guard lock(mutex);
+      queue.push_back({std::move(action), std::move(status), std::move(promise)});
+    }
+    cv.notify_one();
+    return future;
+  }
+
+private:
+  void run()
+  {
+    for (;;) {
+      Job job;
+      {
+        std::unique_lock lock(mutex);
+        cv.wait(lock, [this] { return stopping || !queue.empty(); });
+        if (stopping) return;
+        job = std::move(queue.front());
+        queue.pop_front();
+      }
+      UpdateResult result{std::move(job.status), {}, false};
+      try {
+        result.success = job.action && job.action(result.status, result.error);
+      } catch (const std::exception& error) {
+        result.error = error.what();
+      } catch (...) {
+        result.error = "Update request failed";
+      }
+      job.promise.set_value(std::move(result));
+    }
+  }
+};
+
+LvglUi::LvglUi(UiActions actions)
+  : actions_(std::move(actions))
+{
+}
+
+LvglUi::~LvglUi() = default;
+
+void LvglUi::rebuildSettingsView(UiState& state)
+{
+  if (!settingsLayer_) return;
+  lv_obj_clean(settingsLayer_);
+  contexts_.remove_if([](const UiEventContext& context) {
+    return context.region == UiContextRegion::Settings;
+  });
+  contextRegion_ = UiContextRegion::Settings;
+  renderSettingsView(settingsLayer_, state);
+  contextRegion_ = UiContextRegion::None;
+  settingsDirty_ = false;
+}
+
 void LvglUi::openSettings(UiState& state)
 {
   if (actions_.openHostSettings) {
@@ -147,7 +238,7 @@ void LvglUi::openSettings(UiState& state)
   if (actions_.readUpdateStatus && !updateRequest_.valid()) {
     startUpdateRequest("status", actions_.readUpdateStatus);
   }
-  viewsInitialized_ = false;
+  settingsDirty_ = true;
 }
 
 void LvglUi::closeSettings(UiState&)
@@ -156,7 +247,7 @@ void LvglUi::closeSettings(UiState&)
   updateInstallArmed_ = false;
   settingsMessage_.clear();
   wifiPasswordVisible_ = false;
-  viewsInitialized_ = false;
+  settingsDirty_ = true;
 }
 
 void LvglUi::showSettingsSection(UiState&, std::size_t section)
@@ -165,22 +256,15 @@ void LvglUi::showSettingsSection(UiState&, std::size_t section)
   updateInstallArmed_ = false;
   settingsMessage_.clear();
   wifiPasswordVisible_ = false;
-  viewsInitialized_ = false;
+  settingsDirty_ = true;
 }
 
-std::future<LvglUi::UpdateResult> LvglUi::requestUpdate(UpdateAction action) const
+std::future<LvglUi::UpdateResult> LvglUi::requestUpdate(UpdateAction action)
 {
-  return std::async(std::launch::async, [action = std::move(action), status = updateStatus_]() mutable {
-    UpdateResult result{std::move(status), {}, false};
-    try {
-      result.success = action(result.status, result.error);
-    } catch (const std::exception& error) {
-      result.error = error.what();
-    } catch (...) {
-      result.error = "Update request failed";
-    }
-    return result;
-  });
+  if (!updateWorker_) {
+    updateWorker_ = std::make_unique<UpdateWorker>();
+  }
+  return updateWorker_->enqueue(std::move(action), updateStatus_);
 }
 
 void LvglUi::startUpdateRequest(std::string kind, UpdateAction action)
@@ -190,7 +274,7 @@ void LvglUi::startUpdateRequest(std::string kind, UpdateAction action)
   updateStatusPollSuperseded_ = true;
   updateRequestKind_ = std::move(kind);
   updateRequest_ = requestUpdate(std::move(action));
-  viewsInitialized_ = false;
+  settingsDirty_ = true;
 }
 
 void LvglUi::pollUpdateRequest()
@@ -216,7 +300,7 @@ void LvglUi::pollUpdateRequest()
       settingsMessage_ = "Update installed successfully";
     }
     nextUpdatePoll_ = std::chrono::steady_clock::now() + std::chrono::seconds(1);
-    viewsInitialized_ = false;
+    settingsDirty_ = true;
   }
   if (updateStatusPoll_.valid()
       && updateStatusPoll_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
@@ -230,7 +314,7 @@ void LvglUi::pollUpdateRequest()
             ? "Update installed successfully" : updateStatus_.errorMessage;
           settingsMessageIsError_ = !updateStatus_.errorMessage.empty();
         }
-        viewsInitialized_ = false;
+        settingsDirty_ = true;
       }
     }
   }
@@ -292,7 +376,7 @@ void LvglUi::installUpdate(UiState&)
     updateInstallArmed_ = true;
     settingsMessage_ = "Audio will mute and the pedal will restart. Tap confirm to continue.";
     settingsMessageIsError_ = false;
-    viewsInitialized_ = false;
+    settingsDirty_ = true;
     return;
   }
   updateInstallArmed_ = false;
@@ -308,7 +392,7 @@ void LvglUi::selectAudioBlockSize(UiState&, std::size_t optionIndex)
   if (optionIndex >= kAudioBlockSizes.size()) return;
   audioBlockSizeDraft_ = kAudioBlockSizes[optionIndex];
   settingsMessage_.clear();
-  viewsInitialized_ = false;
+  settingsDirty_ = true;
 }
 
 void LvglUi::applyAudioBlockSize(UiState& state)
@@ -316,7 +400,7 @@ void LvglUi::applyAudioBlockSize(UiState& state)
   if (audioBlockSizeDraft_ == state.settings.audioBlockSize) {
     settingsMessage_ = "This buffer size is already active";
     settingsMessageIsError_ = false;
-    viewsInitialized_ = false;
+    settingsDirty_ = true;
     return;
   }
   std::string error;
@@ -325,11 +409,12 @@ void LvglUi::applyAudioBlockSize(UiState& state)
     state.settings.audioBlockSize = audioBlockSizeDraft_;
     settingsMessage_ = "Buffer saved - restarting audio";
     settingsMessageIsError_ = false;
+    invalidate(UiChange::Header | UiChange::Telemetry);
   } else {
     settingsMessage_ = error.empty() ? "Could not save audio buffer" : error;
     settingsMessageIsError_ = true;
   }
-  viewsInitialized_ = false;
+  settingsDirty_ = true;
 }
 
 void LvglUi::adjustMidiChannel(UiState& state, int delta)
@@ -344,7 +429,7 @@ void LvglUi::adjustMidiChannel(UiState& state, int delta)
     settingsMessage_ = error.empty() ? "Could not save MIDI channel" : error;
     settingsMessageIsError_ = true;
   }
-  viewsInitialized_ = false;
+  settingsDirty_ = true;
 }
 
 void LvglUi::adjustMidiTunerCc(UiState& state, int delta)
@@ -359,7 +444,7 @@ void LvglUi::adjustMidiTunerCc(UiState& state, int delta)
     settingsMessage_ = error.empty() ? "Could not save tuner CC" : error;
     settingsMessageIsError_ = true;
   }
-  viewsInitialized_ = false;
+  settingsDirty_ = true;
 }
 
 void LvglUi::toggleSceneLayerChord(UiState& state)
@@ -377,7 +462,7 @@ void LvglUi::toggleSceneLayerChord(UiState& state)
     settingsMessage_ = error.empty() ? "Could not save scene layer chord" : error;
     settingsMessageIsError_ = true;
   }
-  viewsInitialized_ = false;
+  settingsDirty_ = true;
 }
 
 void LvglUi::captureExpressionEndpoint(UiState& state, bool heel)
@@ -385,7 +470,7 @@ void LvglUi::captureExpressionEndpoint(UiState& state, bool heel)
   if (!state.controlInputs.expressionRawKnown) {
     settingsMessage_ = "No expression pedal reading is available";
     settingsMessageIsError_ = true;
-    viewsInitialized_ = false;
+    settingsDirty_ = true;
     return;
   }
   const int previous = heel ? state.settings.expressionMinimumRaw
@@ -397,7 +482,7 @@ void LvglUi::captureExpressionEndpoint(UiState& state, bool heel)
     else state.settings.expressionMaximumRaw = previous;
     settingsMessage_ = "Toe must read higher than heel";
     settingsMessageIsError_ = true;
-    viewsInitialized_ = false;
+    settingsDirty_ = true;
     return;
   }
   std::string error;
@@ -409,7 +494,7 @@ void LvglUi::captureExpressionEndpoint(UiState& state, bool heel)
     settingsMessage_ = error.empty() ? "Could not save expression calibration" : error;
     settingsMessageIsError_ = true;
   }
-  viewsInitialized_ = false;
+  settingsDirty_ = true;
 }
 
 void LvglUi::selectPalette(UiState& state, std::size_t paletteIndex)
@@ -445,12 +530,12 @@ void LvglUi::saveWifiSettings(UiState& state)
     settingsMessage_ = "Wi-Fi saved - reconnecting now";
     settingsMessageIsError_ = false;
     wifiPasswordVisible_ = false;
-    viewsInitialized_ = false;
+    settingsDirty_ = true;
     return;
   }
   settingsMessage_ = error.empty() ? "Could not save Wi-Fi" : error;
   settingsMessageIsError_ = true;
-  viewsInitialized_ = false;
+  settingsDirty_ = true;
 }
 
 void LvglUi::toggleWifiPassword()
