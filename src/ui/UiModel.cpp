@@ -563,6 +563,73 @@ UiPreviewSnapshot previewSnapshot(const UiState& state)
           state.dirty, state.blockDrawerOpen, state.paramDrawerOpen, state.blockEditUndo};
 }
 
+bool mayBeParametricNam(std::string_view text)
+{
+  return text.find("embedded_parametric") != std::string_view::npos
+    || text.find("Parametric") != std::string_view::npos
+    || text.find("Concat") != std::string_view::npos
+    || text.find("HyperWaveNet") != std::string_view::npos
+    || text.find("SlimmableContainer") != std::string_view::npos
+    || text.find("\"params\"") != std::string_view::npos
+    || text.find("\"parametric\"") != std::string_view::npos
+    || text.find("\\u") != std::string_view::npos;
+}
+
+bool readWholeFile(const std::filesystem::path& path, std::string& out)
+{
+  std::ifstream stream(path, std::ios::binary | std::ios::ate);
+  if (!stream) return false;
+  const auto size = stream.tellg();
+  if (size < 0) return false;
+  out.resize(static_cast<std::size_t>(size));
+  stream.seekg(0);
+  if (!out.empty() && !stream.read(out.data(), size)) return false;
+  return true;
+}
+
+constexpr int kNamAssetCacheVersion = 1;
+
+nlohmann::json loadNamAssetCache(const std::filesystem::path& cachePath)
+{
+  std::ifstream input(cachePath);
+  if (!input) return nlohmann::json::object();
+  try {
+    const auto parsed = nlohmann::json::parse(input);
+    if (parsed.is_object() && parsed.value("version", 0) == kNamAssetCacheVersion
+        && parsed.contains("entries") && parsed["entries"].is_object()) {
+      return parsed["entries"];
+    }
+  } catch (const std::exception&) {
+  }
+  return nlohmann::json::object();
+}
+
+void saveNamAssetCache(const std::filesystem::path& cachePath, const nlohmann::json& entries)
+{
+  std::error_code ec;
+  auto temporary = cachePath;
+  temporary += ".tmp";
+  {
+    std::ofstream output(temporary, std::ios::trunc);
+    if (!output) return;
+    output << nlohmann::json{
+      {"version", kNamAssetCacheVersion},
+      {"entries", entries},
+    }.dump() << '\n';
+    output.flush();
+    if (!output) return;
+  }
+  std::filesystem::rename(temporary, cachePath, ec);
+  if (ec) {
+    std::filesystem::remove(cachePath, ec);
+    ec.clear();
+    std::filesystem::rename(temporary, cachePath, ec);
+  }
+  if (ec) {
+    std::filesystem::remove(temporary, ec);
+  }
+}
+
 void appendAssetsFrom(UiState& state, const std::filesystem::path& dir, const std::string& ext,
                       const std::string& type, const std::string& subtitle,
                       const std::string& blockType = {})
@@ -575,6 +642,11 @@ void appendAssetsFrom(UiState& state, const std::filesystem::path& dir, const st
   }
 
   const bool models = ext == ".nam";
+  const fs::path cachePath = models ? (dir / ".ardor-nam-index.json") : fs::path{};
+  nlohmann::json cachedEntries = models ? loadNamAssetCache(cachePath) : nlohmann::json::object();
+  nlohmann::json nextCacheEntries = nlohmann::json::object();
+  bool cacheDirty = false;
+
   for (fs::recursive_directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec), end;
        !ec && it != end; it.increment(ec)) {
     const auto& entry = *it;
@@ -598,37 +670,90 @@ void appendAssetsFrom(UiState& state, const std::filesystem::path& dir, const st
     }
     const auto relative = relativePath.generic_string();
     UiAsset asset{entry.path().stem().string(), relative, type, blockType, "", subtitle};
-    if (ext == ".nam") {
-      bool parametricDocument = false;
-      try {
-        std::ifstream stream(entry.path());
-        const auto uploaded = nlohmann::json::parse(stream);
-        parametricDocument = uploaded.contains("embedded_parametric");
-        const auto& document = playableNamDocument(uploaded);
-        const auto architecture = document.value("architecture", std::string{});
-        parametricDocument |= architecture == "ConcatLSTM" || architecture == "ConcatWaveNet"
-          || architecture == "ParametricWaveNet" || architecture == "HyperWaveNet"
-          || architecture == "ParametricSlimmableContainer"
-          || document.value("config", nlohmann::json::object()).contains("params")
-          || document.value("config", nlohmann::json::object()).contains("parametric");
-        if (architecture == "SlimmableContainer") {
-          for (const auto& tier : document.at("config").at("submodels"))
-            parametricDocument |= tier.at("model").value("architecture", std::string{}) == "ParametricWaveNet";
+    if (models) {
+      std::error_code statEc;
+      const auto fileSize = static_cast<std::uint64_t>(fs::file_size(entry.path(), statEc));
+      const auto writeTime = statEc ? fs::file_time_type{} : fs::last_write_time(entry.path(), statEc);
+      const auto mtimeCount = static_cast<std::int64_t>(writeTime.time_since_epoch().count());
+      const bool haveStat = !statEc;
+
+      bool hit = false;
+      bool skipAsset = false;
+      if (haveStat) {
+        const auto found = cachedEntries.find(relative);
+        if (found != cachedEntries.end() && found->is_object()
+            && found->value("size", std::uint64_t{0}) == fileSize
+            && found->value("mtime", std::int64_t{0}) == mtimeCount
+            && found->contains("skip") && found->at("skip").is_boolean()) {
+          hit = true;
+          skipAsset = found->at("skip").get<bool>();
+          if (!skipAsset) {
+            asset.blockType = found->value("blockType", blockType);
+            asset.subtitle = found->value("subtitle", subtitle);
+            asset.modelSlimmable = found->value("modelSlimmable", false);
+            if (found->contains("modelParameterSpecs") && found->at("modelParameterSpecs").is_array()) {
+              asset.modelParameterSpecs = found->at("modelParameterSpecs");
+            }
+          }
+          nextCacheEntries[relative] = *found;
         }
-        const auto specs = namParameterSpecs(document);
-        if (!specs.empty()) {
-          asset.modelParameterSpecs = specs;
-          asset.modelSlimmable = (architecture == "SlimmableContainer" || architecture == "ParametricSlimmableContainer")
-            && document.at("config").at("submodels").size() > 1;
-          const bool pedal = document.value("metadata", nlohmann::json::object()).value("gear_type", std::string{}) == "pedal";
-          asset.blockType = pedal ? "namPedal" : "nam";
-          asset.subtitle = pedal ? "Pedal · parametric neural model" : "Amp · parametric neural model";
+      }
+
+      if (!hit) {
+        bool parametricDocument = false;
+        std::string rawContent;
+        if (readWholeFile(entry.path(), rawContent) && mayBeParametricNam(rawContent)) {
+          try {
+            const auto uploaded = nlohmann::json::parse(rawContent);
+            parametricDocument = uploaded.contains("embedded_parametric");
+            const auto& document = playableNamDocument(uploaded);
+            const auto architecture = document.value("architecture", std::string{});
+            parametricDocument |= architecture == "ConcatLSTM" || architecture == "ConcatWaveNet"
+              || architecture == "ParametricWaveNet" || architecture == "HyperWaveNet"
+              || architecture == "ParametricSlimmableContainer"
+              || document.value("config", nlohmann::json::object()).contains("params")
+              || document.value("config", nlohmann::json::object()).contains("parametric");
+            if (architecture == "SlimmableContainer") {
+              for (const auto& tier : document.at("config").at("submodels"))
+                parametricDocument |= tier.at("model").value("architecture", std::string{}) == "ParametricWaveNet";
+            }
+            const auto specs = namParameterSpecs(document);
+            if (!specs.empty()) {
+              asset.modelParameterSpecs = specs;
+              asset.modelSlimmable = (architecture == "SlimmableContainer" || architecture == "ParametricSlimmableContainer")
+                && document.at("config").at("submodels").size() > 1;
+              const bool pedal = document.value("metadata", nlohmann::json::object()).value("gear_type", std::string{}) == "pedal";
+              asset.blockType = pedal ? "namPedal" : "nam";
+              asset.subtitle = pedal ? "Pedal · parametric neural model" : "Amp · parametric neural model";
+            }
+          } catch (const std::exception&) {
+            if (parametricDocument) skipAsset = true;
+          }
         }
-      } catch (const std::exception&) { if (parametricDocument) continue; }
+        if (haveStat) {
+          nextCacheEntries[relative] = {
+            {"size", fileSize},
+            {"mtime", mtimeCount},
+            {"skip", skipAsset},
+            {"blockType", asset.blockType},
+            {"subtitle", asset.subtitle},
+            {"modelSlimmable", asset.modelSlimmable},
+            {"modelParameterSpecs", asset.modelParameterSpecs},
+          };
+          cacheDirty = true;
+        }
+      }
+      if (skipAsset) continue;
       const auto folder = entry.path().parent_path().lexically_relative(dir).generic_string();
       if (!folder.empty() && folder != ".") asset.subtitle = folder;
     }
     state.assets.push_back(std::move(asset));
+  }
+
+  if (models && (cacheDirty || nextCacheEntries.size() != cachedEntries.size())) {
+    if (!nextCacheEntries.empty() || fs::exists(cachePath, ec)) {
+      saveNamAssetCache(cachePath, nextCacheEntries);
+    }
   }
 }
 

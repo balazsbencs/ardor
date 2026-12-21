@@ -3,15 +3,26 @@
 SYSTEM_ROOT=/opt/ardor-pedal/system
 ENV=/etc/ardor-managerd.env
 
+if [ -r /etc/ardor-boot-timing.sh ]; then
+  . /etc/ardor-boot-timing.sh
+else
+  ardor_boot_mark() { :; }
+fi
+
 [ -r "$ENV" ] && . "$ENV"
 : "${ARDOR_SYSTEM_ROOT:=$SYSTEM_ROOT}"
 : "${ARDOR_UPDATER_EXECUTABLE:=/usr/bin/ardor-updater}"
 
 case "$1" in
   start)
-    [ -d "$ARDOR_SYSTEM_ROOT/update" ] || exit 0
+    ardor_boot_mark update-recovery-start
+    [ -d "$ARDOR_SYSTEM_ROOT/update" ] || {
+      ardor_boot_mark update-recovery-skip
+      exit 0
+    }
     echo "Checking interrupted Ardor updates"
     "$ARDOR_UPDATER_EXECUTABLE" recover "$ARDOR_SYSTEM_ROOT"
+    ardor_boot_mark update-recovery-done
     ;;
   stop)
     ;;

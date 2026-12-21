@@ -4,6 +4,12 @@
 
 SSH_KEY_DIR=/opt/ardor-pedal/system/ssh
 
+if [ -r /etc/ardor-boot-timing.sh ]; then
+  . /etc/ardor-boot-timing.sh
+else
+  ardor_boot_mark() { :; }
+fi
+
 ensure_host_keys() {
   mkdir -p "$SSH_KEY_DIR"
   chmod 700 "$SSH_KEY_DIR"
@@ -28,7 +34,9 @@ ensure_host_keys() {
 
 case "$1" in
   start|restart)
+    ardor_boot_mark ssh-keys-start
     ensure_host_keys
+    ardor_boot_mark ssh-keys-done
     ;;
   stop)
     ;;

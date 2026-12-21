@@ -1,4 +1,5 @@
 #include <cstdint>
+#include <cstring>
 #include <fcntl.h>
 #include <fstream>
 #include <linux/fb.h>
@@ -51,36 +52,62 @@ public:
     const int logicalHeight = portrait ? variable_.xres : variable_.yres;
     if (logicalWidth != splashWidth || logicalHeight != splashHeight)
       throw std::runtime_error("unsupported framebuffer dimensions");
-    for (int y = 0; y < splashHeight; ++y) {
-      for (int x = 0; x < splashWidth; ++x) {
-        // Match the pedal UI's LV_DISPLAY_ROTATION_270 presentation.
-        const int physicalX = portrait ? static_cast<int>(variable_.xres) - 1 - y : x;
-        const int physicalY = portrait ? x : y;
-        write(physicalX, physicalY, artwork[y * splashWidth + x]);
+    if (variable_.bits_per_pixel != 16 && variable_.bits_per_pixel != 32)
+      throw std::runtime_error("unsupported framebuffer format");
+
+    const std::size_t bytesPerPixel = static_cast<std::size_t>(variable_.bits_per_pixel / 8);
+    const std::size_t stride = fixed_.line_length;
+    const std::size_t frameOffset = static_cast<std::size_t>(variable_.yoffset) * stride;
+    const std::size_t frameBytes = static_cast<std::size_t>(variable_.yres) * stride;
+    if ((static_cast<std::size_t>(variable_.xoffset) + variable_.xres) * bytesPerPixel > stride ||
+        frameOffset + frameBytes > size_)
+      throw std::runtime_error("unsupported framebuffer layout");
+
+    // Rotate/convert in cached RAM and blit once to avoid 921k uncached
+    // column-major writes directly across the mmap'd framebuffer.
+    std::vector<std::uint8_t> staging(frameBytes, 0);
+    const auto writePixel = [&](std::uint8_t* destination, std::uint16_t rgb565) {
+      if (bytesPerPixel == 2) {
+        std::memcpy(destination, &rgb565, sizeof(rgb565));
+      } else {
+        const std::uint32_t red = (rgb565 >> 11) & 0x1f;
+        const std::uint32_t green = (rgb565 >> 5) & 0x3f;
+        const std::uint32_t blue = rgb565 & 0x1f;
+        const std::uint32_t pixel =
+          ((red * 255 / 31) << variable_.red.offset) |
+          ((green * 255 / 63) << variable_.green.offset) |
+          ((blue * 255 / 31) << variable_.blue.offset);
+        std::memcpy(destination, &pixel, sizeof(pixel));
+      }
+    };
+
+    if (portrait) {
+      // Match the pedal UI's LV_DISPLAY_ROTATION_270 presentation while writing
+      // sequentially along each physical scanline.
+      for (int physicalY = 0; physicalY < splashWidth; ++physicalY) {
+        std::uint8_t* row = staging.data() + static_cast<std::size_t>(physicalY) * stride +
+          static_cast<std::size_t>(variable_.xoffset) * bytesPerPixel;
+        for (int physicalX = 0; physicalX < splashHeight; ++physicalX) {
+          const int y = static_cast<int>(variable_.xres) - 1 - physicalX;
+          writePixel(row + static_cast<std::size_t>(physicalX) * bytesPerPixel,
+                     artwork[static_cast<std::size_t>(y) * splashWidth + physicalY]);
+        }
+      }
+    } else {
+      for (int y = 0; y < splashHeight; ++y) {
+        std::uint8_t* row = staging.data() + static_cast<std::size_t>(y) * stride +
+          static_cast<std::size_t>(variable_.xoffset) * bytesPerPixel;
+        for (int x = 0; x < splashWidth; ++x) {
+          writePixel(row + static_cast<std::size_t>(x) * bytesPerPixel,
+                     artwork[static_cast<std::size_t>(y) * splashWidth + x]);
+        }
       }
     }
+
+    std::memcpy(data_ + frameOffset, staging.data(), staging.size());
   }
 
 private:
-  void write(int x, int y, std::uint16_t rgb565)
-  {
-    auto* destination = data_ + (y + variable_.yoffset) * fixed_.line_length +
-      (x + variable_.xoffset) * variable_.bits_per_pixel / 8;
-    if (variable_.bits_per_pixel == 16) {
-      *reinterpret_cast<std::uint16_t*>(destination) = rgb565;
-    } else if (variable_.bits_per_pixel == 32) {
-      const std::uint32_t red = (rgb565 >> 11) & 0x1f;
-      const std::uint32_t green = (rgb565 >> 5) & 0x3f;
-      const std::uint32_t blue = rgb565 & 0x1f;
-      *reinterpret_cast<std::uint32_t*>(destination) =
-        ((red * 255 / 31) << variable_.red.offset) |
-        ((green * 255 / 63) << variable_.green.offset) |
-        ((blue * 255 / 31) << variable_.blue.offset);
-    } else {
-      throw std::runtime_error("unsupported framebuffer format");
-    }
-  }
-
   int fd_{-1};
   std::size_t size_{};
   std::uint8_t* data_{reinterpret_cast<std::uint8_t*>(MAP_FAILED)};

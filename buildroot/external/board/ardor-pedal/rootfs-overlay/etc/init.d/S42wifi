@@ -5,25 +5,51 @@
 CONF=/opt/ardor-pedal/wifi/wpa_supplicant.conf
 WPA_PID=/run/wpa_supplicant-wlan0.pid
 DHCP_PID=/run/udhcpc-wlan0.pid
+STARTER_PID=/run/ardor-wifi-start.pid
+
+if [ -r /etc/ardor-boot-timing.sh ]; then
+    . /etc/ardor-boot-timing.sh
+else
+    ardor_boot_mark() { :; }
+fi
+
+stop_wifi() {
+    if [ -r "${STARTER_PID}" ]; then
+        kill "$(cat "${STARTER_PID}")" 2>/dev/null || true
+        rm -f "${STARTER_PID}"
+    fi
+    [ -r "${DHCP_PID}" ] && kill "$(cat "${DHCP_PID}")" 2>/dev/null || true
+    [ -r "${WPA_PID}" ] && kill "$(cat "${WPA_PID}")" 2>/dev/null || true
+    rm -f "${DHCP_PID}" "${WPA_PID}"
+}
 
 case "$1" in
     start)
+        ardor_boot_mark wifi-start
         # A fresh image has no credentials. Keep Ethernet-only boot working
         # until the device has been provisioned.
-        [ -r "${CONF}" ] || exit 0
+        [ -r "${CONF}" ] || {
+            ardor_boot_mark wifi-unconfigured
+            exit 0
+        }
 
-        modprobe brcmfmac 2>/dev/null || true
-        mkdir -p /run/wpa_supplicant
-        /usr/sbin/wpa_supplicant -B -i wlan0 -c "${CONF}" -P "${WPA_PID}"
-        /sbin/udhcpc -b -i wlan0 -p "${DHCP_PID}"
+        stop_wifi
+        (
+            modprobe brcmfmac 2>/dev/null || true
+            mkdir -p /run/wpa_supplicant
+            /usr/sbin/wpa_supplicant -B -i wlan0 -c "${CONF}" -P "${WPA_PID}"
+            /sbin/udhcpc -b -i wlan0 -p "${DHCP_PID}"
+            rm -f "${STARTER_PID}"
+            ardor_boot_mark wifi-bg-ready
+        ) >/dev/null 2>&1 &
+        echo "$!" > "${STARTER_PID}"
+        ardor_boot_mark wifi-bg-launched
         ;;
     stop)
-        [ -r "${DHCP_PID}" ] && kill "$(cat "${DHCP_PID}")" 2>/dev/null || true
-        [ -r "${WPA_PID}" ] && kill "$(cat "${WPA_PID}")" 2>/dev/null || true
-        rm -f "${DHCP_PID}" "${WPA_PID}"
+        stop_wifi
         ;;
     restart)
-        "$0" stop
+        stop_wifi
         "$0" start
         ;;
     *)

@@ -31,3 +31,51 @@ rm -f "${TARGET}/etc/ssh"/ssh_host_*_key*
 # Serial getty (ttyAMA0) stays for debugging. Boot text on tty1 is unaffected.
 INITTAB="${TARGET}/etc/inittab"
 [ -f "${INITTAB}" ] && sed -i '/^tty1::/d' "${INITTAB}"
+
+# Avoid blocking boot for up to 15 seconds when Ethernet is unplugged. Keep
+# loopback synchronous so 127.0.0.1 is ready for local IPC, and bring up the
+# remaining interfaces (eth0 DHCP) in the background.
+INTERFACES="${TARGET}/etc/network/interfaces"
+if [ -f "${INTERFACES}" ]; then
+    sed -i '/^[[:space:]]*wait-delay[[:space:]]/d' "${INTERFACES}"
+fi
+if [ -f "${TARGET}/etc/init.d/S40network" ]; then
+    cat > "${TARGET}/etc/init.d/S40network" <<'EOF'
+#!/bin/sh
+
+if [ -r /etc/ardor-boot-timing.sh ]; then
+  . /etc/ardor-boot-timing.sh
+else
+  ardor_boot_mark() { :; }
+fi
+
+case "$1" in
+  start)
+    ardor_boot_mark network-start
+    printf "Starting network: "
+    mkdir -p /run/network
+    /sbin/ifup lo
+    ardor_boot_mark network-lo-ready
+    (
+      /sbin/ifup -a >/dev/null 2>&1
+      ardor_boot_mark network-all-ready
+    ) &
+    echo "OK"
+    ;;
+  stop)
+    printf "Stopping network: "
+    /sbin/ifdown -a
+    [ $? = 0 ] && echo "OK" || echo "FAIL"
+    ;;
+  restart|reload)
+    "$0" stop
+    "$0" start
+    ;;
+  *)
+    echo "Usage: $0 {start|stop|restart}"
+    exit 1
+    ;;
+esac
+EOF
+    chmod 0755 "${TARGET}/etc/init.d/S40network"
+fi

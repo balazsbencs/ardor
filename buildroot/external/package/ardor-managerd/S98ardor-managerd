@@ -3,6 +3,12 @@
 PID=/var/run/ardor-managerd.pid
 ENV=/etc/ardor-managerd.env
 
+if [ -r /etc/ardor-boot-timing.sh ]; then
+  . /etc/ardor-boot-timing.sh
+else
+  ardor_boot_mark() { :; }
+fi
+
 [ -r "$ENV" ] && . "$ENV"
 
 : "${ARDOR_DATA_ROOT:=/opt/ardor-pedal}"
@@ -42,9 +48,12 @@ export ARDOR_RELEASE_MANIFEST
 
 case "$1" in
   start)
+    ardor_boot_mark managerd-start
     echo "Starting ardor-managerd"
     [ -n "$ARDOR_RUNTIME_DIR" ] && mkdir -p "$ARDOR_RUNTIME_DIR"
-    start-stop-daemon -S -b -m -p "$PID" --exec "$MANAGERD_BIN"
+    # Yield CPU to ardor-pedal during boot and live audio processing.
+    nice -n 10 start-stop-daemon -S -b -m -p "$PID" --exec "$MANAGERD_BIN"
+    ardor_boot_mark managerd-launched
     ;;
   stop)
     echo "Stopping ardor-managerd"

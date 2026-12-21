@@ -1338,5 +1338,111 @@ int main()
     if (require(state.pendingPreview->rollback.preset.blocks.front().assetPath == oldPath,
                 "NAM audition rollback should retain previous capture")) return 1;
   }
+
+  {
+    const auto cacheRoot = std::filesystem::temp_directory_path() / "ardor-nam-cache-smoke";
+    std::filesystem::remove_all(cacheRoot);
+    std::filesystem::create_directories(cacheRoot / "models" / "Pack");
+
+    const auto snapshotPath = cacheRoot / "models" / "snapshot.nam";
+    const auto nestedPath = cacheRoot / "models" / "Pack" / "nested.nam";
+    const auto parametricPath = cacheRoot / "models" / "drive.nam";
+    const auto invalidParamPath = cacheRoot / "models" / "broken-param.nam";
+
+    {
+      std::ofstream out(snapshotPath);
+      out << R"({"version":"0.5.4","architecture":"WaveNet","config":{},"weights":[0.1,0.2,0.3]})";
+    }
+    {
+      std::ofstream out(nestedPath);
+      out << R"({"version":"0.5.4","architecture":"WaveNet","config":{},"weights":[0.1]})";
+    }
+    {
+      std::ofstream out(parametricPath);
+      out << R"({
+        "version":"1.0.0",
+        "sample_rate":48000,
+        "architecture":"ConcatLSTM",
+        "metadata":{"gear_type":"pedal"},
+        "config":{"params":[{"name":"drive","min":0.0,"max":1.0,"default":0.5,"type":"continuous"}]},
+        "weights":[]
+      })";
+    }
+    {
+      std::ofstream out(invalidParamPath);
+      out << R"({"version":"1.0.0","sample_rate":44100,"architecture":"ConcatLSTM","config":{"params":[]}})";
+    }
+
+    auto state1 = ardor::makeDemoUiState();
+    ardor::loadAssetsFromDataRoot(state1, cacheRoot);
+    const auto cacheFile = cacheRoot / "models" / ".ardor-nam-index.json";
+    if (require(std::filesystem::exists(cacheFile), "NAM asset scan should persist metadata index")) return 1;
+
+    const auto findByPath = [](const ardor::UiState& st, const std::string& p) {
+      return std::find_if(st.assets.begin(), st.assets.end(),
+                          [&](const ardor::UiAsset& a) { return a.path == p; });
+    };
+    const auto snap1 = findByPath(state1, "models/snapshot.nam");
+    const auto nested1 = findByPath(state1, "models/Pack/nested.nam");
+    const auto param1 = findByPath(state1, "models/drive.nam");
+    const auto broken1 = findByPath(state1, "models/broken-param.nam");
+    const auto cacheEntry1 = findByPath(state1, "models/.ardor-nam-index.json");
+    if (require(snap1 != state1.assets.end() && snap1->blockType.empty() && snap1->modelParameterSpecs.empty(),
+                "snapshot NAM should fast-scan as plain snapshot asset")) return 1;
+    if (require(nested1 != state1.assets.end() && nested1->subtitle == "Pack",
+                "nested NAM should keep its folder subtitle")) return 1;
+    if (require(param1 != state1.assets.end() && param1->blockType == "namPedal"
+                  && param1->modelParameterSpecs.size() == 1,
+                "parametric pedal NAM should retain parameter specs and blockType")) return 1;
+    if (require(broken1 == state1.assets.end(),
+                "invalid parametric NAM should be skipped")) return 1;
+    if (require(cacheEntry1 == state1.assets.end(),
+                "metadata index file should never appear as an asset")) return 1;
+
+    const auto cacheWriteTimeBefore = std::filesystem::last_write_time(cacheFile);
+    auto state2 = ardor::makeDemoUiState();
+    ardor::loadAssetsFromDataRoot(state2, cacheRoot);
+    const auto param2 = findByPath(state2, "models/drive.nam");
+    const auto nested2 = findByPath(state2, "models/Pack/nested.nam");
+    if (require(param2 != state2.assets.end() && param2->blockType == "namPedal"
+                  && param2->modelParameterSpecs.size() == 1,
+                "warm reload should restore parametric metadata from cache")) return 1;
+    if (require(nested2 != state2.assets.end() && nested2->subtitle == "Pack",
+                "warm reload should preserve folder subtitle for nested NAM")) return 1;
+    if (require(findByPath(state2, "models/broken-param.nam") == state2.assets.end(),
+                "warm reload should continue skipping cached invalid parametric NAM")) return 1;
+    if (require(std::filesystem::last_write_time(cacheFile) == cacheWriteTimeBefore,
+                "warm reload with unchanged models should not rewrite the index")) return 1;
+
+    {
+      std::ofstream out(snapshotPath, std::ios::trunc);
+      out << R"({
+        "version":"1.0.0",
+        "sample_rate":48000,
+        "architecture":"ConcatLSTM",
+        "metadata":{"gear_type":"amp"},
+        "config":{"params":[{"name":"gain","min":0.0,"max":1.0,"default":0.5,"type":"continuous"}]},
+        "weights":[]
+      })";
+    }
+    std::filesystem::remove(invalidParamPath);
+    auto state3 = ardor::makeDemoUiState();
+    ardor::loadAssetsFromDataRoot(state3, cacheRoot);
+    const auto snap3 = findByPath(state3, "models/snapshot.nam");
+    if (require(snap3 != state3.assets.end() && snap3->blockType == "nam"
+                  && snap3->modelParameterSpecs.size() == 1,
+                "modified NAM file should invalidate cache and re-parse metadata")) return 1;
+
+    {
+      std::ofstream out(cacheFile, std::ios::trunc);
+      out << "{not valid json";
+    }
+    auto state4 = ardor::makeDemoUiState();
+    ardor::loadAssetsFromDataRoot(state4, cacheRoot);
+    if (require(findByPath(state4, "models/drive.nam") != state4.assets.end(),
+                "corrupt NAM metadata index should fall back and self-heal")) return 1;
+
+    std::filesystem::remove_all(cacheRoot);
+  }
   return 0;
 }
