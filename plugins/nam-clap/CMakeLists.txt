@@ -10,8 +10,9 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 get_filename_component(ARDOR_NAM_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 include(FetchContent)
 FetchContent_Declare(NeuralAmpModelerCore
-  GIT_REPOSITORY https://github.com/sdatkinson/NeuralAmpModelerCore.git
-  GIT_TAG 4c0ee78b71abd5eb20aec58562e7540f43caac3b
+  # Fork of sdatkinson/NeuralAmpModelerCore v0.7.0 (98e6836) with PRs #360/#363/#365/#366/#369.
+  GIT_REPOSITORY https://github.com/balazsbencs/NeuralAmpModelerCore.git
+  GIT_TAG bedeea5aa5494301dbd8673b4fd8d1048508655b
   GIT_SUBMODULES_RECURSE TRUE SOURCE_SUBDIR headers-only)
 FetchContent_Declare(nam_clap_sdk GIT_REPOSITORY https://github.com/free-audio/clap.git
   GIT_TAG 29ffcc273be7c7c651f6c9953b99e69700e2387a SOURCE_SUBDIR headers-only)
@@ -20,7 +21,8 @@ FetchContent_Declare(nam_speex GIT_REPOSITORY https://github.com/xiph/speexdsp.g
 FetchContent_MakeAvailable(NeuralAmpModelerCore nam_clap_sdk nam_speex)
 find_package(Threads REQUIRED)
 file(GLOB nam_core_sources "${neuralampmodelercore_SOURCE_DIR}/NAM/*.cpp"
-  "${neuralampmodelercore_SOURCE_DIR}/NAM/*/*.cpp")
+  "${neuralampmodelercore_SOURCE_DIR}/NAM/*/*.cpp"
+  "${neuralampmodelercore_SOURCE_DIR}/NAM/*/*/*.cpp")
 add_library(nam_loader_runtime OBJECT ${nam_core_sources}
   ModelInfo.cpp
   ${ARDOR_NAM_ROOT}/src/dsp/NamProcessor.cpp

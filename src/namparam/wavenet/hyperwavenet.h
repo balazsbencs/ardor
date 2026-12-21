@@ -47,6 +47,9 @@ public:
   const std::vector<ParamSpec>& GetParamSpecs() const override;
 
   void process(NAM_SAMPLE** input, NAM_SAMPLE** output, int num_frames) override;
+  using DSP::prewarm;
+  void prewarm(const NAM_SAMPLE* constantInput, NAM_SAMPLE* constantOutput = nullptr) override;
+  bool ConstantInputGivesConstantOutput() const override { return false; }
   int GetPrewarmSamples() override;
   // Control-thread only, before Reset: retain this model's hypernetwork/dirty
   // semantics while replacing inference with a prepared DSP.
