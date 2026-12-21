@@ -84,12 +84,16 @@ ARDOR_DOCKER_IMAGE=ubuntu:24.04 ./scripts/build-image.sh
 ```
 
 `ARDOR_BUILDROOT_DL_DIR` may point at a persistent host directory for downloaded
-Buildroot sources. CI uses this override with the GitHub Actions cache so each
-release does not have to download the toolchain and kernel sources again.
+Buildroot sources. `ARDOR_FETCHCONTENT_DIR`, `ARDOR_RUST_CACHE_DIR`, and
+`ARDOR_CCACHE_DIR` optionally mount host-side caches for `ardor-pedal`'s CMake
+FetchContent checkouts, Rust NAM artifacts, and C/C++ compiler objects. Setting
+`ARDOR_BUILDROOT_VOLUME=none` runs directly against `/buildroot` inside a
+pre-built base container image (created by `scripts/build-buildroot-base.sh`).
 
 The first build downloads and compiles the toolchain and kernel. Later builds
-reuse the versioned volume but still rebuild both Ardor packages from the current
-working tree.
+reuse the versioned volume (or pre-built base image) and rebuild only the two
+Ardor packages (`pedal-poc`, `ardor-splash`, `ardor-managerd`, and
+`ardor-updater`) from the current working tree.
 
 ### Defconfig Maintenance
 
@@ -150,6 +154,13 @@ tag in place of the example below:
 ```sh
 gh workflow run release-macos.yml --ref v0.1.123
 ```
+
+The Buildroot base system (cross-toolchain, Linux 6.18 kernel, and base rootfs
+packages) is published to GHCR (`ghcr.io/<owner>/ardor-buildroot-base`) keyed by
+a content hash of the Buildroot version, defconfig/kernel fragments, patches,
+package dependencies, and container scripts. Releases whose base inputs have not
+changed pull this pre-built base image and rebuild only `ardor-pedal`,
+`ardor-managerd`, and the final SD-card image.
 
 The compressed Raspberry Pi image is cached by a content hash of its Buildroot
 configuration, build scripts, pedal sources, third-party headers, embedded app

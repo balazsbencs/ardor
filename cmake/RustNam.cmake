@@ -10,7 +10,9 @@ if(CMAKE_CROSSCOMPILING AND (NOT ARDOR_RUST_TARGET OR NOT ARDOR_RUST_LINKER))
   message(FATAL_ERROR "Set ARDOR_RUST_TARGET and ARDOR_RUST_LINKER for the Rust NAM cross build")
 endif()
 set(rust_target_args)
-set(rust_target_dir "${CMAKE_CURRENT_BINARY_DIR}/rust-nam")
+set(ARDOR_RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-nam" CACHE PATH
+  "Cargo target directory for the Rust NAM bridge")
+set(rust_target_dir "${ARDOR_RUST_TARGET_DIR}")
 set(rust_archive_dir "${rust_target_dir}/release")
 set(rust_flags "-Crelocation-model=pic")
 if(ARDOR_RUST_CPU)
@@ -26,14 +28,15 @@ if(ARDOR_RUST_TARGET)
   set(rust_archive_dir "${rust_target_dir}/${ARDOR_RUST_TARGET}/release")
 endif()
 set(rust_archive "${rust_archive_dir}/${CMAKE_STATIC_LIBRARY_PREFIX}ardor_nam_bridge${CMAKE_STATIC_LIBRARY_SUFFIX}")
-add_custom_command(OUTPUT "${rust_archive}"
+# Invoke Cargo unconditionally so persistent CARGO_TARGET_DIR caches rely on
+# Cargo's own fingerprinting rather than cross-directory mtime comparisons.
+add_custom_target(ardor_nam_rust_build
   COMMAND ${CMAKE_COMMAND} -E env "CARGO_TARGET_DIR=${rust_target_dir}" "RUSTFLAGS=${rust_flags}"
     "${ARDOR_CARGO_EXECUTABLE}" build --release --locked
     --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/rust/nam-bridge/Cargo.toml" ${rust_target_args}
-  DEPENDS rust/nam-bridge/Cargo.toml rust/nam-bridge/Cargo.lock rust/nam-bridge/src/lib.rs
+  BYPRODUCTS "${rust_archive}"
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
   VERBATIM)
-add_custom_target(ardor_nam_rust_build DEPENDS "${rust_archive}")
 add_library(ardor_nam_rust STATIC IMPORTED)
 set_target_properties(ardor_nam_rust PROPERTIES IMPORTED_LOCATION "${rust_archive}")
 add_dependencies(ardor_nam_rust ardor_nam_rust_build)

@@ -26,27 +26,52 @@ version_file=/ardor/buildroot/buildroot-version.env
 : "${BUILDROOT_SOURCE_URL:?BUILDROOT_SOURCE_URL is required}"
 : "${BUILDROOT_SOURCE_SHA256:?BUILDROOT_SOURCE_SHA256 is required}"
 : "${ARDOR_BUILD_JOBS:?ARDOR_BUILD_JOBS is required}"
-: "${ARDOR_HOST_UID:?ARDOR_HOST_UID is required}"
-: "${ARDOR_HOST_GID:?ARDOR_HOST_GID is required}"
-: "${ARDOR_STAGING_IMAGE:?ARDOR_STAGING_IMAGE is required}"
+
+base_only=${ARDOR_BUILD_BASE_ONLY:-0}
+if [ "$base_only" != "1" ]; then
+  : "${ARDOR_HOST_UID:?ARDOR_HOST_UID is required}"
+  : "${ARDOR_HOST_GID:?ARDOR_HOST_GID is required}"
+  : "${ARDOR_STAGING_IMAGE:?ARDOR_STAGING_IMAGE is required}"
+fi
+
+cleanup_cache_ownership() {
+  if [ -n "${ARDOR_FETCHCONTENT_BASE_DIR:-}" ] && [ -d "$ARDOR_FETCHCONTENT_BASE_DIR" ]; then
+    find "$ARDOR_FETCHCONTENT_BASE_DIR" -mindepth 1 -maxdepth 1 \
+      \( -name '*-build' -o -name '*-subbuild' \) \
+      -exec rm -rf {} + 2>/dev/null || true
+  fi
+  if [ -n "${ARDOR_HOST_UID:-}" ] && [ -n "${ARDOR_HOST_GID:-}" ] && [ -d /ardor-cache ]; then
+    chown -R "$ARDOR_HOST_UID:$ARDOR_HOST_GID" /ardor-cache 2>/dev/null || true
+  fi
+}
+trap cleanup_cache_ownership EXIT
 
 if [ -n "${ARDOR_BUILDROOT_DL_DIR:-}" ]; then
   mkdir -p "$ARDOR_BUILDROOT_DL_DIR"
   export BR2_DL_DIR="$ARDOR_BUILDROOT_DL_DIR"
 fi
 
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-apt-get install -y -qq \
-  build-essential bc bzip2 ca-certificates cpio curl device-tree-compiler \
-  dosfstools e2fsprogs file git genimage gzip libelf-dev libssl-dev mtools \
-  openssh-client patch perl pkg-config python3 python3-dev rsync sed unzip \
-  wget xz-utils > /dev/null
+builder_packages="build-essential bc bzip2 ca-certificates ccache cmake cpio curl device-tree-compiler dosfstools e2fsprogs file git genimage gzip libelf-dev libssl-dev mtools openssh-client patch perl pkg-config python3 python3-dev rsync sed unzip wget xz-utils"
+deps_marker=/etc/ardor-builder-deps
+if [ ! -f "$deps_marker" ] || [ "$(cat "$deps_marker")" != "$builder_packages" ]; then
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq
+  # shellcheck disable=SC2086
+  apt-get install -y -qq $builder_packages > /dev/null
+  if [ "$base_only" = "1" ]; then
+    rm -rf /var/lib/apt/lists/*
+  fi
+  printf '%s\n' "$builder_packages" > "$deps_marker"
+fi
 
 # Some Docker/network paths accept GitHub's HTTP/2 ref advertisement but reject
 # the following upload-pack POST with a misleading 401 for public repositories.
 # HTTP/1.1 avoids that broken intermediary behavior for CMake FetchContent.
 git config --global http.version HTTP/1.1
+git config --global url."https://github.com/eigen-mirror/eigen.git".insteadOf https://gitlab.com/libeigen/eigen
+# Host-mounted FetchContent caches in CI are owned by the runner user while the
+# container runs as root.
+git config --global --add safe.directory '*'
 
 marker=/buildroot/.ardor-buildroot-version
 if [ ! -f /buildroot/Makefile ]; then
@@ -60,6 +85,7 @@ if [ ! -f /buildroot/Makefile ]; then
   curl -fsSLo "$archive" "$BUILDROOT_SOURCE_URL"
   echo "$BUILDROOT_SOURCE_SHA256  $archive" | sha256sum -c -
   tar -xJf "$archive" --strip-components=1 -C /buildroot
+  rm -f "$archive"
   printf '%s\n' "$BUILDROOT_VERSION" > "$marker"
 fi
 
@@ -75,16 +101,25 @@ actual_version=$(sed -n 's/^export BR2_VERSION := //p' /buildroot/Makefile)
 ARDOR_ENABLE_RUST_NAM="${ARDOR_ENABLE_RUST_NAM:-ON}"
 export ARDOR_ENABLE_RUST_NAM
 if [ "$ARDOR_ENABLE_RUST_NAM" = "ON" ]; then
-  export CARGO_HOME=/buildroot/.rust/cargo
+  rust_bin_dir=/buildroot/.rust/cargo/bin
   export RUSTUP_HOME=/buildroot/.rust/rustup
-  export PATH="$CARGO_HOME/bin:$PATH"
-  if [ ! -x "$CARGO_HOME/bin/cargo" ]; then
-    mkdir -p "$CARGO_HOME" "$RUSTUP_HOME"
+  export PATH="$rust_bin_dir:$PATH"
+  if [ ! -x "$rust_bin_dir/cargo" ]; then
+    mkdir -p /buildroot/.rust/cargo "$RUSTUP_HOME"
     curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | \
+      CARGO_HOME=/buildroot/.rust/cargo \
       sh -s -- -y --profile minimal --default-toolchain stable --target aarch64-unknown-linux-gnu
-  else
-    rustup target add aarch64-unknown-linux-gnu >/dev/null
+  elif ! CARGO_HOME=/buildroot/.rust/cargo rustup target list --installed | grep -qx aarch64-unknown-linux-gnu; then
+    CARGO_HOME=/buildroot/.rust/cargo rustup target add aarch64-unknown-linux-gnu >/dev/null
   fi
+  if [ -n "${ARDOR_CARGO_CACHE_DIR:-}" ]; then
+    mkdir -p "$ARDOR_CARGO_CACHE_DIR"
+    export CARGO_HOME="$ARDOR_CARGO_CACHE_DIR"
+  else
+    export CARGO_HOME=/buildroot/.rust/cargo
+  fi
+  export ARDOR_RUST_TARGET_DIR="${ARDOR_RUST_TARGET_DIR:-/buildroot/.rust/target}"
+  mkdir -p "$ARDOR_RUST_TARGET_DIR"
 fi
 
 external=/ardor/buildroot/external
@@ -108,9 +143,153 @@ require_config '# BR2_TARGET_GENERIC_REMOUNT_ROOTFS_RW is not set'
 require_config 'BR2_LINUX_KERNEL_CUSTOM_TARBALL_LOCATION="$(call github,raspberrypi,linux,256d6b4bc33527fae9967773b2a0d3b92e1bd000)/linux-256d6b4bc33527fae9967773b2a0d3b92e1bd000.tar.gz"'
 require_config 'BR2_ROOTFS_POST_IMAGE_SCRIPT="$(BR2_EXTERNAL_ARDOR_PEDAL_PATH)/board/ardor-pedal/post-image.sh"'
 
+if [ "$base_only" = "1" ]; then
+  base_targets=$(
+    make -s --no-print-directory show-build-order BR2_EXTERNAL="$external" \
+      | tr ' ' '\n' \
+      | awk '/^[a-zA-Z0-9._+-]+$/ && $0 != "ardor-pedal" && $0 != "ardor-managerd" && $0 !~ /^rootfs-/ && $0 != "target-finalize"'
+  )
+  printf '%s\n' "$base_targets" | grep -qx 'linux' ||
+    die "show-build-order did not include linux"
+  printf '%s\n' "$base_targets" | grep -qx 'host-go' ||
+    die "show-build-order did not include host-go"
+
+  # shellcheck disable=SC2086
+  make -j"$ARDOR_BUILD_JOBS" BR2_EXTERNAL="$external" $base_targets
+
+  require_file output/images/Image
+  require_file output/images/bcm2711-rpi-4-b.dtb
+  require_executable output/host/bin/aarch64-buildroot-linux-gnu-gcc
+  require_executable output/host/bin/go
+
+  # Prune intermediate package build trees while retaining Buildroot stamps,
+  # file lists, package .config files (e.g. busybox), kconfig host tools, and
+  # the minimal Linux source files required by target-finalize and post-image.sh.
+  for pkg_dir in output/build/*; do
+    [ -d "$pkg_dir" ] || continue
+    base_name=$(basename -- "$pkg_dir")
+    case "$base_name" in
+      buildroot-config)
+        ;;
+      linux-custom)
+        for drop in \
+          Documentation block certs crypto drivers fs io_uring ipc kernel lib mm \
+          net rust samples security sound tools usr virt \
+          vmlinux vmlinux.o vmlinux.a vmlinux.symvers System.map Module.symvers \
+          modules.order modules.builtin modules.builtin.modinfo; do
+          rm -rf "$pkg_dir/$drop"
+        done
+        find "$pkg_dir" -maxdepth 1 \
+          \( -name '*.o' -o -name '*.a' -o -name '*.ko' -o -name '.*.cmd' \) \
+          -delete
+        if [ -d "$pkg_dir/arch" ]; then
+          find "$pkg_dir/arch" -mindepth 1 -maxdepth 1 \
+            ! -name 'arm' \
+            ! -name 'arm64' \
+            -exec rm -rf {} +
+          for arch_dir in "$pkg_dir/arch/arm" "$pkg_dir/arch/arm64"; do
+            [ -d "$arch_dir" ] || continue
+            find "$arch_dir" -mindepth 1 -maxdepth 1 \
+              ! -name 'boot' \
+              ! -name 'include' \
+              ! -name 'Makefile' \
+              ! -name 'Kconfig*' \
+              -exec rm -rf {} +
+            if [ -d "$arch_dir/boot" ]; then
+              find "$arch_dir/boot" -mindepth 1 -maxdepth 1 \
+                ! -name 'dts' \
+                ! -name 'Makefile' \
+                -exec rm -rf {} +
+            fi
+          done
+        fi
+        ;;
+      *)
+        find "$pkg_dir" -mindepth 1 -maxdepth 1 \
+          ! -name '.stamp_*' \
+          ! -name '.files-list*' \
+          ! -name '.config' \
+          -exec rm -rf {} +
+        ;;
+    esac
+  done
+
+  kernel_release=$(
+    make -C output/build/linux-custom ARCH=arm64 --no-print-directory -s kernelrelease
+  )
+  [ -n "$kernel_release" ] ||
+    die "pruned linux-custom cannot resolve kernelrelease"
+  [ -d "output/target/lib/modules/$kernel_release" ] ||
+    die "missing target modules directory for $kernel_release"
+  for ov in vc4-kms-v3d vc4-kms-v3d-pi4 rpi-codeczero vc4-kms-dsi-ili9881-5inch; do
+    require_file "output/build/linux-custom/arch/arm/boot/dts/overlays/${ov}-overlay.dts"
+  done
+  exit 0
+fi
+
+export ARDOR_FETCHCONTENT_BASE_DIR="${ARDOR_FETCHCONTENT_BASE_DIR:-/buildroot/.cache/fetchcontent}"
+mkdir -p "$ARDOR_FETCHCONTENT_BASE_DIR"
+# Preserve downloaded *-src checkouts across ardor-pedal-dirclean, but clear
+# generated *-build / *-subbuild directories so CMake always reconfigures
+# cleanly against the current source tree and toolchain.
+find "$ARDOR_FETCHCONTENT_BASE_DIR" -mindepth 1 -maxdepth 1 \
+  \( -name '*-build' -o -name '*-subbuild' \) \
+  -exec rm -rf {} +
+
+# When a cached *-src checkout already matches the exact commit SHA pinned in
+# CMakeLists.txt, pass FETCHCONTENT_SOURCE_DIR_* so CMake skips re-cloning.
+extract_fetchcontent_tag() {
+  dep_name=$1
+  awk -v dep="$dep_name" '
+    $0 ~ "^[[:space:]]*" dep "[[:space:]]*$" { in_dep = 1; next }
+    in_dep && /^[[:space:]]*GIT_TAG[[:space:]]+/ { print $2; exit }
+    in_dep && /\)/ { in_dep = 0 }
+  ' /ardor/CMakeLists.txt
+}
+
+reuse_or_clear_fetchcontent() {
+  dep_name=$1
+  dir_prefix=$2
+  env_var=$3
+  required_subpath=${4:-}
+  src_dir="$ARDOR_FETCHCONTENT_BASE_DIR/${dir_prefix}-src"
+  expected_tag=$(extract_fetchcontent_tag "$dep_name")
+  if [ -n "$expected_tag" ] && [ -d "$src_dir/.git" ]; then
+    actual_head=$(git -C "$src_dir" rev-parse HEAD 2>/dev/null || true)
+    subpath_ok=1
+    if [ -n "$required_subpath" ] && [ ! -e "$src_dir/$required_subpath" ]; then
+      subpath_ok=0
+    fi
+    if [ "$actual_head" = "$expected_tag" ] && [ "$subpath_ok" = "1" ]; then
+      eval "export $env_var=\"\$src_dir\""
+      return 0
+    fi
+  fi
+  rm -rf "$src_dir"
+}
+
+reuse_or_clear_fetchcontent miniaudio miniaudio ARDOR_FETCHCONTENT_SOURCE_DIR_MINIAUDIO miniaudio.h
+reuse_or_clear_fetchcontent NeuralAmpModelerCore neuralampmodelercore ARDOR_FETCHCONTENT_SOURCE_DIR_NEURALAMPMODELERCORE Dependencies/eigen/Eigen
+reuse_or_clear_fetchcontent lvgl lvgl ARDOR_FETCHCONTENT_SOURCE_DIR_LVGL lvgl.h
+
+if command -v ccache >/dev/null 2>&1; then
+  export ARDOR_USE_CCACHE=1
+  export CCACHE_DIR="${ARDOR_CCACHE_DIR:-/buildroot/.cache/ccache}"
+  export CCACHE_MAXSIZE="${CCACHE_MAXSIZE:-500M}"
+  export CCACHE_COMPILERCHECK=content
+  export CCACHE_BASEDIR=/buildroot/output/build/ardor-pedal-1.0
+  export CCACHE_NOHASHDIR=1
+  export CCACHE_SLOPPINESS=time_macros
+  mkdir -p "$CCACHE_DIR"
+fi
+
 make ardor-managerd-dirclean BR2_EXTERNAL="$external"
 make ardor-pedal-dirclean BR2_EXTERNAL="$external"
 make -j"$ARDOR_BUILD_JOBS" BR2_EXTERNAL="$external"
+
+if [ "${ARDOR_USE_CCACHE:-0}" = "1" ]; then
+  ccache -s || true
+fi
 
 require_executable output/target/usr/bin/ardor-pedal
 require_executable output/target/usr/bin/ardor-managerd
