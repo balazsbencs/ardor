@@ -78,9 +78,13 @@ bool ParametricEqProcessor::configure(const ParametricEqParams& params, float sa
     targets_[i].q.store(band.q, std::memory_order_relaxed);
     targets_[i].gainDb.store(band.gainDb, std::memory_order_relaxed);
     current_[i] = band;
-    coefficients_[i] = makePeakingEq(sampleRate_, band.frequencyHz, band.q,
-                                     band.enabled ? band.gainDb : 0.0f);
+    const float activeGain = band.enabled ? band.gainDb : 0.0f;
+    coefficients_[i] = makePeakingEq(sampleRate_, band.frequencyHz, band.q, activeGain);
+    bandActive_[i] = std::fabs(activeGain) > 1.0e-4f;
   }
+  appliedRevision_ = targetRevision_.load(std::memory_order_relaxed);
+  smoothingActive_ = false;
+  lastBlockStereo_ = true;
   configured_ = true;
   reset();
   return true;
@@ -98,6 +102,7 @@ bool ParametricEqProcessor::setPassFilterTarget(EqPassFilterKind kind,
   target.frequencyHz.store(filter.frequencyHz, std::memory_order_relaxed);
   target.q.store(filter.q, std::memory_order_relaxed);
   target.slopeDbPerOctave.store(filter.slopeDbPerOctave, std::memory_order_relaxed);
+  targetRevision_.fetch_add(1, std::memory_order_release);
   return true;
 }
 
@@ -112,6 +117,7 @@ bool ParametricEqProcessor::setBandTarget(std::size_t index, const EqBandParams&
   targets_[index].frequencyHz.store(band.frequencyHz, std::memory_order_relaxed);
   targets_[index].q.store(band.q, std::memory_order_relaxed);
   targets_[index].gainDb.store(band.gainDb, std::memory_order_relaxed);
+  targetRevision_.fetch_add(1, std::memory_order_release);
   return true;
 }
 
@@ -121,46 +127,127 @@ void ParametricEqProcessor::updateCoefficients(std::size_t frames)
     return;
   }
 
+  const auto revision = targetRevision_.load(std::memory_order_acquire);
+  if (revision == appliedRevision_ && !smoothingActive_) {
+    return;
+  }
+  appliedRevision_ = revision;
+
   const float elapsed = static_cast<float>(frames) / sampleRate_;
   const float alpha = 1.0f - std::exp(-elapsed / 0.015f);
-  const auto updatePassFilter = [this, alpha](AtomicPassFilter& target,
-                                               EqPassFilterParams& current,
-                                               PassFilterCascade& cascade,
-                                               std::array<std::array<FilterState, 2>, 2>& states,
-                                               float& mix, EqPassFilterKind kind) {
+  constexpr float kFreqSnapRel = 1.0e-4f;
+  constexpr float kParamSnapEps = 1.0e-4f;
+  bool stillSmoothing = false;
+
+  const auto updatePassFilter = [this, alpha, &stillSmoothing](
+                                  AtomicPassFilter& target,
+                                  EqPassFilterParams& current,
+                                  PassFilterCascade& cascade,
+                                  std::array<std::array<FilterState, 2>, 2>& states,
+                                  float& mix, EqPassFilterKind kind) {
     const float targetFrequency = target.frequencyHz.load(std::memory_order_relaxed);
     const float targetQ = target.q.load(std::memory_order_relaxed);
-    current.enabled = target.enabled.load(std::memory_order_relaxed);
-    current.frequencyHz = std::exp(std::log(current.frequencyHz)
-      + (std::log(targetFrequency) - std::log(current.frequencyHz)) * alpha);
-    current.q += (targetQ - current.q) * alpha;
+    const bool targetEnabled = target.enabled.load(std::memory_order_relaxed);
     const int targetSlope = target.slopeDbPerOctave.load(std::memory_order_relaxed);
+    const float targetMix = targetEnabled ? 1.0f : 0.0f;
+
+    current.enabled = targetEnabled;
+    bool changed = false;
     if (current.slopeDbPerOctave != targetSlope) {
       states = {};
       current.slopeDbPerOctave = targetSlope;
+      changed = true;
     }
-    mix += ((current.enabled ? 1.0f : 0.0f) - mix) * alpha;
-    cascade = kind == EqPassFilterKind::HighPass
-      ? makeHighPassCascade(sampleRate_, current.frequencyHz, current.q, current.slopeDbPerOctave)
-      : makeLowPassCascade(sampleRate_, current.frequencyHz, current.q, current.slopeDbPerOctave);
+    if (std::fabs(current.frequencyHz - targetFrequency) <= targetFrequency * kFreqSnapRel) {
+      if (current.frequencyHz != targetFrequency) {
+        current.frequencyHz = targetFrequency;
+        changed = true;
+      }
+    } else {
+      current.frequencyHz = std::exp(std::log(current.frequencyHz)
+        + (std::log(targetFrequency) - std::log(current.frequencyHz)) * alpha);
+      changed = true;
+      stillSmoothing = true;
+    }
+    if (std::fabs(current.q - targetQ) <= kParamSnapEps) {
+      if (current.q != targetQ) {
+        current.q = targetQ;
+        changed = true;
+      }
+    } else {
+      current.q += (targetQ - current.q) * alpha;
+      changed = true;
+      stillSmoothing = true;
+    }
+    if (std::fabs(mix - targetMix) <= kParamSnapEps) {
+      mix = targetMix;
+      if (mix == 0.0f) states = {};
+    } else {
+      mix += (targetMix - mix) * alpha;
+      stillSmoothing = true;
+    }
+    if (changed) {
+      cascade = kind == EqPassFilterKind::HighPass
+        ? makeHighPassCascade(sampleRate_, current.frequencyHz, current.q, current.slopeDbPerOctave)
+        : makeLowPassCascade(sampleRate_, current.frequencyHz, current.q, current.slopeDbPerOctave);
+    }
   };
   updatePassFilter(highPassTarget_, currentHighPass_, highPassCascade_, highPassStates_, highPassMix_,
                    EqPassFilterKind::HighPass);
   for (std::size_t i = 0; i < kParametricEqBandCount; ++i) {
     const float targetFrequency = targets_[i].frequencyHz.load(std::memory_order_relaxed);
     const float targetQ = targets_[i].q.load(std::memory_order_relaxed);
-    const float targetGain = targets_[i].enabled.load(std::memory_order_relaxed)
+    const bool targetEnabled = targets_[i].enabled.load(std::memory_order_relaxed);
+    const float targetGain = targetEnabled
       ? targets_[i].gainDb.load(std::memory_order_relaxed) : 0.0f;
-    current_[i].enabled = targets_[i].enabled.load(std::memory_order_relaxed);
-    current_[i].frequencyHz = std::exp(std::log(current_[i].frequencyHz)
-      + (std::log(targetFrequency) - std::log(current_[i].frequencyHz)) * alpha);
-    current_[i].q += (targetQ - current_[i].q) * alpha;
-    current_[i].gainDb += (targetGain - current_[i].gainDb) * alpha;
-    coefficients_[i] = makePeakingEq(sampleRate_, current_[i].frequencyHz,
-                                     current_[i].q, current_[i].gainDb);
+    current_[i].enabled = targetEnabled;
+
+    bool changed = false;
+    if (std::fabs(current_[i].frequencyHz - targetFrequency) <= targetFrequency * kFreqSnapRel) {
+      if (current_[i].frequencyHz != targetFrequency) {
+        current_[i].frequencyHz = targetFrequency;
+        changed = true;
+      }
+    } else {
+      current_[i].frequencyHz = std::exp(std::log(current_[i].frequencyHz)
+        + (std::log(targetFrequency) - std::log(current_[i].frequencyHz)) * alpha);
+      changed = true;
+      stillSmoothing = true;
+    }
+    if (std::fabs(current_[i].q - targetQ) <= kParamSnapEps) {
+      if (current_[i].q != targetQ) {
+        current_[i].q = targetQ;
+        changed = true;
+      }
+    } else {
+      current_[i].q += (targetQ - current_[i].q) * alpha;
+      changed = true;
+      stillSmoothing = true;
+    }
+    if (std::fabs(current_[i].gainDb - targetGain) <= kParamSnapEps) {
+      if (current_[i].gainDb != targetGain) {
+        current_[i].gainDb = targetGain;
+        changed = true;
+      }
+    } else {
+      current_[i].gainDb += (targetGain - current_[i].gainDb) * alpha;
+      changed = true;
+      stillSmoothing = true;
+    }
+    const bool active = std::fabs(current_[i].gainDb) > kParamSnapEps;
+    if (!active && bandActive_[i]) {
+      states_[i][0] = {};
+      states_[i][1] = {};
+    }
+    bandActive_[i] = active;
+    if (changed && active) {
+      coefficients_[i] = makePeakingEq(sampleRate_, current_[i].frequencyHz,
+                                       current_[i].q, current_[i].gainDb);
+    }
   }
   updatePassFilter(lowPassTarget_, currentLowPass_, lowPassCascade_, lowPassStates_, lowPassMix_,
                    EqPassFilterKind::LowPass);
+  smoothingActive_ = stillSmoothing;
 }
 
 void ParametricEqProcessor::processPrepared(float& left, float& right)
@@ -169,35 +256,79 @@ void ParametricEqProcessor::processPrepared(float& left, float& right)
     return;
   }
 
-  const float dryLeft = left;
-  const float dryRight = right;
-  float highLeft = left;
-  float highRight = right;
-  for (std::size_t section = 0; section < highPassCascade_.sectionCount; ++section) {
-    highLeft = highPassStates_[section][0].process(highLeft, highPassCascade_.sections[section]);
-    highRight = highPassStates_[section][1].process(highRight, highPassCascade_.sections[section]);
+  if (highPassMix_ > 0.0f) {
+    const float dryLeft = left;
+    const float dryRight = right;
+    float highLeft = left;
+    float highRight = right;
+    for (std::size_t section = 0; section < highPassCascade_.sectionCount; ++section) {
+      highLeft = highPassStates_[section][0].process(highLeft, highPassCascade_.sections[section]);
+      highRight = highPassStates_[section][1].process(highRight, highPassCascade_.sections[section]);
+    }
+    left = dryLeft + (highLeft - dryLeft) * highPassMix_;
+    right = dryRight + (highRight - dryRight) * highPassMix_;
   }
-  left = dryLeft + (highLeft - dryLeft) * highPassMix_;
-  right = dryRight + (highRight - dryRight) * highPassMix_;
 
   for (std::size_t i = 0; i < kParametricEqBandCount; ++i) {
+    if (!bandActive_[i]) continue;
     left = states_[i][0].process(left, coefficients_[i]);
     right = states_[i][1].process(right, coefficients_[i]);
   }
-  const float preLowLeft = left;
-  const float preLowRight = right;
-  float lowLeft = left;
-  float lowRight = right;
-  for (std::size_t section = 0; section < lowPassCascade_.sectionCount; ++section) {
-    lowLeft = lowPassStates_[section][0].process(lowLeft, lowPassCascade_.sections[section]);
-    lowRight = lowPassStates_[section][1].process(lowRight, lowPassCascade_.sections[section]);
+  if (lowPassMix_ > 0.0f) {
+    const float preLowLeft = left;
+    const float preLowRight = right;
+    float lowLeft = left;
+    float lowRight = right;
+    for (std::size_t section = 0; section < lowPassCascade_.sectionCount; ++section) {
+      lowLeft = lowPassStates_[section][0].process(lowLeft, lowPassCascade_.sections[section]);
+      lowRight = lowPassStates_[section][1].process(lowRight, lowPassCascade_.sections[section]);
+    }
+    left = preLowLeft + (lowLeft - preLowLeft) * lowPassMix_;
+    right = preLowRight + (lowRight - preLowRight) * lowPassMix_;
   }
-  left = preLowLeft + (lowLeft - preLowLeft) * lowPassMix_;
-  right = preLowRight + (lowRight - preLowRight) * lowPassMix_;
+}
+
+void ParametricEqProcessor::processPreparedMono(float& sample)
+{
+  if (!configured_) {
+    return;
+  }
+
+  if (highPassMix_ > 0.0f) {
+    const float dry = sample;
+    float high = sample;
+    for (std::size_t section = 0; section < highPassCascade_.sectionCount; ++section) {
+      high = highPassStates_[section][0].process(high, highPassCascade_.sections[section]);
+    }
+    sample = dry + (high - dry) * highPassMix_;
+  }
+
+  for (std::size_t i = 0; i < kParametricEqBandCount; ++i) {
+    if (!bandActive_[i]) continue;
+    sample = states_[i][0].process(sample, coefficients_[i]);
+  }
+  if (lowPassMix_ > 0.0f) {
+    const float preLow = sample;
+    float low = sample;
+    for (std::size_t section = 0; section < lowPassCascade_.sectionCount; ++section) {
+      low = lowPassStates_[section][0].process(low, lowPassCascade_.sections[section]);
+    }
+    sample = preLow + (low - preLow) * lowPassMix_;
+  }
 }
 
 void ParametricEqProcessor::process(float& left, float& right)
 {
+  if (!lastBlockStereo_) {
+    for (std::size_t s = 0; s < 2; ++s) {
+      highPassStates_[s][1] = highPassStates_[s][0];
+      lowPassStates_[s][1] = lowPassStates_[s][0];
+    }
+    for (std::size_t i = 0; i < kParametricEqBandCount; ++i) {
+      states_[i][1] = states_[i][0];
+    }
+    lastBlockStereo_ = true;
+  }
   if (scalarSamplesUntilUpdate_ == 0) {
     updateCoefficients(64);
     scalarSamplesUntilUpdate_ = 64;
@@ -207,13 +338,34 @@ void ParametricEqProcessor::process(float& left, float& right)
 }
 
 void ParametricEqProcessor::processBlock(const float* inputLeft, const float* inputRight,
-                                         float* outputLeft, float* outputRight, std::size_t frames)
+                                         float* outputLeft, float* outputRight, std::size_t frames,
+                                         bool stereo)
 {
   if (frames == 0) {
     return;
   }
 
   updateCoefficients(frames);
+  if (!stereo) {
+    lastBlockStereo_ = false;
+    for (std::size_t i = 0; i < frames; ++i) {
+      float sample = inputLeft[i];
+      processPreparedMono(sample);
+      outputLeft[i] = sample;
+      outputRight[i] = sample;
+    }
+    return;
+  }
+  if (!lastBlockStereo_) {
+    for (std::size_t s = 0; s < 2; ++s) {
+      highPassStates_[s][1] = highPassStates_[s][0];
+      lowPassStates_[s][1] = lowPassStates_[s][0];
+    }
+    for (std::size_t i = 0; i < kParametricEqBandCount; ++i) {
+      states_[i][1] = states_[i][0];
+    }
+    lastBlockStereo_ = true;
+  }
   for (std::size_t i = 0; i < frames; ++i) {
     float left = inputLeft[i];
     float right = inputRight[i];
@@ -250,8 +402,12 @@ void ParametricEqProcessor::reset()
         ? targets_[i].gainDb.load(std::memory_order_relaxed) : 0.0f;
       coefficients_[i] = makePeakingEq(sampleRate_, current_[i].frequencyHz,
                                        current_[i].q, current_[i].gainDb);
+      bandActive_[i] = std::fabs(current_[i].gainDb) > 1.0e-4f;
     }
+    appliedRevision_ = targetRevision_.load(std::memory_order_acquire);
+    smoothingActive_ = false;
   }
+  lastBlockStereo_ = true;
   for (auto& channels : states_) {
     for (auto& state : channels) {
       state = {};

@@ -299,6 +299,7 @@ void TapeProcessor::reset()
   output_ = outputTarget_;
   driveGain_ = std::pow(10.0f, driveDb_ / 20.0f);
   makeup_ = driveMakeup(driveDb_);
+  lastBlockStereo_ = true;
 }
 
 float TapeProcessor::processLane(Lane& lane, float input)
@@ -359,11 +360,18 @@ float TapeProcessor::readDry(const std::array<float, kDryBufferSize>& buffer) co
 StereoSample TapeProcessor::process(StereoSample input)
 {
   refreshLiveParameters();
-  driveDb_ += smoothing_ * (driveDbTarget_ - driveDb_);
+  if (!lastBlockStereo_) {
+    right_ = left_;
+    lastBlockStereo_ = true;
+  }
+  if (driveDb_ != driveDbTarget_) {
+    driveDb_ += smoothing_ * (driveDbTarget_ - driveDb_);
+    if (std::fabs(driveDbTarget_ - driveDb_) < 1.0e-5f) driveDb_ = driveDbTarget_;
+    driveGain_ = std::pow(10.0f, driveDb_ / 20.0f);
+    makeup_ = driveMakeup(driveDb_);
+  }
   mix_ += smoothing_ * (mixTarget_ - mix_);
   output_ += smoothing_ * (outputTarget_ - output_);
-  driveGain_ = std::pow(10.0f, driveDb_ / 20.0f);
-  makeup_ = driveMakeup(driveDb_);
 
   dryLeft_[dryWrite_] = input.left;
   dryRight_[dryWrite_] = input.right;
@@ -379,6 +387,51 @@ StereoSample TapeProcessor::process(StereoSample input)
     output_ * (dryLeft + mix_ * (wet.left - dryLeft)),
     output_ * (dryRight + mix_ * (wet.right - dryRight)),
   };
+}
+
+void TapeProcessor::processBlock(const float* inputLeft, const float* inputRight,
+                                 float* outputLeft, float* outputRight, std::size_t frames,
+                                 bool stereo)
+{
+  if (frames == 0) return;
+  refreshLiveParameters();
+  if (stereo && !lastBlockStereo_) {
+    right_ = left_;
+    lastBlockStereo_ = true;
+  } else if (!stereo) {
+    lastBlockStereo_ = false;
+  }
+
+  for (std::size_t i = 0; i < frames; ++i) {
+    if (driveDb_ != driveDbTarget_) {
+      driveDb_ += smoothing_ * (driveDbTarget_ - driveDb_);
+      if (std::fabs(driveDbTarget_ - driveDb_) < 1.0e-5f) driveDb_ = driveDbTarget_;
+      driveGain_ = std::pow(10.0f, driveDb_ / 20.0f);
+      makeup_ = driveMakeup(driveDb_);
+    }
+    mix_ += smoothing_ * (mixTarget_ - mix_);
+    output_ += smoothing_ * (outputTarget_ - output_);
+
+    const float inL = inputLeft[i];
+    const float inR = stereo ? inputRight[i] : inL;
+    dryLeft_[dryWrite_] = inL;
+    dryRight_[dryWrite_] = inR;
+    dryWrite_ = (dryWrite_ + 1U) & kDryBufferMask;
+
+    StereoSample wet;
+    if (stereo) {
+      wet = {processLane(left_, inL), processLane(right_, inR)};
+    } else {
+      const float wetMono = processLane(left_, inL);
+      wet = {wetMono, wetMono};
+    }
+    wet = transport_.process(wet);
+
+    const float dryLeft = readDry(dryLeft_);
+    const float dryRight = readDry(dryRight_);
+    outputLeft[i] = output_ * (dryLeft + mix_ * (wet.left - dryLeft));
+    outputRight[i] = output_ * (dryRight + mix_ * (wet.right - dryRight));
+  }
 }
 
 } // namespace ardor
