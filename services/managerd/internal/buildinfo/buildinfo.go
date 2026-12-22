@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"strings"
 
@@ -36,7 +37,10 @@ func Load(activeManifestPath, baseMetadataPath string) (Info, error) {
 	active := base
 	if activeManifestPath != "" {
 		if err := readMetadata(activeManifestPath, &active); err != nil {
-			return Info{}, fmt.Errorf("read active release metadata: %w", err)
+			// A power loss can damage the manifest. The manager must start, because
+			// the player needs it to install the next update.
+			log.Printf("read active release metadata, using the built-in version %s: %v", Version, err)
+			active = releaseMetadata{Version: Version, Commit: Commit}
 		}
 	}
 	if _, err := update.ParseVersion(base.Version); err != nil {
@@ -72,6 +76,9 @@ func readMetadata(path string, result *releaseMetadata) error {
 	}
 	if strings.TrimSpace(result.Commit) == "" {
 		return errors.New("release metadata commit is empty")
+	}
+	if _, err := update.ParseVersion(result.Version); err != nil {
+		return fmt.Errorf("release version: %w", err)
 	}
 	return nil
 }

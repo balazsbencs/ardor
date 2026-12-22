@@ -34,3 +34,29 @@ func TestLoadRejectsInvalidVersion(t *testing.T) {
 		t.Fatal("invalid release version was accepted")
 	}
 }
+
+// The manager must start with a damaged manifest. Without it, the player cannot
+// install the next update.
+func TestLoadUsesBuiltInVersionForDamagedManifest(t *testing.T) {
+	previousVersion, previousCommit := Version, Commit
+	t.Cleanup(func() { Version, Commit = previousVersion, previousCommit })
+	Version, Commit = "0.1.25", "built-in"
+	directory := t.TempDir()
+	base := filepath.Join(directory, "base.json")
+	if err := os.WriteFile(base, []byte(`{"version":"0.1.24","commit":"base-commit"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{"empty": "", "cut": `{"version":"0.1`, "wrong version": `{"version":"x","commit":"y"}`} {
+		active := filepath.Join(directory, "active.json")
+		if err := os.WriteFile(active, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		info, err := Load(active, base)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if info.SoftwareVersion != "0.1.25" || info.BuildCommit != "built-in" || info.BaseVersion != "0.1.24" {
+			t.Fatalf("%s: %+v", name, info)
+		}
+	}
+}

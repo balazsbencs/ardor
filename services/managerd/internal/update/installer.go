@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -26,6 +27,7 @@ const (
 	maxBundleBytes     = 128 << 20
 	freeSpaceMargin    = 64 << 20
 	healthCheckTimeout = 30 * time.Second
+	stablePeriod       = 10 * time.Second
 )
 
 type InstallRequest struct {
@@ -46,9 +48,11 @@ type Transaction struct {
 }
 
 type Installer struct {
-	HTTPClient      *http.Client
-	PedalService    string
-	ManagerService  string
+	HTTPClient     *http.Client
+	PedalService   string
+	ManagerService string
+	// StablePeriod is the time of correct operation before the confirmation.
+	StablePeriod    time.Duration
 	HealthURL       string
 	TelemetryPath   string
 	ValidationDelay time.Duration
@@ -143,7 +147,7 @@ func (installer Installer) Apply(ctx context.Context, requestPath string) (err e
 		setOperationState(systemRoot, "failed", "bundle_invalid", err.Error())
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(stagingPath, "manifest.json"), request.Selection.Manifest, 0o644); err != nil {
+	if err := writeFileSynced(filepath.Join(stagingPath, "manifest.json"), request.Selection.Manifest, 0o644); err != nil {
 		return err
 	}
 	if err := syncTree(stagingPath); err != nil {
@@ -625,8 +629,12 @@ func (installer Installer) validate(ctx context.Context, version string) error {
 	if client == nil {
 		client = &http.Client{Timeout: 2 * time.Second}
 	}
+	stable := installer.StablePeriod
+	if stable == 0 {
+		stable = stablePeriod
+	}
 	startedAt := time.Now()
-	var healthySince time.Time
+	audio := audioProgress{}
 	for time.Now().Before(deadline) {
 		request, _ := http.NewRequestWithContext(ctx, http.MethodGet, healthURL, nil)
 		response, requestErr := client.Do(request)
@@ -642,13 +650,12 @@ func (installer Installer) validate(ctx context.Context, version string) error {
 		telemetryInfo, telemetryErr := os.Stat(telemetry)
 		telemetryHealthy := telemetryErr == nil && telemetryInfo.ModTime().After(startedAt) && time.Since(telemetryInfo.ModTime()) < 5*time.Second
 		if managerHealthy && processErr == nil && telemetryHealthy {
-			if healthySince.IsZero() {
-				healthySince = time.Now()
-			} else if time.Since(healthySince) >= 10*time.Second {
+			callbacks, err := readCallbackCount(telemetry)
+			if audio.observe(callbacks, err == nil, time.Now()) >= stable {
 				return nil
 			}
 		} else {
-			healthySince = time.Time{}
+			audio = audioProgress{}
 		}
 		select {
 		case <-ctx.Done():
@@ -657,6 +664,42 @@ func (installer Installer) validate(ctx context.Context, version string) error {
 		}
 	}
 	return errors.New("candidate did not pass manager and audio health checks")
+}
+
+// audioProgress measures how long the audio engine runs with no stop. The
+// telemetry file also changes when no audio runs, so its time is not enough.
+type audioProgress struct {
+	since, lastIncrease time.Time
+	callbacks           uint64
+}
+
+// maxAudioPause permits a check that reads the same telemetry two times.
+const maxAudioPause = 3 * time.Second
+
+func (progress *audioProgress) observe(callbacks uint64, valid bool, now time.Time) time.Duration {
+	paused := callbacks == progress.callbacks && now.Sub(progress.lastIncrease) > maxAudioPause
+	if !valid || progress.since.IsZero() || callbacks < progress.callbacks || paused {
+		*progress = audioProgress{since: now, lastIncrease: now, callbacks: callbacks}
+		return 0
+	}
+	if callbacks > progress.callbacks {
+		progress.lastIncrease = now
+		progress.callbacks = callbacks
+	}
+	return progress.lastIncrease.Sub(progress.since)
+}
+
+func readCallbackCount(path string) (uint64, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return 0, err
+	}
+	for _, field := range strings.Fields(string(data)) {
+		if value, found := strings.CutPrefix(field, "callbacks="); found {
+			return strconv.ParseUint(value, 10, 64)
+		}
+	}
+	return 0, errors.New("telemetry has no callback count")
 }
 
 func (installer Installer) rollback(ctx context.Context, systemRoot string, transaction Transaction, cause error) error {
@@ -752,6 +795,16 @@ func writeJSONAtomic(path string, value any, mode os.FileMode) error {
 	return syncDirectory(filepath.Dir(path))
 }
 
+func writeFileSynced(path string, data []byte, mode os.FileMode) error {
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
+	if err != nil {
+		return err
+	}
+	_, err = file.Write(data)
+	return errors.Join(err, file.Sync(), file.Close())
+}
+
+// syncTree syncs the directories. The functions that write the files sync them.
 func syncTree(root string) error {
 	directories := []string{}
 	if err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
