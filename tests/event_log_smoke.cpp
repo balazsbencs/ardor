@@ -8,8 +8,11 @@
 #include <regex>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include <fcntl.h>
+#include <sys/resource.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace {
@@ -93,6 +96,34 @@ void fullFileMovesAway(const std::filesystem::path& root)
           "new messages must go to the new file");
 }
 
+void failedNewFileKeepsTheLimit(const std::filesystem::path& root)
+{
+  const auto file = root / "limit" / "pedal.log";
+  StderrTarget target("/dev/null");
+  ardor::EventLog log(file, 100);
+  std::cerr << std::string(120, 'x') << "\n";
+  // Use all file descriptors, so that the log cannot open a new file.
+  struct rlimit original{};
+  require(getrlimit(RLIMIT_NOFILE, &original) == 0, "the limit of open files is not available");
+  struct rlimit small = original;
+  small.rlim_cur = 64;
+  require(setrlimit(RLIMIT_NOFILE, &small) == 0, "the limit of open files cannot change");
+  std::vector<int> used;
+  for (int fd = dup(STDOUT_FILENO); fd >= 0; fd = dup(STDOUT_FILENO)) used.push_back(fd);
+  for (int round = 0; round < 20; ++round) {
+    log.rotateIfFull();
+    std::cerr << std::string(120, 'x') << "\n";
+  }
+  struct stat current{};
+  const bool known = fstat(STDERR_FILENO, &current) == 0;
+  for (const int fd : used) close(fd);
+  setrlimit(RLIMIT_NOFILE, &original);
+  require(known && current.st_size < 400, "a log that cannot open a new file must keep its limit");
+  log.rotateIfFull();
+  std::cerr << "after\n";
+  require(read(file).find("after") != std::string::npos, "the log must use its file again");
+}
+
 void badDirectoryIsNotFatal(const std::filesystem::path& root)
 {
   std::ofstream(root / "blocked") << "a file and not a directory";
@@ -115,8 +146,13 @@ void onlyProblemsAreEvents()
   require(events.changed(telemetry) && !events.changed(telemetry), "a new gap is one event");
   telemetry.bypassed = true;
   require(events.changed(telemetry), "a bypass is an event");
+  telemetry.parallelUnderflows = 5;
+  require(events.changed(telemetry), "missed blocks are an event");
+  telemetry.parallelUnderflows = 1;
+  require(events.changed(telemetry), "missed blocks of a new engine are an event");
+  telemetry.parallelUnderflows = 0;
   telemetry.callbackGaps = 0;
-  require(!events.changed(telemetry), "a counter of a new engine is no event");
+  require(!events.changed(telemetry), "a new engine with no problem is no event");
 }
 
 } // namespace
@@ -131,6 +167,7 @@ int main()
     visibleStderrStays(root);
     discardedStderrGoesToTheFile(root);
     fullFileMovesAway(root);
+    failedNewFileKeepsTheLimit(root);
     badDirectoryIsNotFatal(root);
   } catch (const std::exception& failure) {
     std::cout << failure.what() << "\n";

@@ -23,7 +23,10 @@ bool EventCounters::changed(const RuntimeTelemetry& telemetry)
 {
   const auto previous = std::exchange(previous_, telemetry);
   if (!previous) return true;
-  const auto increased = [&](auto counter) { return telemetry.*counter > (*previous).*counter; };
+  // The counters start again with each engine, so a lower count is also new.
+  const auto increased = [&](auto counter) {
+    return telemetry.*counter != 0 && telemetry.*counter != (*previous).*counter;
+  };
   return increased(&RuntimeTelemetry::overBudget) || increased(&RuntimeTelemetry::callbackGaps)
     || increased(&RuntimeTelemetry::parallelUnderflows) || increased(&RuntimeTelemetry::parallelSubmissionMisses)
     || increased(&RuntimeTelemetry::parallelWaitOverBudget) || increased(&RuntimeTelemetry::pog3Recoveries)
@@ -124,8 +127,9 @@ void EventLog::rotateIfFull()
   previous += ".1";
   std::error_code error;
   std::filesystem::rename(file_, previous, error);
-  // If the move fails, the messages stay in the full file. Do not let it grow.
-  if (error && truncate(file_.c_str(), 0) != 0) return;
+  // The move fails also if an earlier call moved the file and could not open a new
+  // one. Empty the file that stderr has open, whatever its name is.
+  if (error && ftruncate(STDERR_FILENO, 0) != 0) return;
   redirect();
 #endif
 }
