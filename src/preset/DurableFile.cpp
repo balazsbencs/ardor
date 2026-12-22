@@ -55,11 +55,12 @@ void replaceFileDurably(const std::filesystem::path& path, std::string_view cont
 {
   auto temporary = path;
   temporary += ".tmp";
+  const auto directory = path.has_parent_path() ? path.parent_path() : std::filesystem::path(".");
   try {
-    std::filesystem::create_directories(path.parent_path());
+    std::filesystem::create_directories(directory);
     writeAndSync(temporary, content);
     replaceFile(temporary, path);
-    syncPath(path.parent_path());
+    syncPath(directory);
   } catch (const std::exception& error) {
     std::error_code ignored;
     std::filesystem::remove(temporary, ignored);

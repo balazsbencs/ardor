@@ -4,6 +4,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <exception>
 #include <fstream>
@@ -48,6 +49,7 @@ void saveSession(const std::filesystem::path& file, const SessionState& state)
 SessionRecorder::SessionRecorder(std::filesystem::path file, std::optional<SessionState> stored)
   : file_(std::move(file)), stored_(stored)
 {
+  if (stored_) stored_->masterVolume = std::min(stored_->masterVolume, kMaxStartupVolume);
 }
 
 SessionRecorder::~SessionRecorder()

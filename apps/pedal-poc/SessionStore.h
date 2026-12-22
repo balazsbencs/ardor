@@ -34,7 +34,8 @@ public:
   using Clock = std::chrono::steady_clock;
   static constexpr std::chrono::seconds kQuietPeriod{2};
 
-  // stored is the content of the file now, if there is one.
+  // stored is the content of the file now, if there is one. The pedal starts with
+  // its volume limited to kMaxStartupVolume, so that limit alone gives no write.
   SessionRecorder(std::filesystem::path file, std::optional<SessionState> stored);
 
   ~SessionRecorder();

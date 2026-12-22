@@ -97,6 +97,26 @@ int main()
     require(!fs::exists(file), "the stored session was written again");
   }
 
+  {
+    // The pedal starts with the limited volume. That is no change by the player.
+    SessionRecorder recorder(file, SessionState{1, 2, 95});
+    recorder.observe({1, 2, ardor::kMaxStartupVolume}, start);
+    recorder.observe({1, 2, ardor::kMaxStartupVolume}, start + seconds(5));
+    recorder.wait();
+    require(!fs::exists(file), "the start limit replaced the stored volume");
+    recorder.observe({1, 2, 95}, start + seconds(6));
+    recorder.flush();
+    require(loadSession(file) == SessionState{1, 2, 95}, "a louder volume was not written");
+  }
+
+  {
+    const auto previousDirectory = fs::current_path();
+    fs::current_path(root);
+    ardor::saveSession("relative.json", {1, 2, 3});
+    fs::current_path(previousDirectory);
+    require(loadSession(root / "relative.json") == SessionState{1, 2, 3}, "a path with no directory failed");
+  }
+
   // A write failure must not stop the pedal, and must not repeat each cycle.
   { std::ofstream output(root / "blocked"); output << "x"; }
   bool failed = false;
