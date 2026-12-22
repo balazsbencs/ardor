@@ -2,7 +2,7 @@
 
 #include <cerrno>
 #include <cstring>
-#if defined(__unix__)
+#if defined(__unix__) || defined(__APPLE__)
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -17,7 +17,7 @@ constexpr std::size_t kMaxMessage = 256 * 1024;
 LivePreview::LivePreview(const std::filesystem::path& dataRoot,
                          const std::filesystem::path& runtimeDir)
 {
-#if defined(__unix__)
+#if defined(__unix__) || defined(__APPLE__)
   const auto dir = runtimeDir.empty() ? (dataRoot / "runtime") : runtimeDir;
   path_ = dir / "preview.sock";
   std::error_code error;
@@ -50,7 +50,7 @@ LivePreview::LivePreview(const std::filesystem::path& dataRoot,
 LivePreview::~LivePreview()
 {
   closeClient();
-#if defined(__unix__)
+#if defined(__unix__) || defined(__APPLE__)
   if (listener_ >= 0) {
     close(listener_);
     unlink(path_.c_str());
@@ -60,7 +60,7 @@ LivePreview::~LivePreview()
 
 void LivePreview::closeClient(const std::string& reason)
 {
-#if defined(__unix__)
+#if defined(__unix__) || defined(__APPLE__)
   if (client_ >= 0) {
     if (!reason.empty()) {
       const auto message = nlohmann::json{{"type", "ended"}, {"message", reason}}.dump() + "\n";
@@ -80,7 +80,7 @@ void LivePreview::closeClient(const std::string& reason)
 
 void LivePreview::poll(const Handler& handle, const std::function<void()>& disconnected)
 {
-#if defined(__unix__)
+#if defined(__unix__) || defined(__APPLE__)
   if (listener_ < 0) return;
   const int incoming = accept(listener_, nullptr, nullptr);
   if (incoming >= 0) {

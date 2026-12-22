@@ -8,8 +8,6 @@ import (
 	"log"
 	"net"
 	"time"
-
-	"golang.org/x/sys/unix"
 )
 
 const (
@@ -104,8 +102,4 @@ func (client client) request(ctx context.Context, server string) (time.Time, err
 		return time.Time{}, fmt.Errorf("NTP response has implausible year %d", clock.Year())
 	}
 	return clock, nil
-}
-
-func setClock(clock time.Time) error {
-	return unix.ClockSettime(unix.CLOCK_REALTIME, &unix.Timespec{Sec: clock.Unix(), Nsec: int64(clock.Nanosecond())})
 }
