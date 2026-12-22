@@ -120,7 +120,7 @@ bool writeRuntimeTelemetrySnapshot(const std::filesystem::path& path,
   return true;
 }
 
-uint64_t CounterDelta::observe(const void* source, uint64_t count)
+uint64_t CounterDelta::observe(uint64_t source, uint64_t count)
 {
   const bool sameObject = source == source_ && count >= previous_;
   const uint64_t increase = sameObject ? count - previous_ : count;

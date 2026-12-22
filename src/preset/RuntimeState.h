@@ -46,13 +46,14 @@ bool writeRuntimeTelemetrySnapshot(const std::filesystem::path& path,
                                    std::string& error);
 
 // Gives the increase of a counter that belongs to a replaceable object. A new
-// object starts at zero. source identifies the object and is never read.
+// object starts at zero. source is a number that no other object has. An address
+// is not sufficient, because a new object can get the address of a deleted one.
 class CounterDelta {
 public:
-  uint64_t observe(const void* source, uint64_t count);
+  uint64_t observe(uint64_t source, uint64_t count);
 
 private:
-  const void* source_ = nullptr;
+  uint64_t source_ = 0;
   uint64_t previous_ = 0;
 };
 

@@ -2627,7 +2627,7 @@ int main(int argc, char** argv)
             previousCallbacks, previousTotalProcessingMs,
             stats.callbacks, stats.totalProcessingMs, stats.averageMs);
           const bool wasBypassed = runtime.effectsBypassed();
-          const auto missedWdwBlocks = wdwMissedBlocks.observe(liveEngine.get(), liveEngine->wdwMissedBlockCount());
+          const auto missedWdwBlocks = wdwMissedBlocks.observe(liveEngine->instanceId(), liveEngine->wdwMissedBlockCount());
           runtime.observeRealtimeStats(previousCallbacks, stats.callbacks, previousOverBudget, stats.overBudget,
                                        missedWdwBlocks);
           if (!wasBypassed && runtime.effectsBypassed()) {
@@ -2815,7 +2815,7 @@ int main(int argc, char** argv)
           previousCallbacks, previousTotalProcessingMs,
           stats.callbacks, stats.totalProcessingMs, stats.averageMs);
         runtime.observeRealtimeStats(previousCallbacks, stats.callbacks, previousOverBudget, stats.overBudget,
-                                     wdwMissedBlocks.observe(&engine, engine.wdwMissedBlockCount()));
+                                     wdwMissedBlocks.observe(engine.instanceId(), engine.wdwMissedBlockCount()));
         previousCallbacks = stats.callbacks;
         previousOverBudget = stats.overBudget;
         previousTotalProcessingMs = stats.totalProcessingMs;

@@ -4,6 +4,7 @@
 #include "preset/PresetStore.h"
 #include "preset/Preset.h"
 
+#include <optional>
 #include <array>
 #include <filesystem>
 #include <chrono>
@@ -862,13 +863,21 @@ int main()
     // The counters belong to an engine, and a preset change replaces the engine.
     // A plain subtraction would then give a very large number.
     ardor::CounterDelta missed;
-    const int firstEngine = 0;
-    const int secondEngine = 0;
-    require(missed.observe(&firstEngine, 4) == 4, "the first count is the full count");
-    require(missed.observe(&firstEngine, 9) == 5, "the difference in one engine");
-    require(missed.observe(&secondEngine, 11) == 11, "a new engine starts at zero");
-    require(missed.observe(&secondEngine, 11) == 0, "no change gives zero");
-    require(missed.observe(&secondEngine, 2) == 2, "a lower count at the same address is a new engine");
+    constexpr uint64_t firstEngine = 1;
+    constexpr uint64_t secondEngine = 2;
+    require(missed.observe(firstEngine, 4) == 4, "the first count is the full count");
+    require(missed.observe(firstEngine, 9) == 5, "the difference in one engine");
+    require(missed.observe(secondEngine, 11) == 11, "a new engine starts at zero");
+    require(missed.observe(secondEngine, 11) == 0, "no change gives zero");
+    require(missed.observe(secondEngine, 2) == 2, "a counter that starts again is a new count");
+
+    // A new engine can get the memory address of a deleted engine.
+    std::optional<ardor::PedalEngine> engine;
+    ardor::CounterDelta faults;
+    engine.emplace();
+    require(faults.observe(engine->instanceId(), 1) == 1, "a fault of the first engine");
+    engine.emplace();
+    require(faults.observe(engine->instanceId(), 1) == 1, "a fault of a new engine at the same address");
 
     const auto telemetry = ardor::makeRuntimeTelemetry(100, 5, 1, 0.8, 0.2, 1.33, true,
                                                        3, 2, 1, 0.4);
