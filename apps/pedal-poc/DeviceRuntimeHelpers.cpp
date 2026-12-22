@@ -60,6 +60,17 @@ void waitForFirstAudioCallback(const MiniaudioBackend& backend)
   }
 }
 
+bool protectFromOutOfMemoryKiller(const std::filesystem::path& scoreFile)
+{
+  // -1000 disables the killer for this process. A leak in the engine could then
+  // stop the complete system, so keep the engine as the last choice.
+  constexpr int kScore = -900;
+  std::fstream file(scoreFile, std::ios::in | std::ios::out);
+  if (!file) return false;
+  file << kScore << std::flush;
+  return static_cast<bool>(file);
+}
+
 void recordBootTiming(const char* stage, std::chrono::steady_clock::time_point processStart)
 {
   const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
