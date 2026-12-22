@@ -15,7 +15,6 @@ import (
 	"net/url"
 	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
@@ -31,6 +30,7 @@ import (
 	resetmanager "ardor.local/managerd/internal/reset"
 	"ardor.local/managerd/internal/runtimecontrol"
 	"ardor.local/managerd/internal/update"
+	"ardor.local/managerd/internal/upload"
 	"ardor.local/managerd/internal/webui"
 	"ardor.local/managerd/internal/wifi"
 )
@@ -600,36 +600,17 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 		if !authorized(w, r, cfg, authStore) {
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 4<<30)
-		file, _, err := r.FormFile("file")
-		if err != nil {
+		form, err := upload.Receive(w, r, cfg.DataRoot, maxBackupBytes)
+		if errors.Is(err, upload.ErrMissingFile) {
 			writeError(w, http.StatusBadRequest, "missing_backup", "Choose an Ardor backup ZIP file")
 			return
 		}
-		defer file.Close()
-		staged, err := os.CreateTemp(filepath.Dir(cfg.DataRoot), ".ardor-upload-*.zip")
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, "backup_stage_failed", err.Error())
+			writeUploadError(w, "backup_upload_failed", err)
 			return
 		}
-		stagedName := staged.Name()
-		defer os.Remove(stagedName)
-		if _, err = io.Copy(staged, file); err != nil {
-			staged.Close()
-			writeError(w, http.StatusBadRequest, "backup_upload_failed", err.Error())
-			return
-		}
-		info, err := staged.Stat()
-		if err == nil {
-			_, err = staged.Seek(0, io.SeekStart)
-		}
-		if err != nil {
-			staged.Close()
-			writeError(w, http.StatusInternalServerError, "backup_stage_failed", err.Error())
-			return
-		}
-		result, err := backupstore.Import(cfg.DataRoot, staged, info.Size())
-		staged.Close()
+		defer closeUpload(form)
+		result, err := backupstore.Import(cfg.DataRoot, form.File, form.Size)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "invalid_backup", err.Error())
 			return

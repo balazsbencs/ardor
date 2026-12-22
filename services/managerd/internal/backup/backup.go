@@ -10,7 +10,9 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"ardor.local/managerd/internal/assets"
@@ -18,6 +20,14 @@ import (
 )
 
 const FormatVersion = 1
+
+// Restore work directories live inside the data root. On the pedal, only the
+// data partition is writable, and a rename cannot cross to another filesystem.
+const (
+	stagePrefix   = ".restore-stage-"
+	rollbackName  = ".restore-rollback"
+	completedName = ".restore-completed"
+)
 
 var presetPath = regexp.MustCompile(`^presets/bank-\d{3}/preset-[0-3]\.json$`)
 
@@ -108,12 +118,21 @@ func Export(root string, dst io.Writer, now time.Time) (Manifest, error) {
 	return manifest, nil
 }
 
+// importMutex permits one restore at a time. Restores share the rollback
+// directory in the data root.
+var importMutex sync.Mutex
+
 func Import(root string, archive io.ReaderAt, size int64) (Result, error) {
+	importMutex.Lock()
+	defer importMutex.Unlock()
 	zr, err := zip.NewReader(archive, size)
 	if err != nil {
 		return Result{}, fmt.Errorf("open backup: %w", err)
 	}
-	stage, err := os.MkdirTemp(filepath.Dir(root), ".ardor-restore-")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return Result{}, err
+	}
+	stage, err := os.MkdirTemp(root, stagePrefix)
 	if err != nil {
 		return Result{}, err
 	}
@@ -165,6 +184,9 @@ func Import(root string, archive io.ReaderAt, size int64) (Result, error) {
 		out, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 		if err == nil {
 			_, err = io.Copy(out, r)
+			if err == nil {
+				err = out.Sync()
+			}
 		}
 		if out != nil {
 			if closeErr := out.Close(); err == nil {
@@ -213,44 +235,101 @@ func Import(root string, archive io.ReaderAt, size int64) (Result, error) {
 }
 
 func replaceDirs(root, stage string) error {
-	rollback := root + ".restore-rollback"
-	_ = os.RemoveAll(rollback)
-	if err := os.MkdirAll(rollback, 0o755); err != nil {
+	// A rollback directory from an interrupted restore holds the only copy of
+	// the previous data. Put it back before this restore starts.
+	if err := Recover(root, filepath.Base(stage)); err != nil {
 		return err
 	}
-	moved := []string{}
-	for _, dir := range dataDirs {
-		current := filepath.Join(root, dir)
-		if _, err := os.Stat(current); err == nil {
-			if err := os.Rename(current, filepath.Join(rollback, dir)); err != nil {
-				restoreMoved(root, rollback, moved)
-				return err
-			}
-			moved = append(moved, dir)
-		} else if !errors.Is(err, os.ErrNotExist) {
-			restoreMoved(root, rollback, moved)
-			return err
-		}
+	rollback := filepath.Join(root, rollbackName)
+	if err := os.Mkdir(rollback, 0o755); err != nil {
+		return err
 	}
-	installed := []string{}
-	for _, dir := range dataDirs {
-		if err := os.Rename(filepath.Join(stage, dir), filepath.Join(root, dir)); err != nil {
-			for _, item := range installed {
-				_ = os.RemoveAll(filepath.Join(root, item))
-			}
-			restoreMoved(root, rollback, moved)
-			return err
-		}
-		installed = append(installed, dir)
+	if err := swapDirs(root, stage, rollback); err != nil {
+		return errors.Join(err, Recover(root, filepath.Base(stage)))
 	}
-	return os.RemoveAll(rollback)
+	// This rename is the commit point. Until it is durable, Recover returns to
+	// the previous data.
+	completed := filepath.Join(root, completedName)
+	if err := os.Rename(rollback, completed); err != nil {
+		return errors.Join(err, Recover(root, filepath.Base(stage)))
+	}
+	if err := syncDirectory(root); err != nil {
+		return err
+	}
+	return os.RemoveAll(completed)
 }
 
-func restoreMoved(root, rollback string, dirs []string) {
-	for _, dir := range dirs {
-		_ = os.Rename(filepath.Join(rollback, dir), filepath.Join(root, dir))
+func swapDirs(root, stage, rollback string) error {
+	for _, dir := range dataDirs {
+		current := filepath.Join(root, dir)
+		// Each directory needs a rollback entry, also when it did not exist.
+		// Recover uses that entry to remove the new data after a failure.
+		if err := os.MkdirAll(current, 0o755); err != nil {
+			return err
+		}
+		if err := os.Rename(current, filepath.Join(rollback, dir)); err != nil {
+			return err
+		}
 	}
+	if err := errors.Join(syncDirectory(rollback), syncDirectory(root)); err != nil {
+		return err
+	}
+	for _, dir := range dataDirs {
+		if err := os.Rename(filepath.Join(stage, dir), filepath.Join(root, dir)); err != nil {
+			return err
+		}
+	}
+	return syncDirectory(root)
 }
+
+// Recover removes the remains of an interrupted restore. If the restore did
+// not reach its commit point, Recover puts the previous data back. The names in
+// keep are work directories that are still in use.
+func Recover(root string, keep ...string) error {
+	entries, err := os.ReadDir(root)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	rollback := filepath.Join(root, rollbackName)
+	for _, dir := range dataDirs {
+		previous := filepath.Join(rollback, dir)
+		if _, err := os.Stat(previous); errors.Is(err, os.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		current := filepath.Join(root, dir)
+		if err := os.RemoveAll(current); err != nil {
+			return err
+		}
+		if err := os.Rename(previous, current); err != nil {
+			return err
+		}
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		stale := name == rollbackName || name == completedName || strings.HasPrefix(name, stagePrefix)
+		if !stale || slices.Contains(keep, name) {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(root, name)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func syncDirectory(name string) error {
+	directory, err := os.Open(name)
+	if err != nil {
+		return err
+	}
+	return errors.Join(directory.Sync(), directory.Close())
+}
+
 func validDataPath(name string) bool {
 	dir, ext := path.Dir(name), strings.ToLower(path.Ext(name))
 	if name == "models/"+assets.ModelLibraryFilename {
