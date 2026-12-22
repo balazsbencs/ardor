@@ -50,3 +50,20 @@ cmp -s "$tmp/etc/ardor-release.json" "$DATA_ROOT/.assets-seeded-release" || { ec
 # 3) Third invocation with matching release stamp must fast-path without copying.
 cp() { echo "FAIL: cp invoked despite valid release stamp" >&2; return 1; }
 seed_missing_assets
+
+# 4) Audio CPU affinity must still be configured when PARALLEL_RIGS=0 so audio
+#    stays on isolated cores even without parallel rig workers.
+awk '/^: "\$\{DATA_ROOT:/,/^# The data partition/' "$SCRIPT_PATH" \
+  | sed '/^# The data partition/d' > "$tmp/args.sh"
+check_args() {
+  out=$(sh -c "
+    PARALLEL_RIGS=$1
+    AUDIO_CPU=$2
+    . \"$tmp/args.sh\"
+    printf '%s|%s\n' \"\$audio_cpu_args\" \"\$parallel_rig_args\"
+  ")
+  [ "$out" = "$3" ] || { echo "FAIL: unexpected args for PARALLEL_RIGS=$1 AUDIO_CPU=$2: got [$out], want [$3]" >&2; exit 1; }
+}
+check_args 0 2 "--audio-cpu 2|"
+check_args 1 2 "--audio-cpu 2|--parallel-rigs --rig-worker-cpu 3 --wdw-dry-worker-cpu 0 --wdw-wet-worker-cpu 1"
+check_args 0 -1 "|"
