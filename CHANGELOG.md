@@ -2,6 +2,19 @@
 
 All notable changes are generated from Conventional Commit messages.
 
+## [0.1.150](https://github.com/balazsbencs/ardor/compare/v0.1.149...v0.1.150) (2026-12-22)
+
+### Bug Fixes
+
+* **perf:** preserve stereo transitions, tape snap, inotify fallback, and asset seeding recovery ([558c379](https://github.com/balazsbencs/ardor/commit/558c3793f2e9a6c75b9a09e223c3f8ab5660de87)), references [#195](https://github.com/balazsbencs/ardor/issues/195)
+* **perf:** preserve tape stereo-to-mono tail, decouple audio CPU pinning, and fix idle inotify polling ([7683d8a](https://github.com/balazsbencs/ardor/commit/7683d8a9861dd4e5918ea7c1c40729cbe87bca37)), references [#195](https://github.com/balazsbencs/ardor/issues/195)
+
+### Performance Improvements
+
+* **dsp:** optimize EQ, compressor, tape, convolver layout, and DSP flags ([77e291c](https://github.com/balazsbencs/ardor/commit/77e291cb3b2555eacdac5680049c5e81876564cb))
+* **os:** isolate audio CPU cores, pin managerd, and stamp asset seeding ([9dddcbc](https://github.com/balazsbencs/ardor/commit/9dddcbc248730fec490fb475786ed2864721c633))
+* **ui:** eliminate main-loop polling, thread churn, and redundant LVGL redraws ([bc6b81a](https://github.com/balazsbencs/ardor/commit/bc6b81ae681362ad189f4456043050abe9ad70fa))
+
 ## [0.1.149](https://github.com/balazsbencs/ardor/compare/v0.1.146...v0.1.149) (2026-12-21)
 
 ### Bug Fixes
