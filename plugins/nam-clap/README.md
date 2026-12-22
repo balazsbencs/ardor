@@ -70,7 +70,7 @@ xattr -dr com.apple.quarantine "$HOME/Library/Audio/Plug-Ins/CLAP/ArdorNAM.clap"
 The workflow also runs model/reference inference, automation, project recall and
 rate-conversion checks, then the upstream CLAP validator. Its native editor test
 captures empty, single-model, combined-model, 24-control and minimum-size views
-in the `ArdorNAM-checks-macos-26` artifact (with the commit appended to the name).
+in the `ArdorNAM-checks-macos-26` artifact (with the commit appended to the name). Only a release or a manual run makes it.
 
 The calibration controls are optional. Enable them only when the model supplies
 `input_level_dbu` and you know your interface's matching full-scale reference.

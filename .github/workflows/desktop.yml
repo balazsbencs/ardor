@@ -32,6 +32,8 @@ concurrency:
 jobs:
   mac:
     name: Mac beta (Apple Silicon)
+    # macOS runners are often not available, so only a manual run makes the beta.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     timeout-minutes: 20
     steps:
