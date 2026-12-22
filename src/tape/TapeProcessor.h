@@ -82,6 +82,12 @@ private:
     }
 
     void clear() { x1 = x2 = y1 = y2 = 0.0f; }
+
+    bool stateNear(const Biquad& other, float eps) const noexcept
+    {
+      return std::fabs(x1 - other.x1) <= eps && std::fabs(x2 - other.x2) <= eps
+          && std::fabs(y1 - other.y1) <= eps && std::fabs(y2 - other.y2) <= eps;
+    }
   };
 
   static constexpr std::size_t kOversampling = 8;
@@ -144,6 +150,16 @@ private:
       history.fill(0.0f);
       write = 0;
     }
+
+    bool stateNear(const WetTrim& other, float eps) const noexcept
+    {
+      for (std::size_t i = 0; i < kSize; ++i) {
+        const float a = history[(write + i) & kMask];
+        const float b = other.history[(other.write + i) & kMask];
+        if (std::fabs(a - b) > eps) return false;
+      }
+      return true;
+    }
   };
 
   // One oversampled, hysteresis-bearing lane. The machine is stereo, so there
@@ -176,6 +192,7 @@ private:
   TapeHysteresis::Parameters solverParameters() const;
   float processLane(Lane& lane, float input);
   float readDry(const std::array<float, kDryBufferSize>& buffer) const;
+  bool lanesConverged() const noexcept;
 
   float sampleRate_ = 48000.0f;
   float smoothing_ = 0.0f;
@@ -195,7 +212,7 @@ private:
   float output_ = 1.0f;
   float driveGain_ = 1.0f;
   float makeup_ = 1.0f;
-  bool lastBlockStereo_ = true;
+  bool lastBlockStereo_ = false;
 
   // Makeup measured at configure() time by running a probe tone through a
   // scratch copy of the magnetics at each of these drive settings. Nothing

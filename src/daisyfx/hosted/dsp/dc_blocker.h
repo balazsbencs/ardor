@@ -32,6 +32,10 @@ public:
         return y;
     }
 
+    bool StateNear(const DcBlocker& other, float eps) const noexcept {
+        return std::fabs(x1_ - other.x1_) <= eps && std::fabs(y1_ - other.y1_) <= eps;
+    }
+
 private:
     float x1_ = 0.0f;
     float y1_ = 0.0f;

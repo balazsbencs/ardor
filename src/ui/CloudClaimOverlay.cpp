@@ -99,8 +99,15 @@ bool CloudClaimOverlay::refreshWatches()
   const auto attach = [&](int& wd, const std::filesystem::path& path) {
     if (wd >= 0) return;
     std::error_code ec;
-    if (!std::filesystem::is_directory(path, ec)) {
-      if (ec) attachmentFailed = true;
+    const auto status = std::filesystem::status(path, ec);
+    if (status.type() == std::filesystem::file_type::not_found) {
+      return;
+    }
+    if (ec) {
+      attachmentFailed = true;
+      return;
+    }
+    if (status.type() != std::filesystem::file_type::directory) {
       return;
     }
     wd = ::inotify_add_watch(inotifyFd_, path.c_str(), kDirMask);

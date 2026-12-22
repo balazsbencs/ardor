@@ -573,6 +573,38 @@ void testDriveSmoothingConvergesExactly()
           "block tape drive must snap to exact target -12 dB");
 }
 
+void testStereoToMonoPreservesRightChannelImpulse()
+{
+  auto blockTape = makeTape({{"drive", 12.0f}, {"mix", 1.0f}});
+  auto scalarTape = makeTape({{"drive", 12.0f}, {"mix", 1.0f}});
+
+  std::array<float, 64> inL{};
+  std::array<float, 64> inR{};
+  std::array<float, 64> outL{};
+  std::array<float, 64> outR{};
+
+  float maxError = 0.0f;
+  float rightResponsePeak = 0.0f;
+  for (int blk = 0; blk < 9; ++blk) {
+    inL.fill(0.0f);
+    inR.fill(0.0f);
+    if (blk == 0) inR[0] = 1.0f;
+
+    const bool stereo = (blk == 0);
+    blockTape.processBlock(inL.data(), inR.data(), outL.data(), outR.data(), inL.size(), stereo);
+    for (std::size_t i = 0; i < inL.size(); ++i) {
+      const auto ref = scalarTape.process({inL[i], inR[i]});
+      maxError = std::max(maxError, std::fabs(outL[i] - ref.left));
+      maxError = std::max(maxError, std::fabs(outR[i] - ref.right));
+      if (blk > 0) rightResponsePeak = std::max(rightResponsePeak, std::fabs(outR[i]));
+    }
+  }
+  require(rightResponsePeak > 0.25f,
+          "delayed right-channel tape impulse response must survive stereo-to-mono transition");
+  require(maxError < 1.0e-5f,
+          "stereo-to-mono tape block processing must match scalar processing without losing right-channel state");
+}
+
 } // namespace
 
 int main()
@@ -596,6 +628,7 @@ int main()
     testRejectsBadConfiguration();
     testToneControlsCanUpdateWhileProcessing();
     testDriveSmoothingConvergesExactly();
+    testStereoToMonoPreservesRightChannelImpulse();
   } catch (const std::exception& error) {
     std::fprintf(stderr, "tape smoke failed: %s\n", error.what());
     return 1;

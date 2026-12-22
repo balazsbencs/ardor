@@ -4,6 +4,11 @@
 #include <fstream>
 #include <iostream>
 
+#if defined(__linux__)
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 #include <nlohmann/json.hpp>
 
 int main()
@@ -109,6 +114,75 @@ int main()
     std::cerr << "explicit runtimeDir active preset lifecycle failed\n";
     return 1;
   }
+
+#if defined(__linux__)
+  {
+    const fs::path watchDir = root / "watcher-smoke";
+    fs::create_directories(watchDir);
+    // Neither commands/ nor live-commands/ exists yet: parent watch must be
+    // sufficient so an idle pedal stays out of fallback polling.
+    ardor::RuntimeCommandWatcher watcher(watchDir);
+    if (!watcher.fullyWatched()) {
+      std::cerr << "watcher should be fullyWatched when runtimeDir is watched and subdirs are absent\n";
+      return 1;
+    }
+    if (!watcher.shouldConsume()) {
+      std::cerr << "watcher should trigger initial scan once\n";
+      return 1;
+    }
+    if (watcher.shouldConsume()) {
+      std::cerr << "idle watcher should not trigger without events\n";
+      return 1;
+    }
+
+    // Creating commands/ on demand must wake the watcher via runtimeWatch_ and
+    // attach commandsWatch_ for subsequent command files.
+    fs::create_directories(watchDir / "commands");
+    {
+      std::ofstream out(watchDir / "commands" / "command-0001.json");
+      out << R"({"type":"reload_assets"})";
+    }
+    if (!watcher.shouldConsume()) {
+      std::cerr << "watcher did not wake when commands/ was created on demand\n";
+      return 1;
+    }
+    if (!watcher.fullyWatched() || watcher.shouldConsume()) {
+      std::cerr << "watcher should stay quiet after draining on-demand command events\n";
+      return 1;
+    }
+    {
+      std::ofstream out(watchDir / "commands" / "command-0002.json");
+      out << R"({"type":"reload_assets"})";
+    }
+    if (!watcher.shouldConsume()) {
+      std::cerr << "watcher did not receive event from newly attached commandsWatch_\n";
+      return 1;
+    }
+
+    // Actual inotify_add_watch failure must drop fullyWatched() so periodic
+    // fallback polling remains active until retryWatches() succeeds.
+    if (::geteuid() != 0) {
+      const fs::path blockedDir = root / "watcher-blocked";
+      const fs::path blockedCmds = blockedDir / "commands";
+      fs::create_directories(blockedCmds);
+      if (::chmod(blockedCmds.c_str(), 0311) != 0) {
+        std::cerr << "failed to chmod blocked commands dir\n";
+        return 1;
+      }
+      ardor::RuntimeCommandWatcher blockedWatcher(blockedDir);
+      const bool watchedWhileBlocked = blockedWatcher.fullyWatched();
+      ::chmod(blockedCmds.c_str(), 0755);
+      if (watchedWhileBlocked) {
+        std::cerr << "watcher must fall back to polling when inotify_add_watch fails\n";
+        return 1;
+      }
+      if (!blockedWatcher.retryWatches() || !blockedWatcher.fullyWatched()) {
+        std::cerr << "watcher should recover fullyWatched() once retryWatches() succeeds\n";
+        return 1;
+      }
+    }
+  }
+#endif
 
   fs::remove_all(root);
   return 0;

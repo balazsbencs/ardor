@@ -73,9 +73,11 @@ if [ "$CONTROL_DEVICES" != "auto" ]; then
 fi
 ui_arg=""
 [ "$UI" = "1" ] && ui_arg="--ui"
+audio_cpu_args=""
+[ -n "$AUDIO_CPU" ] && [ "$AUDIO_CPU" != "-1" ] && audio_cpu_args="--audio-cpu $AUDIO_CPU"
 parallel_rig_args=""
 [ "$PARALLEL_RIGS" = "1" ] && \
-  parallel_rig_args="--parallel-rigs --audio-cpu $AUDIO_CPU --rig-worker-cpu $RIG_WORKER_CPU --wdw-dry-worker-cpu $WDW_DRY_WORKER_CPU --wdw-wet-worker-cpu $WDW_WET_WORKER_CPU"
+  parallel_rig_args="--parallel-rigs --rig-worker-cpu $RIG_WORKER_CPU --wdw-dry-worker-cpu $WDW_DRY_WORKER_CPU --wdw-wet-worker-cpu $WDW_WET_WORKER_CPU"
 telemetry_args=""
 [ -n "$TELEMETRY_FILE" ] && telemetry_args="--telemetry-file $TELEMETRY_FILE"
 runtime_dir_args=""
@@ -245,6 +247,7 @@ run_supervised() {
       --input-channel "$INPUT_CHANNEL" \
       --output-channel "$OUTPUT_CHANNEL" \
       "$@" \
+      $audio_cpu_args \
       $parallel_rig_args \
       $telemetry_args \
       $runtime_dir_args \
