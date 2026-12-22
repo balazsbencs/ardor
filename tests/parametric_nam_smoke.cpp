@@ -26,6 +26,14 @@ void* operator new(size_t size) {
   throw std::bad_alloc();
 }
 void* operator new[](size_t size) { return ::operator new(size); }
+// std::stable_sort uses this form. It must match the replaced operator delete.
+void* operator new(size_t size, const std::nothrow_t&) noexcept {
+  try {
+    return ::operator new(size);
+  } catch (const std::bad_alloc&) {
+    return nullptr;
+  }
+}
 void operator delete(void* ptr) noexcept {
   if (auditRealtimeMemory && ptr) ++realtimeDeallocations;
   std::free(ptr);
