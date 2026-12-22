@@ -1,6 +1,7 @@
 #include "FaultMonitor.h"
 
 #include <chrono>
+#include <cstdint>
 #include <iostream>
 #include <stdexcept>
 
@@ -15,13 +16,13 @@ void require(bool condition, const char* message)
 }
 
 const ardor::FaultMonitor::Clock::time_point kStart{};
-int engines[8];
+std::uint64_t engine(int index) { return static_cast<std::uint64_t>(index) + 1; }
 
 void healthyEngineNeedsNoAction()
 {
   ardor::FaultMonitor monitor;
   for (int second = 0; second < 10; ++second) {
-    require(monitor.observe(&engines[0], 0, 0, kStart + seconds(second)) == FaultAction::None,
+    require(monitor.observe(engine(0), 0, 0, kStart + seconds(second)) == FaultAction::None,
             "a healthy engine needs no action");
   }
 }
@@ -29,20 +30,20 @@ void healthyEngineNeedsNoAction()
 void eachFaultGivesOneReload()
 {
   ardor::FaultMonitor monitor;
-  require(monitor.observe(&engines[0], 1, 0, kStart) == FaultAction::Reload, "a bad block needs a reload");
-  require(monitor.observe(&engines[0], 1, 0, kStart + seconds(1)) == FaultAction::None,
+  require(monitor.observe(engine(0), 1, 0, kStart) == FaultAction::Reload, "a bad block needs a reload");
+  require(monitor.observe(engine(0), 1, 0, kStart + seconds(1)) == FaultAction::None,
           "one fault must not give a second reload");
-  require(monitor.observe(&engines[1], 0, 0, kStart + seconds(2)) == FaultAction::None,
+  require(monitor.observe(engine(1), 0, 0, kStart + seconds(2)) == FaultAction::None,
           "a clean engine needs no action");
-  require(monitor.observe(&engines[1], 0, 1, kStart + seconds(3)) == FaultAction::Reload,
+  require(monitor.observe(engine(1), 0, 1, kStart + seconds(3)) == FaultAction::Reload,
           "a model fault needs a reload");
 }
 
 void newEngineWithSameCountIsAFault()
 {
   ardor::FaultMonitor monitor;
-  require(monitor.observe(&engines[0], 1, 0, kStart) == FaultAction::Reload, "first fault");
-  require(monitor.observe(&engines[1], 1, 0, kStart + seconds(1)) == FaultAction::Reload,
+  require(monitor.observe(engine(0), 1, 0, kStart) == FaultAction::Reload, "first fault");
+  require(monitor.observe(engine(1), 1, 0, kStart + seconds(1)) == FaultAction::Reload,
           "a new engine with the same count has a new fault");
 }
 
@@ -50,14 +51,14 @@ void repeatedFaultsStopTheReloads()
 {
   ardor::FaultMonitor monitor;
   for (int attempt = 0; attempt < ardor::FaultMonitor::kMaxReloads; ++attempt) {
-    require(monitor.observe(&engines[attempt], 1, 0, kStart + seconds(attempt)) == FaultAction::Reload,
+    require(monitor.observe(engine(attempt), 1, 0, kStart + seconds(attempt)) == FaultAction::Reload,
             "the first faults give a reload");
   }
-  require(monitor.observe(&engines[5], 1, 0, kStart + seconds(5)) == FaultAction::StayBypassed,
+  require(monitor.observe(engine(5), 1, 0, kStart + seconds(5)) == FaultAction::StayBypassed,
           "too many faults must stop the reloads");
-  require(monitor.observe(&engines[5], 1, 0, kStart + seconds(6)) == FaultAction::None,
+  require(monitor.observe(engine(5), 1, 0, kStart + seconds(6)) == FaultAction::None,
           "the message comes one time only");
-  require(monitor.observe(&engines[6], 1, 0, kStart + seconds(5) + ardor::FaultMonitor::kWindow) == FaultAction::Reload,
+  require(monitor.observe(engine(6), 1, 0, kStart + seconds(5) + ardor::FaultMonitor::kWindow) == FaultAction::Reload,
           "old reloads must not count");
 }
 
@@ -65,10 +66,10 @@ void presetChangeStartsAgain()
 {
   ardor::FaultMonitor monitor;
   for (int attempt = 0; attempt < ardor::FaultMonitor::kMaxReloads; ++attempt) {
-    (void)monitor.observe(&engines[attempt], 1, 0, kStart);
+    (void)monitor.observe(engine(attempt), 1, 0, kStart);
   }
   monitor.presetChanged();
-  require(monitor.observe(&engines[5], 1, 0, kStart) == FaultAction::Reload,
+  require(monitor.observe(engine(5), 1, 0, kStart) == FaultAction::Reload,
           "another preset has its own limit");
 }
 

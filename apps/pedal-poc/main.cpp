@@ -1123,8 +1123,8 @@ int main(int argc, char** argv)
       uint64_t previousOverBudget = 0;
       double previousTotalProcessingMs = 0.0;
       ardor::FaultMonitor faultMonitor;
-      // The engine that waits for a reload after a fault.
-      const ardor::PedalEngine* engineToReload = nullptr;
+      // The number of the engine that waits for a reload after a fault, or 0.
+      std::uint64_t engineToReload = 0;
       ardor::CounterDelta wdwMissedBlocks;
       const ardor::PedalEngine* previousRecoveryEngine = nullptr;
       ardor::pog3::RecoverySnapshot previousPogRecovery;
@@ -2612,7 +2612,7 @@ int main(int argc, char** argv)
             previousPogRecovery = pogRecovery;
           }
           const auto nonFiniteBlocks = liveEngine->nonFiniteBlockCount();
-          const auto faultAction = faultMonitor.observe(liveEngine.get(), nonFiniteBlocks,
+          const auto faultAction = faultMonitor.observe(liveEngine->instanceId(), nonFiniteBlocks,
                                                         liveEngine->backendFaultCount(), now);
           if (faultAction != ardor::FaultAction::None) {
             auto blockId = liveEngine->firstNonFiniteBlockId();
@@ -2621,19 +2621,19 @@ int main(int argc, char** argv)
               + (faultAction == ardor::FaultAction::Reload ? "; reloading the chain"
                                                            : "; bypassed after repeated faults");
             std::cerr << message << "\n";
-            if (faultAction == ardor::FaultAction::Reload) engineToReload = liveEngine.get();
+            if (faultAction == ardor::FaultAction::Reload) engineToReload = liveEngine->instanceId();
 #if defined(ARDOR_HAS_UI)
             if (args.enableUi && ui) {
               ardor::setUiStatus(uiState, message, true);
             }
 #endif
           }
-          if (engineToReload != liveEngine.get()) engineToReload = nullptr;
+          if (engineToReload != liveEngine->instanceId()) engineToReload = 0;
           // Do not replace a request of the player or an open loop session.
           const bool reloadBlocked = replacing || draftToken || tunerMode || presetPreparer.busy()
             || looperController.sessionLocked() || requestedSlot.load(std::memory_order_relaxed) >= 0;
-          if (engineToReload && !reloadBlocked) {
-            engineToReload = nullptr;
+          if (engineToReload != 0 && !reloadBlocked) {
+            engineToReload = 0;
             // Prepare and swap a clean program from the control thread. Never
             // reset a potentially large effect state from the audio callback.
             bool reloadWithEdits = false;
@@ -2834,7 +2834,7 @@ int main(int argc, char** argv)
         nextTelemetry = now + std::chrono::seconds(1);
         const auto stats = backend.stats();
         const auto nonFiniteBlocks = engine.nonFiniteBlockCount();
-        if (dspFaults.observe(&engine, nonFiniteBlocks + engine.backendFaultCount()) > 0) {
+        if (dspFaults.observe(engine.instanceId(), nonFiniteBlocks + engine.backendFaultCount()) > 0) {
           auto blockId = engine.firstNonFiniteBlockId();
           if (blockId.empty()) blockId = engine.firstBackendFaultBlockId();
           std::cerr << "DSP fault: " << (blockId.empty() ? "unnamed block" : blockId) << "\n";

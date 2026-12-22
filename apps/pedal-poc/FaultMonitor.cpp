@@ -2,7 +2,7 @@
 
 namespace ardor {
 
-FaultAction FaultMonitor::observe(const void* engine, std::uint64_t nonFiniteBlocks,
+FaultAction FaultMonitor::observe(std::uint64_t engine, std::uint64_t nonFiniteBlocks,
                                   std::uint64_t backendFaults, Clock::time_point now)
 {
   const auto newNonFinite = nonFiniteBlocks_.observe(engine, nonFiniteBlocks);

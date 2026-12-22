@@ -1,5 +1,6 @@
 #include "dsp/NamProcessor.h"
 #include "dsp/DenormalGuard.h"
+#include "dsp/DualAmpProcessor.h"
 #include "dsp/RuntimeChain.h"
 #include <limits>
 #include "preset/NamMetadata.h"
@@ -152,6 +153,17 @@ int main() try {
   require(left==healthySample && right==healthySample,"a block with a failed backend must pass its input");
   chain.reset(); require(chain.backendFaultCount()==1,"chain reset cleared a latched backend fault");
   chain.clear(); require(chain.backendFaultCount()==0,"chain clear retained the failed backend");
+  ardor::NamProcessor::setDefaultBackend(ardor::NamBackend::Rust);
+  ardor::RuntimeChain dual;
+  ardor::DualAmpLaneConfig lane;
+  lane.modelPath=root+"/assets/nam/Ardor-Parametric-Overdrive-Demo.nam"; lane.impulse={1.0f};
+  std::string dualError;
+  require(dual.addDualAmp("dual-fault",lane,lane,ardor::NamInputMode::Sum,48000,64,false,-1,dualError),"dual fault chain load failed");
+  ardor::NamProcessor::setDefaultBackend(ardor::NamBackend::Cpp);
+  dual.processBlock(&badSample,&left,&right,1);
+  require(dual.backendFaultCount()==2,"dual amp backend fault telemetry missing");
+  dual.processBlock(&healthySample,&left,&right,1);
+  require(left==healthySample && right==healthySample,"a dual amp with a failed backend must pass its input");
   std::cout << "Rust parametric adapter parity and heap audit passed\n";
   return 0;
 } catch(const std::exception& e) { auditHeap=false; std::cerr<<e.what()<<'\n'; return 1; }

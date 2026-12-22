@@ -128,8 +128,12 @@ struct RuntimeChain::Block {
   size_t bypassDryIndex = 0;
   NamInputMode namInputMode = NamInputMode::Sum;
 
-  // Only a single NAM model. Dual amps and dual rigs contain their own lanes.
-  bool backendFaulted() const noexcept { return nam && nam->backendFaulted(); }
+  // A failed model gives silence. Each lane of a dual rig is a chain, so it finds
+  // its own faults. A dual amp has no such chain.
+  bool backendFaulted() const noexcept
+  {
+    return (nam && nam->backendFaulted()) || (dualAmp && dualAmp->backendFaultCount() > 0);
+  }
 
   StereoSample alignedBypassDry(StereoSample input)
   {

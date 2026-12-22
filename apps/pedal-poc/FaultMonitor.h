@@ -22,8 +22,9 @@ public:
   static constexpr int kMaxReloads = 3;
   static constexpr std::chrono::seconds kWindow{60};
 
-  // Call this one time each second with the counters of the live engine.
-  FaultAction observe(const void* engine, std::uint64_t nonFiniteBlocks,
+  // Call this one time each second with the number and the counters of the live
+  // engine.
+  FaultAction observe(std::uint64_t engine, std::uint64_t nonFiniteBlocks,
                       std::uint64_t backendFaults, Clock::time_point now);
   // Another preset gets the full number of reloads.
   void presetChanged();
