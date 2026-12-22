@@ -19,6 +19,7 @@ import (
 	"ardor.local/managerd/internal/deviceidentity"
 	"ardor.local/managerd/internal/discovery"
 	"ardor.local/managerd/internal/server"
+	"ardor.local/managerd/internal/supervise"
 	"ardor.local/managerd/internal/timesync"
 	"ardor.local/managerd/internal/update"
 	"ardor.local/managerd/internal/upload"
@@ -28,6 +29,14 @@ import (
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "--version" {
 		fmt.Printf("ardor-managerd %s (%s) updater %s\n", buildinfo.Version, buildinfo.Commit, update.UpdaterVersion)
+		return
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	if supervise.Wanted() {
+		if err := supervise.Self(ctx, supervise.Options{}); err != nil {
+			log.Fatalf("supervise the manager: %v", err)
+		}
 		return
 	}
 	cfg, err := config.LoadFromEnv()
@@ -49,8 +58,6 @@ func main() {
 	if err := upload.RemoveStale(cfg.DataRoot); err != nil {
 		log.Printf("remove interrupted uploads: %v", err)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 	go timesync.Run(ctx, log.Default())
 	identity, err := deviceidentity.LoadOrCreate(cfg.DataRoot)
 	if err != nil {
