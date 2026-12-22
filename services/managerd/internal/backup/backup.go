@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -228,6 +229,10 @@ func Import(root string, archive io.ReaderAt, size int64) (Result, error) {
 	if err := assets.ValidateModelLibrary(filepath.Join(stage, "models")); err != nil {
 		return Result{}, err
 	}
+	// The files are durable now, but not their names in the new directories.
+	if err := syncTree(stage); err != nil {
+		return Result{}, err
+	}
 	if err := replaceDirs(root, stage); err != nil {
 		return Result{}, err
 	}
@@ -309,6 +314,10 @@ func Recover(root string, keep ...string) error {
 			return err
 		}
 	}
+	// The previous data must be durable in its place before its rollback goes.
+	if err := syncDirectory(root); err != nil {
+		return err
+	}
 	for _, entry := range entries {
 		name := entry.Name()
 		stale := name == rollbackName || name == completedName || strings.HasPrefix(name, stagePrefix)
@@ -320,6 +329,16 @@ func Recover(root string, keep ...string) error {
 		}
 	}
 	return nil
+}
+
+// syncTree syncs root and each directory in it. Each writer syncs its own files.
+func syncTree(root string) error {
+	return filepath.WalkDir(root, func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.IsDir() {
+			return err
+		}
+		return syncDirectory(name)
+	})
 }
 
 func syncDirectory(name string) error {

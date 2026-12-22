@@ -15,7 +15,8 @@ func writeUploadError(w http.ResponseWriter, code string, err error) {
 	case errors.Is(err, upload.ErrTooLarge):
 		writeError(w, http.StatusRequestEntityTooLarge, "upload_too_large", err.Error())
 	case errors.Is(err, upload.ErrStorage):
-		log.Printf("store upload: %v", err)
+		// The quotes keep the message on one line of the log.
+		log.Printf("store upload: %q", err)
 		writeError(w, http.StatusInternalServerError, code, err.Error())
 	default:
 		writeError(w, http.StatusBadRequest, code, err.Error())
@@ -24,6 +25,6 @@ func writeUploadError(w http.ResponseWriter, code string, err error) {
 
 func closeUpload(form *upload.Form) {
 	if err := form.Close(); err != nil {
-		log.Printf("remove staged upload: %v", err)
+		log.Printf("remove staged upload: %q", err)
 	}
 }
