@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"ardor.local/managerd/internal/deviceclaim"
 	"ardor.local/managerd/internal/deviceidentity"
 	"ardor.local/managerd/internal/discovery"
+	"ardor.local/managerd/internal/eventlog"
 	"ardor.local/managerd/internal/server"
 	"ardor.local/managerd/internal/supervise"
 	"ardor.local/managerd/internal/timesync"
@@ -25,6 +27,19 @@ import (
 	"ardor.local/managerd/internal/upload"
 	"ardor.local/managerd/internal/webui"
 )
+
+// startEventLog keeps the messages of this process and of the server that it
+// supervises. The manager is more important than its log.
+func startEventLog(ctx context.Context, path string) {
+	active, err := eventlog.Start(path)
+	if err != nil {
+		log.Printf("start the event log: %v", err)
+	}
+	if active {
+		log.Print("manager start")
+		go eventlog.Limit(ctx, path, eventlog.MaxBytes, time.Minute)
+	}
+}
 
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "--version" {
@@ -38,6 +53,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	startEventLog(ctx, filepath.Join(cfg.SystemRoot, "logs", "managerd.log"))
 	if supervise.Wanted() {
 		if err := supervise.Self(ctx, supervise.Options{}); err != nil {
 			log.Fatalf("supervise the manager: %v", err)

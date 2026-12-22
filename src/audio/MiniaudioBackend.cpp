@@ -1,5 +1,6 @@
 #define MINIAUDIO_IMPLEMENTATION
 #include "MiniaudioBackend.h"
+#include "DeviceLog.h"
 #include "EngineTransition.h"
 
 #include "miniaudio.h"
@@ -48,6 +49,7 @@ struct MiniaudioBackendState {
   std::atomic<uint64_t> lastCallbackStartNs{0};
   std::atomic<uint64_t> totalCallbackNs{0};
   std::atomic<uint64_t> maxCallbackNs{0};
+  std::atomic<uint64_t> recentMaxCallbackNs{0};
   double budgetMs = 0.0;
   double sampleRate = 48000.0;
   ma_uint32 blockSize = 64;
@@ -152,6 +154,13 @@ void captureCallbackScheduler(MiniaudioBackendState& state)
   state.schedulerCaptured.store(true, std::memory_order_release);
 }
 
+void raiseMaximum(std::atomic<uint64_t>& maximum, uint64_t value)
+{
+  auto current = maximum.load(std::memory_order_relaxed);
+  while (value > current && !maximum.compare_exchange_weak(current, value, std::memory_order_relaxed)) {
+  }
+}
+
 void recordCallbackTiming(MiniaudioBackendState& state,
                           std::chrono::steady_clock::time_point start,
                           ma_uint32 frameCount)
@@ -162,10 +171,8 @@ void recordCallbackTiming(MiniaudioBackendState& state,
   const auto elapsedNs = static_cast<uint64_t>(
       std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count());
   state.totalCallbackNs.fetch_add(elapsedNs, std::memory_order_relaxed);
-  auto currentMax = state.maxCallbackNs.load(std::memory_order_relaxed);
-  while (elapsedNs > currentMax
-         && !state.maxCallbackNs.compare_exchange_weak(currentMax, elapsedNs, std::memory_order_relaxed)) {
-  }
+  raiseMaximum(state.maxCallbackNs, elapsedNs);
+  raiseMaximum(state.recentMaxCallbackNs, elapsedNs);
   if (elapsedSeconds > budgetSeconds) {
     state.overBudgetCallbacks.fetch_add(1, std::memory_order_relaxed);
   }
@@ -381,7 +388,33 @@ bool hasRequiredRealtimeScheduler(const RealtimeStats& stats)
 #endif
 }
 
-MiniaudioBackend::MiniaudioBackend() = default;
+struct MiniaudioBackend::DriverLog {
+  DriverLog()
+  {
+    ready = ma_log_init(nullptr, &log) == MA_SUCCESS
+      && ma_log_register_callback(&log, ma_log_callback_init(&DriverLog::receive, this)) == MA_SUCCESS;
+  }
+  ~DriverLog()
+  {
+    if (ready) ma_log_uninit(&log);
+  }
+  DriverLog(const DriverLog&) = delete;
+  DriverLog& operator=(const DriverLog&) = delete;
+
+  ma_log* get() { return ready ? &log : nullptr; }
+
+  static void receive(void* self, ma_uint32 level, const char* message)
+  {
+    if (level > MA_LOG_LEVEL_WARNING || message == nullptr) return;
+    static_cast<DriverLog*>(self)->messages.post(message);
+  }
+
+  ma_log log{};
+  bool ready = false;
+  DeviceLog messages;
+};
+
+MiniaudioBackend::MiniaudioBackend() : driverLog_(std::make_unique<DriverLog>()) {}
 
 MiniaudioBackend::~MiniaudioBackend()
 {
@@ -429,6 +462,7 @@ bool MiniaudioBackend::start(PedalEngine& engine, const RealtimeOptions& options
 
   ma_context_config contextConfig = ma_context_config_init();
   contextConfig.threadPriority = ma_thread_priority_realtime;
+  contextConfig.pLog = driverLog_->get();
   const ma_backend alsaBackends[] = {ma_backend_alsa};
   const ma_backend* backends = options.alsaExclusive ? alsaBackends : nullptr;
   const ma_uint32 backendCount = options.alsaExclusive ? 1 : 0;
@@ -651,6 +685,17 @@ uint64_t MiniaudioBackend::callbackGapCount() const
 bool MiniaudioBackend::deviceStopped() const
 {
   return !state_ || state_->deviceStopped.load(std::memory_order_acquire);
+}
+
+double MiniaudioBackend::takeRecentMaxMs()
+{
+  if (!state_) return 0.0;
+  return static_cast<double>(state_->recentMaxCallbackNs.exchange(0, std::memory_order_relaxed)) / 1000000.0;
+}
+
+std::vector<std::string> MiniaudioBackend::takeDeviceMessages()
+{
+  return driverLog_->messages.take();
 }
 
 RealtimeStats MiniaudioBackend::stats() const

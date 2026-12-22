@@ -2,6 +2,7 @@
 #include "ManagerUpdateClient.h"
 #include "PedalCli.h"
 #include "PresetControlDispatch.h"
+#include "EventLog.h"
 #include "FaultMonitor.h"
 #include "SessionStore.h"
 #include "StartupGuard.h"
@@ -283,6 +284,11 @@ int printDevices(bool alsaExclusive)
 
 } // namespace
 
+static void logDriverMessages(ardor::MiniaudioBackend& backend)
+{
+  for (const auto& message : backend.takeDeviceMessages()) std::cerr << "Audio driver: " << message << "\n";
+}
+
 int main(int argc, char** argv)
 {
   try {
@@ -357,6 +363,8 @@ int main(int argc, char** argv)
     if (args.realtime && args.presetSlotMode) {
       const auto bootStart = std::chrono::steady_clock::now();
       recordBootTiming("pedal-main-enter", bootStart);
+      ardor::EventLog eventLog(args.dataRoot / "system" / "logs" / "pedal.log");
+      std::cerr << "Pedal start\n";
       const std::filesystem::path runtimeDir = args.runtimeDir.empty()
         ? ardor::defaultRuntimeDir(args.dataRoot) : args.runtimeDir;
       ardor::StartupGuard startupGuard(runtimeDir / "startup-guard",
@@ -497,6 +505,7 @@ int main(int argc, char** argv)
       // The first audio block must already have the restored volume.
       liveEngine->setMasterVolume(static_cast<float>(startupVolume) / 100.0f);
       if (!backend.start(*liveEngine, options)) {
+        logDriverMessages(backend);
         std::cerr << "Failed to start realtime audio";
         if (!backend.lastError().empty()) std::cerr << ": " << backend.lastError();
         std::cerr << "\n";
@@ -1122,6 +1131,7 @@ int main(int argc, char** argv)
       uint64_t previousCallbacks = 0;
       uint64_t previousOverBudget = 0;
       double previousTotalProcessingMs = 0.0;
+      ardor::EventCounters loggedEvents;
       ardor::FaultMonitor faultMonitor;
       // The number of the engine that waits for a reload after a fault, or 0.
       std::uint64_t engineToReload = 0;
@@ -1810,6 +1820,7 @@ int main(int argc, char** argv)
           }
 #endif
           if (recoveryResult == DeviceRecoveryResult::Failed) {
+            logDriverMessages(backend);
             std::cerr << "Audio-device restart failed after bounded retries\n";
 #if defined(ARDOR_HAS_UI)
             if (args.enableUi && ui) {
@@ -2680,7 +2691,13 @@ int main(int argc, char** argv)
                                                              liveEngine->parallelWorkersReady());
           telemetry.pog3Recoveries = pogRecovery.recoveries;
           telemetry.pog3Bypassed = pogRecovery.state == ardor::pog3::RecoveryState::Bypassed;
-          std::cerr << ardor::formatRuntimeTelemetry(telemetry) << "\n";
+          logDriverMessages(backend);
+          const double recentMaxMs = backend.takeRecentMaxMs();
+          // The event log keeps only the seconds with a problem.
+          if (loggedEvents.changed(telemetry) || !eventLog.active()) {
+            std::cerr << ardor::formatRuntimeTelemetry(telemetry) << " recent_max=" << recentMaxMs << "ms\n";
+          }
+          eventLog.rotateIfFull();
           publishRuntimeTelemetry(args.telemetryFile, telemetry);
           if (args.clipDebug) {
             const auto diagnostics = liveEngine->takeClipDiagnostics();

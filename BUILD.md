@@ -384,6 +384,20 @@ overlays, or partitions still require a complete image build and flash.
 | Overlay source missing | Linux build state does not match the pinned source | Run `make linux-dirclean` in the versioned volume and rebuild |
 | Ardor source edit absent | A local package retained stale synced sources | Use the complete builder or LAN deploy script; both run package `dirclean` |
 
+### Read The Event Logs
+
+The pedal and the manager keep their messages after a crash or a power cycle:
+
+```sh
+ls /opt/ardor-pedal/system/logs
+tail -n 100 /opt/ardor-pedal/system/logs/pedal.log
+tail -n 100 /opt/ardor-pedal/system/logs/managerd.log
+```
+
+Each log has a limit of 512 KiB and one old file (`*.log.1`). The pedal has no
+clock with a battery, so the time can be wrong. The run time after the `+` is
+always correct.
+
 ## Hardware Notes
 
 - The panel is native 720x1280 portrait; the UI runs rotated 270 degrees as
