@@ -76,6 +76,50 @@ int main()
   if (!require(store.load().wifiSSID != "pedal-secret",
                "loaded settings must never expose the password")) return 1;
 
+  // The Wi-Fi file holds a password. Only the owner may read it, also after a
+  // second save replaces the file.
+#ifndef _WIN32
+  using std::filesystem::perms;
+  const auto wifiFile = root / "wifi" / "wpa_supplicant.conf";
+  const auto settingsFile = root / "settings" / "global.json";
+  if (!require(std::filesystem::status(wifiFile).permissions() == (perms::owner_read | perms::owner_write),
+               "the Wi-Fi file must have the mode 0600")) return 1;
+  if (!require(store.saveWifi("Stage Network", "", "hu", error), error.c_str())) return 1;
+  if (!require(std::filesystem::status(wifiFile).permissions() == (perms::owner_read | perms::owner_write),
+               "the replaced Wi-Fi file must have the mode 0600")) return 1;
+  if (!require(std::filesystem::status(settingsFile).permissions()
+                 == (perms::owner_read | perms::owner_write | perms::group_read | perms::others_read),
+               "the settings file must have the mode 0644")) return 1;
+#endif
+
+  // One value with a wrong type must not reset the values after it.
+  const auto settingsPath = root / "settings" / "global.json";
+  {
+    std::ofstream output(settingsPath, std::ios::trunc);
+    output << R"({"paletteId": 2, "midiChannel": "all", "midiTunerCc": 33, "expressionMaximumRaw": 20000})";
+  }
+  const auto partial = store.load();
+  if (!require(partial.midiChannel == -1 && partial.midiTunerCc == 33 && partial.expressionMaximumRaw == 20000,
+               "a value with a wrong type must reset only itself")) return 1;
+
+  // A damaged file cannot be merged. The next save must keep a copy of it.
+  const std::string damaged = R"({"paletteId": 2, "midiTunerCc": 33, "expr)";
+  { std::ofstream output(settingsPath, std::ios::trunc); output << damaged; }
+  if (!require(store.load().midiTunerCc == 20, "a damaged file must give the defaults")) return 1;
+  if (!require(store.savePalette(ardor::PaletteId::Ink, error), error.c_str())) return 1;
+  if (!require(store.load().paletteId == ardor::PaletteId::Ink, "a save must repair a damaged file")) return 1;
+  std::ifstream copy(root / "settings" / "global.json.damaged");
+  const std::string kept((std::istreambuf_iterator<char>(copy)), std::istreambuf_iterator<char>());
+  if (!require(kept == damaged, "the damaged settings file was not kept")) return 1;
+  copy.close();
+
+  // A failed save must report the error and keep the old file.
+  std::filesystem::create_directories(root / "settings" / "global.json.tmp" / "blocked");
+  error.clear();
+  if (!require(!store.savePalette(ardor::PaletteId::Slate, error) && !error.empty(),
+               "a failed save must report an error")) return 1;
+  if (!require(store.load().paletteId == ardor::PaletteId::Ink, "a failed save changed the settings")) return 1;
+
   std::filesystem::remove_all(root);
   return 0;
 }

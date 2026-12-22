@@ -1,9 +1,12 @@
 #include "ui/GlobalSettings.h"
 
+#include "preset/DurableFile.h"
+
 #include <algorithm>
 #include <cctype>
 #include <fstream>
 #include <iomanip>
+#include <iostream>
 #include <sstream>
 #include <system_error>
 #include <cmath>
@@ -93,55 +96,45 @@ std::filesystem::path wifiPath(const std::filesystem::path& root)
 bool writeAtomically(const std::filesystem::path& path, const std::string& body,
                      std::filesystem::perms permissions, std::string& error)
 {
-  std::error_code ec;
-  std::filesystem::create_directories(path.parent_path(), ec);
-  if (ec) {
-    error = "cannot create settings directory: " + ec.message();
+  try {
+    replaceFileDurably(path, body, permissions);
+    return true;
+  } catch (const std::exception& failure) {
+    error = std::string("cannot save the settings: ") + failure.what();
     return false;
   }
-  const auto temp = path.string() + ".tmp";
-  {
-    std::ofstream output(temp, std::ios::binary | std::ios::trunc);
-    if (!output) {
-      error = "cannot open temporary settings file";
-      return false;
-    }
-    output << body;
-    output.flush();
-    if (!output) {
-      error = "cannot write settings file";
-      return false;
-    }
-  }
-  std::filesystem::permissions(temp, permissions, std::filesystem::perm_options::replace, ec);
-  if (ec) {
-    std::filesystem::remove(temp);
-    error = "cannot secure settings file: " + ec.message();
-    return false;
-  }
-  std::filesystem::rename(temp, path, ec);
-  if (ec) {
-    std::filesystem::remove(path, ec);
-    ec.clear();
-    std::filesystem::rename(temp, path, ec);
-  }
-  if (ec) {
-    std::filesystem::remove(temp);
-    error = "cannot replace settings file: " + ec.message();
-    return false;
-  }
-  return true;
 }
 
+// Returns the document that the next save changes. A damaged document has no
+// usable values, but keep it beside the new one: a person can still read it.
 nlohmann::json loadSettingsDocument(const std::filesystem::path& root)
 {
-  std::ifstream input(settingsPath(root));
+  const auto path = settingsPath(root);
+  std::ifstream input(path);
   if (!input) return nlohmann::json::object();
+  auto json = nlohmann::json::parse(input, nullptr, false);
+  if (json.is_object()) return json;
+  input.close();
+  auto damaged = path;
+  damaged += ".damaged";
+  std::error_code ec;
+  std::filesystem::copy_file(path, damaged, std::filesystem::copy_options::overwrite_existing, ec);
+  std::cerr << "The settings file is damaged; "
+            << (ec ? "could not keep a copy: " + ec.message() : "copy: " + damaged.string()) << "\n";
+  return nlohmann::json::object();
+}
+
+// A value with a wrong type gives the default for that value only.
+template <typename Value>
+Value readSetting(const nlohmann::json& json, const char* key, Value fallback)
+{
+  const auto found = json.find(key);
+  if (found == json.end()) return fallback;
   try {
-    auto json = nlohmann::json::parse(input);
-    return json.is_object() ? std::move(json) : nlohmann::json::object();
-  } catch (...) {
-    return nlohmann::json::object();
+    return found->get<Value>();
+  } catch (const nlohmann::json::exception&) {
+    std::cerr << "The setting " << key << " has a wrong type; using the default\n";
+    return fallback;
   }
 }
 
@@ -171,22 +164,22 @@ DeviceSettings GlobalSettingsStore::load() const
     if (input) {
       try {
         const auto json = nlohmann::json::parse(input);
-        const auto palette = json.value("paletteId", static_cast<int>(PaletteId::Slate));
+        const auto palette = readSetting(json, "paletteId", static_cast<int>(PaletteId::Slate));
         if (palette >= static_cast<int>(PaletteId::Slate)
             && palette <= static_cast<int>(PaletteId::Nord)) {
           settings.paletteId = static_cast<PaletteId>(palette);
         }
-        const auto audioBlockSize = json.value("audioBlockSize", std::uint32_t{64});
+        const auto audioBlockSize = readSetting(json, "audioBlockSize", std::uint32_t{64});
         if (validAudioBlockSize(audioBlockSize)) {
           settings.audioBlockSize = audioBlockSize;
         }
-        settings.midiChannel = std::clamp(json.value("midiChannel", -1), -1, 15);
-        settings.midiTunerCc = std::clamp(json.value("midiTunerCc", 20), 0, 127);
-        settings.sceneLayerChordEnabled = json.value("sceneLayerChordEnabled", true);
-        settings.expressionMinimumRaw = json.value("expressionMinimumRaw", 0);
-        settings.expressionMaximumRaw = json.value("expressionMaximumRaw", 26400);
-        settings.expressionSmoothing = json.value("expressionSmoothing", 0.25f);
-        settings.expressionDeadband = json.value("expressionDeadband", 0.002f);
+        settings.midiChannel = std::clamp(readSetting(json, "midiChannel", -1), -1, 15);
+        settings.midiTunerCc = std::clamp(readSetting(json, "midiTunerCc", 20), 0, 127);
+        settings.sceneLayerChordEnabled = readSetting(json, "sceneLayerChordEnabled", true);
+        settings.expressionMinimumRaw = readSetting(json, "expressionMinimumRaw", 0);
+        settings.expressionMaximumRaw = readSetting(json, "expressionMaximumRaw", 26400);
+        settings.expressionSmoothing = readSetting(json, "expressionSmoothing", 0.25f);
+        settings.expressionDeadband = readSetting(json, "expressionDeadband", 0.002f);
         if (settings.expressionMaximumRaw <= settings.expressionMinimumRaw) {
           settings.expressionMinimumRaw = 0;
           settings.expressionMaximumRaw = 26400;

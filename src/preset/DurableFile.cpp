@@ -40,9 +40,14 @@ void replaceFile(const std::filesystem::path& from, const std::filesystem::path&
 }
 #endif
 
-void writeAndSync(const std::filesystem::path& path, std::string_view content)
+void writeAndSync(const std::filesystem::path& path, std::string_view content,
+                  std::optional<std::filesystem::perms> permissions)
 {
   std::ofstream output(path, std::ios::binary | std::ios::trunc);
+  if (!output) throw std::runtime_error("cannot open for writing: " + path.string());
+  if (permissions) {
+    std::filesystem::permissions(path, *permissions, std::filesystem::perm_options::replace);
+  }
   output.write(content.data(), static_cast<std::streamsize>(content.size()));
   output.close();
   if (!output) throw std::runtime_error("cannot write: " + path.string());
@@ -51,14 +56,15 @@ void writeAndSync(const std::filesystem::path& path, std::string_view content)
 
 } // namespace
 
-void replaceFileDurably(const std::filesystem::path& path, std::string_view content)
+void replaceFileDurably(const std::filesystem::path& path, std::string_view content,
+                        std::optional<std::filesystem::perms> permissions)
 {
   auto temporary = path;
   temporary += ".tmp";
   const auto directory = path.has_parent_path() ? path.parent_path() : std::filesystem::path(".");
   try {
     std::filesystem::create_directories(directory);
-    writeAndSync(temporary, content);
+    writeAndSync(temporary, content, permissions);
     replaceFile(temporary, path);
     syncPath(directory);
   } catch (const std::exception& error) {
