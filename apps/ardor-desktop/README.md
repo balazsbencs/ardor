@@ -20,7 +20,7 @@ Implemented:
 - Resizable window, desktop audio setup from the existing Setup button, keyboard
   focus, and protection for unsaved preset edits when closing.
 - Mac audio permission request and a recovery message for denied permission.
-- A macOS CI build, session/UI checks, and downloadable Apple Silicon beta disk image.
+- A manual macOS CI build, session/UI checks, and downloadable Apple Silicon beta disk image.
 
 This is a prototype. No Mac hardware audio/latency, sleep/wake, or clean-machine
 installation check has been performed from the Linux development environment.
@@ -34,8 +34,8 @@ Open a successful **Desktop beta** run in GitHub Actions and download its
 `Ardor-macOS-arm64-beta-<commit>` artifact (GitHub sign-in is required).
 The build summary links directly to the download. Unzip it, open the `.dmg`,
 and drag Ardor to Applications. The download includes installation notes and a
-SHA-256 checksum. Pull requests, relevant pushes to `main`, and manual workflow
-runs produce betas; artifacts expire after 30 days.
+SHA-256 checksum. Only a manual run of the workflow makes a beta. Artifacts
+expire after 30 days.
 
 Betas currently support Apple Silicon Macs running macOS 15 or newer. They are ad-hoc signed, without
 Developer ID signing or notarization. If macOS blocks a trusted download, use
