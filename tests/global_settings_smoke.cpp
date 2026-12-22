@@ -87,6 +87,17 @@ int main()
   if (!require(store.saveWifi("Stage Network", "", "hu", error), error.c_str())) return 1;
   if (!require(std::filesystem::status(wifiFile).permissions() == (perms::owner_read | perms::owner_write),
                "the replaced Wi-Fi file must have the mode 0600")) return 1;
+  {
+    // A process can hold the temporary file of an interrupted save open. It must
+    // not see the next password.
+    const auto temporary = root / "wifi" / "wpa_supplicant.conf.tmp";
+    { std::ofstream output(temporary); output << "old"; }
+    std::ifstream reader(temporary);
+    if (!require(store.saveWifi("Stage Network", "next-secret", "hu", error), error.c_str())) return 1;
+    const std::string seen((std::istreambuf_iterator<char>(reader)), std::istreambuf_iterator<char>());
+    if (!require(seen.find("next-secret") == std::string::npos,
+                 "the password was written to a file that another process has open")) return 1;
+  }
   if (!require(std::filesystem::status(settingsFile).permissions()
                  == (perms::owner_read | perms::owner_write | perms::group_read | perms::others_read),
                "the settings file must have the mode 0644")) return 1;
