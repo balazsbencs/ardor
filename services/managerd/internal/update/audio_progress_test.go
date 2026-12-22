@@ -21,6 +21,8 @@ func TestAudioProgressMeasuresTimeWithNoStop(t *testing.T) {
 		"slow checks":                {[]int{750, 1500, noCheck, noCheck, noCheck, 4500}, 5 * time.Second},
 		"engine starts again":        {[]int{750, 1500, 2250, 10, 760}, time.Second},
 		"telemetry is not available": {[]int{750, 1500, invalid}, 0},
+		"first valid telemetry":      {[]int{invalid, 750}, 0},
+		"audio after no telemetry":   {[]int{invalid, invalid, 750, 1500}, time.Second},
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {

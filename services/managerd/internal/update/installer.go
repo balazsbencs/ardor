@@ -24,9 +24,12 @@ import (
 )
 
 const (
-	maxBundleBytes     = 128 << 20
-	freeSpaceMargin    = 64 << 20
-	healthCheckTimeout = 30 * time.Second
+	maxBundleBytes  = 128 << 20
+	freeSpaceMargin = 64 << 20
+	// The pedal loads the last preset of the player, and a large one can start
+	// slowly. S99ardor-pedal gives it 90 s before the first audio. This time also
+	// contains stablePeriod.
+	healthCheckTimeout = 2 * time.Minute
 	stablePeriod       = 10 * time.Second
 )
 
@@ -677,8 +680,12 @@ type audioProgress struct {
 const maxAudioPause = 3 * time.Second
 
 func (progress *audioProgress) observe(callbacks uint64, valid bool, now time.Time) time.Duration {
+	if !valid {
+		*progress = audioProgress{}
+		return 0
+	}
 	paused := callbacks == progress.callbacks && now.Sub(progress.lastIncrease) > maxAudioPause
-	if !valid || progress.since.IsZero() || callbacks < progress.callbacks || paused {
+	if progress.since.IsZero() || callbacks < progress.callbacks || paused {
 		*progress = audioProgress{since: now, lastIncrease: now, callbacks: callbacks}
 		return 0
 	}
