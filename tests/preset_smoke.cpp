@@ -838,6 +838,38 @@ int main()
     runtime.changePreset();
     require(!runtime.effectsBypassed(), "preset change clears bypass");
 
+    // A late WDW worker gives no late callback, but the player hears each missed
+    // block. The same limit of 5% for 3 s applies. The pipeline holds a block at
+    // times in normal use: 14 of 20000 blocks in the test on the pedal.
+    for (int second = 0; second < 10; ++second) {
+      runtime.observeRealtimeStats(0, 750, 0, 0, 37);
+    }
+    require(!runtime.effectsBypassed(), "a few missed worker blocks should not bypass");
+    runtime.observeRealtimeStats(0, 750, 0, 0, 38);
+    runtime.observeRealtimeStats(0, 750, 0, 0, 38);
+    runtime.observeRealtimeStats(0, 750, 0, 0, 0);
+    runtime.observeRealtimeStats(0, 750, 0, 0, 750);
+    runtime.observeRealtimeStats(0, 750, 0, 0, 750);
+    require(!runtime.effectsBypassed(), "a stable second should start the count again");
+    runtime.observeRealtimeStats(0, 750, 0, 0, 750);
+    require(runtime.effectsBypassed(), "three seconds of missed worker blocks bypass effects");
+    runtime.changePreset();
+    runtime.observeRealtimeStats(750, 750, 0, 0, 5);
+    runtime.observeRealtimeStats(750, 750, 0, 0, 5);
+    runtime.observeRealtimeStats(750, 750, 0, 0, 5);
+    require(!runtime.effectsBypassed(), "a stopped device is not an overload");
+
+    // The counters belong to an engine, and a preset change replaces the engine.
+    // A plain subtraction would then give a very large number.
+    ardor::CounterDelta missed;
+    const int firstEngine = 0;
+    const int secondEngine = 0;
+    require(missed.observe(&firstEngine, 4) == 4, "the first count is the full count");
+    require(missed.observe(&firstEngine, 9) == 5, "the difference in one engine");
+    require(missed.observe(&secondEngine, 11) == 11, "a new engine starts at zero");
+    require(missed.observe(&secondEngine, 11) == 0, "no change gives zero");
+    require(missed.observe(&secondEngine, 2) == 2, "a lower count at the same address is a new engine");
+
     const auto telemetry = ardor::makeRuntimeTelemetry(100, 5, 1, 0.8, 0.2, 1.33, true,
                                                        3, 2, 1, 0.4);
     require(telemetry.callbacks == 100, "telemetry callbacks");

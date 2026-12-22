@@ -45,12 +45,26 @@ bool writeRuntimeTelemetrySnapshot(const std::filesystem::path& path,
                                    const RuntimeTelemetry& telemetry,
                                    std::string& error);
 
+// Gives the increase of a counter that belongs to a replaceable object. A new
+// object starts at zero. source identifies the object and is never read.
+class CounterDelta {
+public:
+  uint64_t observe(const void* source, uint64_t count);
+
+private:
+  const void* source_ = nullptr;
+  uint64_t previous_ = 0;
+};
+
 class RuntimeState {
 public:
+  // missedWorkerBlocks is the number of blocks in this period that a parallel
+  // worker did not complete on time. The callback itself is not late for them.
   void observeRealtimeStats(uint64_t previousCallbacks,
                             uint64_t currentCallbacks,
                             uint64_t previousOverBudget,
-                            uint64_t currentOverBudget);
+                            uint64_t currentOverBudget,
+                            uint64_t missedWorkerBlocks = 0);
   void clearEffectsBypass();
   void changePreset();
   bool effectsBypassed() const;

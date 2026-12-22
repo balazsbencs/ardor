@@ -119,6 +119,9 @@ public:
   uint64_t nonFiniteBlockCount() const noexcept;
   uint64_t parallelWaitOverBudgetCount() const noexcept;
   uint64_t parallelUnderflowCount() const noexcept;
+  // The blocks that a WDW worker did not complete on time. POG3 is not in this
+  // count, because it has its own recovery.
+  uint64_t wdwMissedBlockCount() const noexcept;
   pog3::RecoverySnapshot pog3Recovery() const noexcept;
   uint64_t parallelSubmissionMissCount() const noexcept;
   bool parallelWorkersReady() const noexcept;

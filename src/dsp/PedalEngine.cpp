@@ -648,7 +648,12 @@ uint64_t PedalEngine::parallelWaitOverBudgetCount() const noexcept
 
 uint64_t PedalEngine::parallelUnderflowCount() const noexcept
 {
-  return chain_.workerUnderflowCount() + (wdwRouting_ ? wdwRouting_->pairUnderflowCount() : 0);
+  return chain_.workerUnderflowCount() + wdwMissedBlockCount();
+}
+
+uint64_t PedalEngine::wdwMissedBlockCount() const noexcept
+{
+  return wdwRouting_ ? wdwRouting_->pairUnderflowCount() : 0;
 }
 
 pog3::RecoverySnapshot PedalEngine::pog3Recovery() const noexcept
