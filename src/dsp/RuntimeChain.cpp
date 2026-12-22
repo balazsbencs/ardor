@@ -119,11 +119,17 @@ struct RuntimeChain::Block {
   bool drainWhenBypassed = false;
   bool sceneLetRing = false;
   bool lastEnabled = true;
+  // Audio-thread-owned. A faulty block passes its input until a reset or until
+  // the control thread installs a new chain.
+  bool faulted = false;
   std::uint64_t tailFramesRemaining = 0;
   std::uint64_t tailFadeFrames = kOrdinaryTailFadeFrames;
   std::vector<StereoSample> bypassDryDelay;
   size_t bypassDryIndex = 0;
   NamInputMode namInputMode = NamInputMode::Sum;
+
+  // Only a single NAM model. Dual amps and dual rigs contain their own lanes.
+  bool backendFaulted() const noexcept { return nam && nam->backendFaulted(); }
 
   StereoSample alignedBypassDry(StereoSample input)
   {
@@ -138,7 +144,53 @@ struct RuntimeChain::Block {
 struct RuntimeChain::FaultState {
   std::atomic<uint64_t> count{0};
   std::atomic<int> firstIndex{-1};
+
+  void record(std::size_t index) noexcept
+  {
+    count.fetch_add(1, std::memory_order_relaxed);
+    int expected = -1;
+    firstIndex.compare_exchange_strong(expected, static_cast<int>(index), std::memory_order_relaxed);
+  }
 };
+
+namespace {
+
+struct BlockScan {
+  bool nonFinite = false;
+  float peak = 0.0f;
+  uint64_t overloadFrames = 0;
+};
+
+template <bool Stereo>
+BlockScan scanAndSanitizeFrames(float* left, float* right, size_t frames)
+{
+  BlockScan scan;
+  for (size_t i = 0; i < frames; ++i) {
+    if (!std::isfinite(left[i]) || (Stereo && !std::isfinite(right[i]))) {
+      left[i] = 0.0f;
+      right[i] = 0.0f;
+      scan.nonFinite = true;
+    }
+    const float framePeak = Stereo ? std::max(std::fabs(left[i]), std::fabs(right[i])) : std::fabs(left[i]);
+    scan.peak = std::max(scan.peak, framePeak);
+    scan.overloadFrames += framePeak > 1.0f ? 1U : 0U;
+  }
+  return scan;
+}
+
+// Measures the level of a block and sets each non-finite frame to zero.
+BlockScan scanAndSanitize(float* left, float* right, size_t frames, bool stereo)
+{
+  return stereo ? scanAndSanitizeFrames<true>(left, right, frames)
+                : scanAndSanitizeFrames<false>(left, right, frames);
+}
+
+float finiteOrZero(float sample)
+{
+  return std::isfinite(sample) ? sample : 0.0f;
+}
+
+} // namespace
 
 RuntimeChain::RuntimeChain() : faults_(std::make_shared<FaultState>()) {}
 RuntimeChain::~RuntimeChain() = default;
@@ -767,8 +819,8 @@ StereoSample RuntimeChain::process(StereoSample input, float cabLevel, float cab
     }
     const bool renderLetRing = block.sceneLetRing && (block.irReverb || block.daisy)
       && block.tailFramesRemaining > 0;
-    if (!enabled && block.bypassMix <= 0.0f && !renderLetRing) {
-      if (block.drainWhenBypassed) {
+    if (block.faulted || (!enabled && block.bypassMix <= 0.0f && !renderLetRing)) {
+      if (block.drainWhenBypassed && !block.faulted) {
         if (block.irReverb) (void)block.irReverb->process({});
         else if (block.daisy) (void)block.daisy->process({});
       }
@@ -863,12 +915,13 @@ StereoSample RuntimeChain::process(StereoSample input, float cabLevel, float cab
       block.dualRig->process(current.left, current.right, current.left, current.right);
       break;
     }
-    if (!std::isfinite(current.left) || !std::isfinite(current.right)) {
-      current = {};
-      faults_->count.fetch_add(1, std::memory_order_relaxed);
-      int expected = -1;
-      faults_->firstIndex.compare_exchange_strong(expected, static_cast<int>(index),
-                                                   std::memory_order_relaxed);
+    const bool nonFinite = !std::isfinite(current.left) || !std::isfinite(current.right);
+    if (nonFinite || block.backendFaulted()) {
+      block.faulted = true;
+      if (nonFinite) faults_->record(index);
+      current = {finiteOrZero(alignedDry.left), finiteOrZero(alignedDry.right)};
+      observeLevel(*block.meter, current.left, current.right);
+      continue;
     }
     if (!renderLetRing) block.bypassMix = advanceBypassMix(block.bypassMix, enabled);
     if (!renderLetRing && block.bypassMix < 1.0f) {
@@ -936,8 +989,8 @@ void RuntimeChain::processBlock(const float* input, float* left, float* right, s
     const bool renderLetRing = block.sceneLetRing && (block.irReverb || block.daisy)
       && block.tailFramesRemaining > 0;
     const bool inputWasStereo = currentIsStereo;
-    if (!enabled && block.bypassMix <= 0.0f && !renderLetRing) {
-      if (block.drainWhenBypassed) {
+    if (block.faulted || (!enabled && block.bypassMix <= 0.0f && !renderLetRing)) {
+      if (block.drainWhenBypassed && !block.faulted) {
         if (block.irReverb) {
           for (size_t i = 0; i < frames; ++i) (void)block.irReverb->process({});
         } else if (block.daisy) {
@@ -1133,53 +1186,24 @@ void RuntimeChain::processBlock(const float* input, float* left, float* right, s
       currentIsStereo = inputWasStereo;
     }
 
-    bool nonFinite = false;
-    float peak = 0.0f;
-    uint64_t overloadFrames = 0;
-    if (!currentIsStereo) {
-      for (size_t i = 0; i < frames; ++i) {
-        float sample = nextLeft[i];
-        if (!std::isfinite(sample)) {
-          sample = 0.0f;
-          nextLeft[i] = 0.0f;
-          nextRight[i] = 0.0f;
-          nonFinite = true;
-        }
-        const float framePeak = std::fabs(sample);
-        peak = std::max(peak, framePeak);
-        overloadFrames += framePeak > 1.0f ? 1U : 0U;
-      }
-    } else {
-      for (size_t i = 0; i < frames; ++i) {
-        float l = nextLeft[i];
-        float r = nextRight[i];
-        if (!std::isfinite(l) || !std::isfinite(r)) {
-          l = 0.0f;
-          r = 0.0f;
-          nextLeft[i] = 0.0f;
-          nextRight[i] = 0.0f;
-          nonFinite = true;
-        }
-        const float framePeak = std::max(std::fabs(l), std::fabs(r));
-        peak = std::max(peak, framePeak);
-        overloadFrames += framePeak > 1.0f ? 1U : 0U;
-      }
-    }
-    if (nonFinite) {
-      faults_->count.fetch_add(1, std::memory_order_relaxed);
-      const int index = static_cast<int>(&block - blocks_.data());
-      int expected = -1;
-      faults_->firstIndex.compare_exchange_strong(expected, index, std::memory_order_relaxed);
+    auto scan = scanAndSanitize(nextLeft, nextRight, frames, currentIsStereo);
+    if (!block.faulted && (scan.nonFinite || block.backendFaulted())) {
+      block.faulted = true;
+      if (scan.nonFinite) faults_->record(static_cast<size_t>(&block - blocks_.data()));
+      std::copy(bypassLeft, bypassLeft + frames, nextLeft);
+      std::copy(bypassRight, bypassRight + frames, nextRight);
+      currentIsStereo = inputWasStereo;
+      scan = scanAndSanitize(nextLeft, nextRight, frames, currentIsStereo);
     }
 
-    const uint32_t peakBits = std::bit_cast<uint32_t>(peak);
+    const uint32_t peakBits = std::bit_cast<uint32_t>(scan.peak);
     uint32_t previousPeak = block.meter->peakBits.load(std::memory_order_relaxed);
     while (previousPeak < peakBits
            && !block.meter->peakBits.compare_exchange_weak(previousPeak, peakBits,
                                                            std::memory_order_relaxed)) {
     }
-    if (overloadFrames > 0) {
-      block.meter->overloadFrames.fetch_add(overloadFrames, std::memory_order_relaxed);
+    if (scan.overloadFrames > 0) {
+      block.meter->overloadFrames.fetch_add(scan.overloadFrames, std::memory_order_relaxed);
     }
 
     std::swap(currentLeft, nextLeft);
@@ -1326,6 +1350,7 @@ std::vector<ClipStageSnapshot> RuntimeChain::takeClipDiagnostics()
 void RuntimeChain::reset()
 {
   for (auto& block : blocks_) {
+    block.faulted = false;
     block.tailFramesRemaining = 0;
     block.lastEnabled = block.enabled->load(std::memory_order_relaxed);
     block.bypassMix = block.lastEnabled ? 1.0f : 0.0f;

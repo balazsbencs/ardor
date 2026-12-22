@@ -2,6 +2,7 @@
 #include "ManagerUpdateClient.h"
 #include "PedalCli.h"
 #include "PresetControlDispatch.h"
+#include "FaultMonitor.h"
 #include "SessionStore.h"
 #include "StartupGuard.h"
 #include "audio/PreviewSession.h"
@@ -1121,7 +1122,9 @@ int main(int argc, char** argv)
       uint64_t previousCallbacks = 0;
       uint64_t previousOverBudget = 0;
       double previousTotalProcessingMs = 0.0;
-      uint64_t previousNonFiniteBlocks = 0;
+      ardor::FaultMonitor faultMonitor;
+      // The engine that waits for a reload after a fault.
+      const ardor::PedalEngine* engineToReload = nullptr;
       ardor::CounterDelta wdwMissedBlocks;
       const ardor::PedalEngine* previousRecoveryEngine = nullptr;
       ardor::pog3::RecoverySnapshot previousPogRecovery;
@@ -2552,6 +2555,7 @@ int main(int argc, char** argv)
           expressionTargetWarningPrinted = false;
           loadPresetMidiMappings();
 #endif
+          if (args.bank != activeSelection.bank || args.slot != activeSelection.slot) faultMonitor.presetChanged();
           args.bank = activeSelection.bank;
           args.slot = activeSelection.slot;
           controls.activeSlot = activeSelection.slot;
@@ -2608,20 +2612,44 @@ int main(int argc, char** argv)
             previousPogRecovery = pogRecovery;
           }
           const auto nonFiniteBlocks = liveEngine->nonFiniteBlockCount();
-          if (nonFiniteBlocks != previousNonFiniteBlocks) {
-            previousNonFiniteBlocks = nonFiniteBlocks;
-            const auto blockId = liveEngine->firstNonFiniteBlockId();
-            const std::string message = "DSP fault: " + (blockId.empty() ? std::string{"unnamed block"} : blockId);
+          const auto faultAction = faultMonitor.observe(liveEngine.get(), nonFiniteBlocks,
+                                                        liveEngine->backendFaultCount(), now);
+          if (faultAction != ardor::FaultAction::None) {
+            auto blockId = liveEngine->firstNonFiniteBlockId();
+            if (blockId.empty()) blockId = liveEngine->firstBackendFaultBlockId();
+            const std::string message = "DSP fault: " + (blockId.empty() ? std::string{"unnamed block"} : blockId)
+              + (faultAction == ardor::FaultAction::Reload ? "; reloading the chain"
+                                                           : "; bypassed after repeated faults");
             std::cerr << message << "\n";
-            // Prepare and swap a clean program from the control thread. Never
-            // reset a potentially large effect state from the audio callback.
-            requestedBank.store(args.bank, std::memory_order_relaxed);
-            requestedSlot.store(args.slot, std::memory_order_relaxed);
+            if (faultAction == ardor::FaultAction::Reload) engineToReload = liveEngine.get();
 #if defined(ARDOR_HAS_UI)
             if (args.enableUi && ui) {
               ardor::setUiStatus(uiState, message, true);
             }
 #endif
+          }
+          if (engineToReload != liveEngine.get()) engineToReload = nullptr;
+          // Do not replace a request of the player or an open loop session.
+          const bool reloadBlocked = replacing || draftToken || tunerMode || presetPreparer.busy()
+            || looperController.sessionLocked() || requestedSlot.load(std::memory_order_relaxed) >= 0;
+          if (engineToReload && !reloadBlocked) {
+            engineToReload = nullptr;
+            // Prepare and swap a clean program from the control thread. Never
+            // reset a potentially large effect state from the audio callback.
+            bool reloadWithEdits = false;
+#if defined(ARDOR_HAS_UI)
+            // The draft path keeps the unsaved edits and the scene.
+            if (args.enableUi && ui && uiState.activeBank == args.bank
+                && static_cast<int>(uiState.activePreset) == args.slot) {
+              reloadWithEdits = ardor::queuePreview(uiState, ardor::captureUiPreviewSnapshot(uiState),
+                                                    "fault recovery", false)
+                || ardor::pendingStructuralPreview(uiState) != nullptr;
+            }
+#endif
+            if (!reloadWithEdits) {
+              requestedBank.store(args.bank, std::memory_order_relaxed);
+              requestedSlot.store(args.slot, std::memory_order_relaxed);
+            }
           }
           const auto recentAverageMs = ardor::recentCallbackAverageMs(
             previousCallbacks, previousTotalProcessingMs,
@@ -2777,7 +2805,7 @@ int main(int argc, char** argv)
       uint64_t previousCallbacks = 0;
       uint64_t previousOverBudget = 0;
       double previousTotalProcessingMs = 0.0;
-      uint64_t previousNonFiniteBlocks = 0;
+      ardor::CounterDelta dspFaults;
       ardor::CounterDelta wdwMissedBlocks;
       auto nextTelemetry = std::chrono::steady_clock::now();
       while (running) {
@@ -2806,9 +2834,9 @@ int main(int argc, char** argv)
         nextTelemetry = now + std::chrono::seconds(1);
         const auto stats = backend.stats();
         const auto nonFiniteBlocks = engine.nonFiniteBlockCount();
-        if (nonFiniteBlocks != previousNonFiniteBlocks) {
-          previousNonFiniteBlocks = nonFiniteBlocks;
-          const auto blockId = engine.firstNonFiniteBlockId();
+        if (dspFaults.observe(&engine, nonFiniteBlocks + engine.backendFaultCount()) > 0) {
+          auto blockId = engine.firstNonFiniteBlockId();
+          if (blockId.empty()) blockId = engine.firstBackendFaultBlockId();
           std::cerr << "DSP fault: " << (blockId.empty() ? "unnamed block" : blockId) << "\n";
         }
         const auto recentAverageMs = ardor::recentCallbackAverageMs(

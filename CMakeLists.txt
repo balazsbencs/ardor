@@ -508,6 +508,7 @@ add_library(ardor_pedal_runtime
   apps/pedal-poc/PedalCli.cpp
   apps/pedal-poc/PresetControlDispatch.cpp
   apps/pedal-poc/SessionStore.cpp
+  apps/pedal-poc/FaultMonitor.cpp
   apps/pedal-poc/StartupGuard.cpp
 )
 target_include_directories(ardor_pedal_runtime PUBLIC apps/pedal-poc)
@@ -574,6 +575,9 @@ target_link_libraries(pedal-cli-dispatch-smoke PRIVATE ardor_pedal_runtime)
 
 add_executable(pedal-session-store-smoke tests/session_store_smoke.cpp)
 target_link_libraries(pedal-session-store-smoke PRIVATE ardor_pedal_runtime)
+
+add_executable(pedal-fault-monitor-smoke tests/fault_monitor_smoke.cpp)
+target_link_libraries(pedal-fault-monitor-smoke PRIVATE ardor_pedal_runtime)
 
 add_executable(pedal-startup-guard-smoke tests/startup_guard_smoke.cpp)
 target_link_libraries(pedal-startup-guard-smoke PRIVATE ardor_pedal_runtime)
@@ -1006,6 +1010,7 @@ add_test(NAME pedal-preset-activation-smoke COMMAND pedal-preset-activation-smok
 add_test(NAME pedal-runtime-commands-smoke COMMAND pedal-runtime-commands-smoke)
 add_test(NAME pedal-cli-dispatch-smoke COMMAND pedal-cli-dispatch-smoke)
 add_test(NAME pedal-session-store-smoke COMMAND pedal-session-store-smoke)
+add_test(NAME pedal-fault-monitor-smoke COMMAND pedal-fault-monitor-smoke)
 add_test(NAME pedal-startup-guard-smoke COMMAND pedal-startup-guard-smoke)
 add_test(NAME pedal-preset-contract-smoke COMMAND pedal-preset-contract-smoke)
 add_test(NAME pedal-daisy-fx-catalog-smoke COMMAND pedal-daisy-fx-catalog-smoke)

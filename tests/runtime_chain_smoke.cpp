@@ -9,6 +9,7 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -130,8 +131,64 @@ std::vector<float> render(ardor::RuntimeChain& chain)
 
 } // namespace
 
+// An impulse of 2e38 gives an infinite result for an input above 1.7.
+ardor::RuntimeChain makeFaultyChain()
+{
+  ardor::RuntimeChain chain;
+  chain.addCab({1.0f}, 1.0f, 1.0f, "good-cab");
+  chain.addCab({2.0e38f}, 1.0f, 1.0f, "bad-cab");
+  chain.prepareBlockSize(64);
+  return chain;
+}
+
+void verifyFaultyBlockPassesItsInput()
+{
+  constexpr float kHot = 4.0f;
+  auto chain = makeFaultyChain();
+  std::array<float, 64> input{};
+  std::array<float, 64> left{};
+  std::array<float, 64> right{};
+  input.fill(kHot);
+  for (int block = 0; block < 4; ++block) {
+    chain.processBlock(input.data(), left.data(), right.data(), input.size());
+    for (std::size_t i = 0; i < input.size(); ++i) {
+      require(near(left[i], kHot) && near(right[i], kHot), "a faulty block must pass its input");
+    }
+  }
+  require(chain.nonFiniteBlockCount() == 1, "one fault must count one time");
+  require(chain.firstNonFiniteBlockId() == "bad-cab", "the fault must name its block");
+
+  auto perSample = makeFaultyChain();
+  for (int i = 0; i < 4; ++i) {
+    const auto output = perSample.process({kHot, kHot});
+    require(near(output.left, kHot) && near(output.right, kHot),
+            "a faulty block must pass its input for single samples");
+  }
+  require(perSample.nonFiniteBlockCount() == 1, "one fault must count one time for single samples");
+
+  chain.reset();
+  input.fill(0.0f);
+  chain.processBlock(input.data(), left.data(), right.data(), input.size());
+  require(near(left[63], 0.0f) && chain.nonFiniteBlockCount() == 1, "a reset must start the block again");
+}
+
+void verifyBadInputGivesNoBadOutput()
+{
+  auto chain = makeFaultyChain();
+  std::array<float, 64> input{};
+  std::array<float, 64> left{};
+  std::array<float, 64> right{};
+  input.fill(std::numeric_limits<float>::quiet_NaN());
+  chain.processBlock(input.data(), left.data(), right.data(), input.size());
+  for (std::size_t i = 0; i < input.size(); ++i) {
+    require(std::isfinite(left[i]) && std::isfinite(right[i]), "a bad input must not leave the chain");
+  }
+}
+
 int main()
 {
+  verifyFaultyBlockPassesItsInput();
+  verifyBadInputGivesNoBadOutput();
   verifyDaisyBypassAlignment(false);
   verifyDaisyBypassAlignment(true);
   verifyDaisyBypassAlignment(false, true);

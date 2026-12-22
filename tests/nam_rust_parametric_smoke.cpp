@@ -149,6 +149,7 @@ int main() try {
   const float healthySample=0.1f;
   chain.processBlock(&healthySample,&left,&right,1);
   require(chain.nonFiniteBlockCount()==inputFaults,"latched backend failure inflated nonfinite output counts");
+  require(left==healthySample && right==healthySample,"a block with a failed backend must pass its input");
   chain.reset(); require(chain.backendFaultCount()==1,"chain reset cleared a latched backend fault");
   chain.clear(); require(chain.backendFaultCount()==0,"chain clear retained the failed backend");
   std::cout << "Rust parametric adapter parity and heap audit passed\n";
