@@ -37,6 +37,9 @@ export ALSA_CARD
 : "${TELEMETRY_FILE:=/run/ardor-pedal.telemetry}"
 : "${RUNTIME_DIR:=/run/ardor-pedal}"
 : "${AUDIO_READY_FILE:=/run/ardor-pedal.ready}"
+# A start that gives no audio in this time is a hang. The value 0 disables the
+# limit. The value is an estimate with a large margin for a cold load.
+: "${AUDIO_READY_TIMEOUT:=90}"
 : "${CONTROL_DEVICES:=}"
 # Older pedal images pin event0/event1, but touchscreen and GPIO enumeration
 # can change across boots. Migrate only that shipped default to name discovery.
@@ -177,6 +180,30 @@ restore_touchscreen() {
   echo "Warning: Goodix touchscreen is unavailable" >&2
 }
 
+# The uptime does not jump when the network sets the clock during the boot.
+uptime_seconds() {
+  read -r uptime_now _ < /proc/uptime
+  uptime_now=${uptime_now%.*}
+}
+
+# Returns 0 when the pedal reports its first audio. Stops a pedal that hangs, so
+# that the supervisor starts it again.
+wait_for_audio() {
+  uptime_seconds
+  ready_deadline=$((uptime_now + AUDIO_READY_TIMEOUT))
+  while kill -0 "$1" 2>/dev/null; do
+    [ -f "$AUDIO_READY_FILE" ] && return 0
+    uptime_seconds
+    if [ "$AUDIO_READY_TIMEOUT" -gt 0 ] && [ "$uptime_now" -ge "$ready_deadline" ]; then
+      echo "ardor-pedal gave no audio in $AUDIO_READY_TIMEOUT s, stopping it" >&2
+      kill -9 "$1" 2>/dev/null
+      return 1
+    fi
+    sleep 0.02
+  done
+  return 1
+}
+
 run_supervised() {
   # Leave the splash's final frame in place until LVGL paints over it.
   # Only invoke stop when migrating from the old continuously animated splash.
@@ -259,13 +286,7 @@ run_supervised() {
     ardor_boot_mark pedal-launched
     audio_ready=0
     if [ -n "$AUDIO_READY_FILE" ]; then
-      while kill -0 "$APP" 2>/dev/null; do
-        if [ -f "$AUDIO_READY_FILE" ]; then
-          audio_ready=1
-          break
-        fi
-        sleep 0.02
-      done
+      wait_for_audio "$APP" && audio_ready=1
     else
       sleep 1
       kill -0 "$APP" 2>/dev/null && audio_ready=1
