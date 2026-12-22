@@ -33,15 +33,16 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	cfg, err := config.LoadFromEnv()
+	// A new start does not repair a bad configuration, so check it first.
+	if err != nil {
+		log.Fatal(err)
+	}
 	if supervise.Wanted() {
 		if err := supervise.Self(ctx, supervise.Options{}); err != nil {
 			log.Fatalf("supervise the manager: %v", err)
 		}
 		return
-	}
-	cfg, err := config.LoadFromEnv()
-	if err != nil {
-		log.Fatal(err)
 	}
 	info, err := buildinfo.Load(cfg.ActiveReleaseManifest, cfg.BaseReleaseMetadata)
 	if err != nil {
