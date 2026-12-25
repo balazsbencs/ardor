@@ -478,9 +478,17 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 			return
 		}
 		defer closeUpload(form)
-		overwrite := form.Value("overwrite") == "true"
+		// Match Request.FormValue precedence without parsing the upload again.
+		query := r.URL.Query()
+		option := func(key string) string {
+			if query.Has(key) {
+				return query.Get(key)
+			}
+			return form.Value(key)
+		}
+		overwrite := option("overwrite") == "true"
 		var info assets.Info
-		if id := form.Value("relativePath"); kind == assets.KindModel && id != "" {
+		if id := option("relativePath"); kind == assets.KindModel && id != "" {
 			info, err = assetStore.SaveModelPath(id, form.File, overwrite)
 		} else {
 			info, err = assetStore.Save(kind, form.Filename, form.File, overwrite)
