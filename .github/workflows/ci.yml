@@ -121,7 +121,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Run Go tests
-        run: go test ./...
+        run: go test -race ./...
+
+  controlplane:
+    name: Control plane
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: services/controlplane
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Run Go tests
+        run: go test -race ./...
 
   cpp:
     name: C++ engine
@@ -144,7 +156,43 @@ jobs:
         run: cmake --build build-ci --parallel 2
 
       - name: Run tests
-        run: ctest --test-dir build-ci --output-on-failure
+        run: ctest --test-dir build-ci --output-on-failure --timeout 120
+
+  cpp-sanitizers:
+    name: C++ engine (ASan and UBSan)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Use GitHub mirror for Eigen
+        run: git config --global url."https://github.com/eigen-mirror/eigen.git".insteadOf https://gitlab.com/libeigen/eigen
+
+      - name: Install Clang and its sanitizer runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes clang-18 libclang-rt-18-dev
+
+      # Clang and not GCC: the slowest quality tests did not finish in time with
+      # the GCC sanitizers.
+      - name: Configure sanitizer build
+        run: |
+          flags='-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer'
+          cmake -S . -B build-sanitizers \
+            -DARDOR_UI_BACKEND=none \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_C_COMPILER=clang-18 \
+            -DCMAKE_CXX_COMPILER=clang++-18 \
+            -DCMAKE_C_FLAGS="$flags" \
+            -DCMAKE_CXX_FLAGS="$flags"
+
+      - name: Build
+        run: cmake --build build-sanitizers --parallel 4
+
+      - name: Run tests
+        env:
+          UBSAN_OPTIONS: print_stacktrace=1
+        run: ctest --test-dir build-sanitizers --output-on-failure --timeout 300
 
   cpp-ui:
     name: C++ LVGL UI
@@ -167,7 +215,7 @@ jobs:
         run: cmake --build build-ui-ci --target pedal-lvgl-ui-smoke --parallel 2
 
       - name: Run LVGL UI smoke test
-        run: ctest --test-dir build-ui-ci --output-on-failure -R '^pedal-lvgl-ui-smoke$'
+        run: ctest --test-dir build-ui-ci --output-on-failure --timeout 120 -R '^pedal-lvgl-ui-smoke$'
 
   rust-nam:
     name: Rust NAM backend
@@ -199,5 +247,5 @@ jobs:
 
       - name: Run Rust NAM parity and heap audit tests
         run: |
-          ctest --test-dir build-rust-nam-ci --output-on-failure \
+          ctest --test-dir build-rust-nam-ci --output-on-failure --timeout 120 \
             -R '^pedal-nam-(backend|rust-parametric)-smoke$'
