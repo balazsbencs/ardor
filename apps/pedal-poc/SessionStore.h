@@ -12,6 +12,8 @@ struct SessionState {
   int bank = 0;
   int slot = 0;
   int masterVolume = 80;
+  // No slot is reserved. Even bank zero, slot zero can be the failed preset.
+  bool dryStart = false;
 
   bool operator==(const SessionState&) const = default;
 };

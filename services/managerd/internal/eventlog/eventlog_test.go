@@ -73,14 +73,14 @@ func TestFullLogMovesAway(t *testing.T) {
 	if err := rotate(path, 100); err != nil {
 		t.Fatal(err)
 	}
-	write(strings.Repeat("x", 120) + "\n")
+	write(strings.Repeat("x", 300) + "last\n")
 	if err := rotate(path, 100); err != nil {
 		t.Fatal(err)
 	}
 	write("new\n")
 	old, _ := os.ReadFile(path + ".1")
 	current, _ := os.ReadFile(path)
-	if !strings.HasPrefix(string(old), "small\nxxx") || string(current) != "new\n" {
+	if len(old) != 100 || !strings.HasSuffix(string(old), "last\n") || string(current) != "new\n" {
 		t.Fatalf("old=%q current=%q", old, current)
 	}
 }

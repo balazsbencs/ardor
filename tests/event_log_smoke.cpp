@@ -86,11 +86,12 @@ void fullFileMovesAway(const std::filesystem::path& root)
   const auto file = root / "full" / "pedal.log";
   StderrTarget target("/dev/null");
   ardor::EventLog log(file, 100);
-  std::cerr << "first " << std::string(120, 'x') << "\n";
+  std::cerr << "first " << std::string(300, 'x') << "last\n";
   log.rotateIfFull();
   std::cerr << "second\n";
   log.rotateIfFull();
-  require(read(file.string() + ".1").find("first") != std::string::npos, "the old file must stay");
+  const auto archived = read(file.string() + ".1");
+  require(archived.size() == 100 && archived.ends_with("last\n"), "rotation must bound the archived tail");
   const auto text = read(file);
   require(text.find("second") != std::string::npos && text.find("first") == std::string::npos,
           "new messages must go to the new file");

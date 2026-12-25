@@ -653,8 +653,8 @@ func (installer Installer) validate(ctx context.Context, version string) error {
 		telemetryInfo, telemetryErr := os.Stat(telemetry)
 		telemetryHealthy := telemetryErr == nil && telemetryInfo.ModTime().After(startedAt) && time.Since(telemetryInfo.ModTime()) < 5*time.Second
 		if managerHealthy && processErr == nil && telemetryHealthy {
-			callbacks, err := readCallbackCount(telemetry)
-			if audio.observe(callbacks, err == nil, time.Now()) >= stable {
+			sample, err := readAudioSample(telemetry)
+			if audio.observe(sample, err == nil, time.Now()) >= stable {
 				return nil
 			}
 		} else {
@@ -669,44 +669,73 @@ func (installer Installer) validate(ctx context.Context, version string) error {
 	return errors.New("candidate did not pass manager and audio health checks")
 }
 
-// audioProgress measures how long the audio engine runs with no stop. The
-// telemetry file also changes when no audio runs, so its time is not enough.
+type audioSample struct {
+	callbacks uint64
+	budget    time.Duration // duration of one configured block
+}
+
 type audioProgress struct {
 	since, lastIncrease time.Time
-	callbacks           uint64
+	initial, last       audioSample
 }
 
-// maxAudioPause permits a check that reads the same telemetry two times.
 const maxAudioPause = 3 * time.Second
 
-func (progress *audioProgress) observe(callbacks uint64, valid bool, now time.Time) time.Duration {
+func (p *audioProgress) observe(sample audioSample, valid bool, now time.Time) time.Duration {
 	if !valid {
-		*progress = audioProgress{}
+		*p = audioProgress{}
 		return 0
 	}
-	paused := callbacks == progress.callbacks && now.Sub(progress.lastIncrease) > maxAudioPause
-	if progress.since.IsZero() || callbacks < progress.callbacks || paused {
-		*progress = audioProgress{since: now, lastIncrease: now, callbacks: callbacks}
+	if p.since.IsZero() || sample.budget != p.last.budget || sample.callbacks < p.last.callbacks ||
+		(sample.callbacks == p.last.callbacks && now.Sub(p.lastIncrease) > maxAudioPause) {
+		*p = audioProgress{since: now, lastIncrease: now, initial: sample, last: sample}
 		return 0
 	}
-	if callbacks > progress.callbacks {
-		progress.lastIncrease = now
-		progress.callbacks = callbacks
+	if sample.callbacks == p.last.callbacks {
+		return 0
 	}
-	return progress.lastIncrease.Sub(progress.since)
+	p.lastIncrease = now
+	p.last = sample
+	elapsed := now.Sub(p.since)
+	// Snapshots arrive about once per second. Allow scheduling jitter and a
+	// repeated snapshot, but require 80% of nominal throughput over the window.
+	rendered := float64(sample.callbacks-p.initial.callbacks) * float64(sample.budget)
+	if rendered < 0.8*float64(elapsed) {
+		if elapsed >= maxAudioPause {
+			*p = audioProgress{}
+		}
+		return 0
+	}
+	return elapsed
 }
 
-func readCallbackCount(path string) (uint64, error) {
+func readAudioSample(path string) (audioSample, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return 0, err
+		return audioSample{}, err
 	}
+	var sample audioSample
+	var counted bool
 	for _, field := range strings.Fields(string(data)) {
-		if value, found := strings.CutPrefix(field, "callbacks="); found {
-			return strconv.ParseUint(value, 10, 64)
+		if value, ok := strings.CutPrefix(field, "callbacks="); ok {
+			sample.callbacks, err = strconv.ParseUint(value, 10, 64)
+			if err != nil {
+				return audioSample{}, err
+			}
+			counted = true
+		}
+		if value, ok := strings.CutPrefix(field, "budget="); ok {
+			sample.budget, err = time.ParseDuration(value)
+			if err != nil {
+				return audioSample{}, err
+			}
 		}
 	}
-	return 0, errors.New("telemetry has no callback count")
+	// The pedal supports 32, 64 and 128 frames at 48 kHz (0.67–2.67 ms).
+	if !counted || sample.budget < 600*time.Microsecond || sample.budget > 3*time.Millisecond {
+		return audioSample{}, errors.New("missing or invalid audio telemetry")
+	}
+	return sample, nil
 }
 
 func (installer Installer) rollback(ctx context.Context, systemRoot string, transaction Transaction, cause error) error {
@@ -717,11 +746,11 @@ func (installer Installer) rollback(ctx context.Context, systemRoot string, tran
 	if err := restorePrevious(systemRoot, transaction); err != nil {
 		return err
 	}
-	_, _ = exec.CommandContext(ctx, manager, "start").CombinedOutput()
-	_, _ = exec.CommandContext(ctx, pedal, "start").CombinedOutput()
 	transaction.Phase = "rolled_back"
 	_ = writeJSONAtomic(filepath.Join(systemRoot, "update", "transaction.json"), transaction, 0o600)
 	setOperationState(systemRoot, "rolled_back", "candidate_unhealthy", cause.Error())
+	_, _ = exec.CommandContext(ctx, manager, "start").CombinedOutput()
+	_, _ = exec.CommandContext(ctx, pedal, "start").CombinedOutput()
 	return nil
 }
 

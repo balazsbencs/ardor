@@ -1,6 +1,7 @@
 #include "StartupGuard.h"
 
 #include <fstream>
+#include <nlohmann/json.hpp>
 #include <iostream>
 #include <system_error>
 #include <utility>
@@ -30,7 +31,11 @@ bool StartupGuard::begin()
   stableSeconds_ = 0;
   cleared_ = false;
   std::error_code ec;
-  if (std::filesystem::exists(updateTransaction_, ec)) {
+  // A rollback marker can remain until the next boot. Only a candidate
+  // under validation must expose every crash to the updater.
+  std::ifstream transaction(updateTransaction_);
+  const auto document = transaction ? nlohmann::json::parse(transaction, nullptr, false) : nlohmann::json{};
+  if (document.contains("phase") && document["phase"] == "switched") {
     clear();
     return false;
   }

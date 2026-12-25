@@ -4,7 +4,6 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
-#include <mutex>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -26,11 +25,14 @@ private:
   struct Message {
     std::array<char, kMaxLength> text{};
     std::size_t length = 0;
+    std::atomic<bool> ready{false};
   };
 
-  std::mutex mutex_;
+  static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
+  static_assert(std::atomic<bool>::is_always_lock_free);
   std::array<Message, kCapacity> messages_{};
-  std::size_t count_ = 0;
+  std::atomic<std::uint64_t> reserved_{0};
+  std::atomic<std::uint64_t> consumed_{0};
   std::atomic<std::uint64_t> lost_{0};
 };
 

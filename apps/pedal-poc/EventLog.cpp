@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <ctime>
+#include <fstream>
 #include <iostream>
 #include <mutex>
 #include <streambuf>
@@ -127,10 +128,29 @@ void EventLog::rotateIfFull()
   previous += ".1";
   std::error_code error;
   std::filesystem::rename(file_, previous, error);
-  // The move fails also if an earlier call moved the file and could not open a new
-  // one. Empty the file that stderr has open, whatever its name is.
-  if (error && ftruncate(STDERR_FILENO, 0) != 0) return;
-  redirect();
+  if (error) {
+    // A previous rotation may have left stderr on .1. Retry opening the
+    // normal path as soon as file descriptors become available again.
+    if (ftruncate(STDERR_FILENO, 0) == 0) redirect();
+    return;
+  }
+  if (!redirect()) {
+    // stderr still points at .1 when a new file cannot be opened.
+    (void)ftruncate(STDERR_FILENO, 0);
+    return;
+  }
+  // Rotation is periodic. Keep only the tail of a burst between checks.
+  if (static_cast<std::size_t>(current.st_size) > maxBytes_) {
+    std::fstream archive(previous, std::ios::binary | std::ios::in | std::ios::out);
+    std::string tail(maxBytes_, '\0');
+    if (archive.seekg(-static_cast<std::streamoff>(maxBytes_), std::ios::end)
+        && archive.read(tail.data(), static_cast<std::streamsize>(tail.size()))) {
+      archive.seekp(0);
+      archive.write(tail.data(), static_cast<std::streamsize>(tail.size()));
+    }
+    archive.close();
+    std::filesystem::resize_file(previous, maxBytes_, error);
+  }
 #endif
 }
 

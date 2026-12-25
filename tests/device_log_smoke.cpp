@@ -35,21 +35,32 @@ void countsLostMessages()
   require(log.take().empty(), "the count must start again");
 }
 
-void acceptsTwoThreads()
+void concurrentDriverMessages()
 {
   ardor::DeviceLog log;
-  std::atomic<bool> done{false};
-  std::thread producer([&] {
-    for (int i = 0; i < 20000; ++i) log.post("message from the audio thread");
-    done = true;
-  });
-  while (!done) {
+  std::atomic<int> done{0};
+  const auto post = [&](const char* text) {
+    for (int i = 0; i < 20000; ++i) log.post(text);
+    ++done;
+  };
+  std::thread first(post, "first driver");
+  std::thread second(post, "second driver");
+  int accounted = 0;
+  const auto drain = [&] {
     for (const auto& message : log.take()) {
-      require(message == "message from the audio thread" || message.find("lost") != std::string::npos,
-              "a message must stay complete");
+      if (message.ends_with(" more driver messages were lost")) {
+        accounted += std::stoi(message);
+      } else {
+        require(message == "first driver" || message == "second driver", "incomplete driver message");
+        ++accounted;
+      }
     }
-  }
-  producer.join();
+  };
+  while (done.load() != 2) drain();
+  first.join();
+  second.join();
+  drain();
+  require(accounted == 40000, "each message must be delivered or counted as lost");
 }
 
 } // namespace
@@ -59,7 +70,7 @@ int main()
   try {
     keepsSequenceAndLimits();
     countsLostMessages();
-    acceptsTwoThreads();
+    concurrentDriverMessages();
   } catch (const std::exception& failure) {
     std::cerr << failure.what() << "\n";
     return 1;

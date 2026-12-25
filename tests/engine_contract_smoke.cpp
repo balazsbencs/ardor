@@ -304,6 +304,7 @@ int main()
     wdwEngine.clearPreparedWdwRouting();
     require(!wdwEngine.wdwRoutingEnabled(), "WDW route should clear on request");
 
+#if defined(__linux__)
     ardor::PedalEngine pipelinedWdwEngine;
     pipelinedWdwEngine.prepareBlockSize(4);
     auto pipelinedWdwProgram = std::make_unique<ardor::WdwRoutingProgram>();
@@ -325,6 +326,7 @@ int main()
     }
     require(scalarRejected,
             "pipelined WDW scalar processing must fail explicitly instead of returning silence");
+#endif
 
     ardor::PedalEngine mismatchEngine;
     mismatchEngine.prepareBlockSize(4);

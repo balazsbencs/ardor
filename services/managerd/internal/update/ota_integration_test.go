@@ -79,13 +79,23 @@ func newOTAFixture(t *testing.T) *otaFixture {
 		body := string(f.bundle)
 		if r.URL.Path == "/api/device" {
 			body = `{"softwareVersion":"0.1.24"}`
-			_ = os.WriteFile(f.telemetry, fmt.Appendf(nil, "callbacks=%d over=0\n", f.callbacks(f.checks)), 0600)
+			_ = os.WriteFile(f.telemetry, fmt.Appendf(nil, "callbacks=%d over=0 budget=1.33ms\n", f.callbacks(f.checks)), 0600)
 			f.checks++
 		}
 		return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}, nil
 	})}
 	return f
 }
+func TestOTARejectsSparseCallbacks(t *testing.T) {
+	f := newOTAFixture(t)
+	f.callbacks = func(check int) int { return 1 + check/2 }
+	f.installer.ValidationDelay = 5 * time.Second
+	f.installer.StablePeriod = 2 * time.Second
+	if err := f.installer.Apply(context.Background(), f.request); err == nil || f.status(t).State != "rolled_back" {
+		t.Fatal("sparse callbacks must roll back")
+	}
+}
+
 func TestOTANeedsAudioProgress(t *testing.T) {
 	f := newOTAFixture(t)
 	f.callbacks = func(int) int { return 750 }

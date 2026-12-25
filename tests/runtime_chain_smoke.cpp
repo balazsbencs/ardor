@@ -188,6 +188,19 @@ void verifyBadInputGivesNoBadOutput()
 int main()
 {
   verifyFaultyBlockPassesItsInput();
+  {
+    ardor::RuntimeChain parent;
+    parent.prepareBlockSize(64);
+    std::string error;
+    require(parent.addDualRig("rig", {std::make_unique<ardor::RuntimeChain>(makeFaultyChain())},
+                              {std::make_unique<ardor::RuntimeChain>()},
+                              ardor::NamInputMode::Sum, 48000, 64, false, -1, error), error);
+    std::array<float, 64> input{}, left{}, right{};
+    input.fill(4.0f);
+    parent.processBlock(input.data(), left.data(), right.data(), 64);
+    require(parent.nonFiniteBlockCount() == 1 && parent.firstNonFiniteBlockId() == "rig/left/bad-cab",
+            "the parent must expose a repaired lane fault");
+  }
   verifyBadInputGivesNoBadOutput();
   verifyDaisyBypassAlignment(false);
   verifyDaisyBypassAlignment(true);
