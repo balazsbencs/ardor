@@ -784,3 +784,21 @@ func TestAssetUploadWithoutRelativePathIsRejected(t *testing.T) {
 		t.Fatalf("status = %d body = %s", response.Code, response.Body)
 	}
 }
+
+func TestAssetUploadQueryOptions(t *testing.T) {
+	root := t.TempDir()
+	handler := New(config.Config{DataRoot: root})
+	withQuery := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.URL.RawQuery = "relativePath=Pack/amp.nam&overwrite=true"
+		handler.ServeHTTP(w, r)
+	})
+	for i, fields := range []map[string]string{nil, {"overwrite": "false", "relativePath": "other.nam"}} {
+		response := assetUpload(t, withQuery, "flat.nam", i+1, fields)
+		if response.Code != http.StatusCreated {
+			t.Fatalf("status %d: %s", response.Code, response.Body.String())
+		}
+		if info, err := os.Stat(filepath.Join(root, "models/Pack/amp.nam")); err != nil || info.Size() != int64(i+1) {
+			t.Fatalf("unexpected model %v %v", info, err)
+		}
+	}
+}

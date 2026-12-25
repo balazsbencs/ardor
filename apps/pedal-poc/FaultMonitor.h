@@ -26,6 +26,8 @@ public:
   // engine.
   FaultAction observe(std::uint64_t engine, std::uint64_t nonFiniteBlocks,
                       std::uint64_t backendFaults, Clock::time_point now);
+  // Multiple faults while blocked share a single pending rebuild.
+  void reloadSubmitted(Clock::time_point now);
   // Another preset gets the full number of reloads.
   void presetChanged();
 

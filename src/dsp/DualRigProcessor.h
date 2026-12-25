@@ -24,6 +24,8 @@ class DualRigProcessor {
 public:
   // Current latched inference failures; resets preserve faults until reload.
   uint64_t backendFaultCount() const noexcept;
+  uint64_t nonFiniteBlockCount() const noexcept;
+  std::string firstNonFiniteBlockId() const;
 
   DualRigProcessor();
   ~DualRigProcessor();
