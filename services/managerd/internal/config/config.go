@@ -82,6 +82,11 @@ func LoadFromEnv() (Config, error) {
 		}
 		return Config{}, err
 	}
+	if strings.TrimSpace(cfg.Tone3000ClientID) != "" {
+		if _, err := cfg.Tone3000Origin(); err != nil {
+			return Config{}, err
+		}
+	}
 	cfg.Port = port
 	return cfg, nil
 }
@@ -120,4 +125,13 @@ func env(key string, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+// Tone3000Origin validates the integration before the supervisor starts.
+func (cfg Config) Tone3000Origin() (*url.URL, error) {
+	base, err := url.Parse(strings.TrimRight(strings.TrimSpace(cfg.Tone3000BaseURL), "/"))
+	if err != nil || base.Scheme != "https" || base.Hostname() == "" || base.User != nil {
+		return nil, errors.New("TONE3000_BASE_URL must be an HTTPS origin")
+	}
+	return base, nil
 }

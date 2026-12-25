@@ -51,13 +51,14 @@ void writeAudioReadyFile(const std::filesystem::path& path)
   }
 }
 
-void waitForFirstAudioCallback(const MiniaudioBackend& backend)
+bool waitForFirstAudioCallback(const MiniaudioBackend& backend)
 {
-  const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
   while (backend.callbackCount() == 0 && !backend.deviceStopped()
          && std::chrono::steady_clock::now() < deadline) {
     std::this_thread::sleep_for(std::chrono::milliseconds(2));
   }
+  return backend.callbackCount() > 0 && !backend.deviceStopped();
 }
 
 bool protectFromOutOfMemoryKiller(const std::filesystem::path& scoreFile)

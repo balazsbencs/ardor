@@ -56,10 +56,17 @@ int main()
 
   // The updater must see the crash loop of a new release.
   fs::create_directories(transaction.parent_path());
-  { std::ofstream output(transaction); output << "{}"; }
+  { std::ofstream output(transaction); output << R"({"phase":"switched"})"; }
   for (int i = 0; i < 6; ++i) require(!start(), "a safe start hid a bad update");
   fs::remove(transaction);
   require(!start(), "crashes during an update counted after the update");
+
+  for (const char* marker : {R"({"phase":"rolled_back"})", R"({"phase":"confirmed"})", "{"}) {
+    ardor::StartupGuard(state, transaction).clear();
+    { std::ofstream output(transaction); output << marker; }
+    require(!start() && !start() && !start() && start(), "inactive transaction disabled the guard");
+  }
+  fs::remove(transaction);
 
   // Damaged records must not prevent a normal start.
   for (const char* content : {"", "x", "-5", "99999999999999999999"}) {

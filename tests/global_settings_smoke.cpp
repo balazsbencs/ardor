@@ -113,6 +113,15 @@ int main()
   if (!require(partial.midiChannel == -1 && partial.midiTunerCc == 33 && partial.expressionMaximumRaw == 20000,
                "a value with a wrong type must reset only itself")) return 1;
 
+  {
+    std::ofstream output(settingsPath);
+    output << R"({"midiChannel":true,"midiTunerCc":11.9,"audioBlockSize":32.5,"expressionMinimumRaw":4294967297,"expressionMaximumRaw":12000,"expressionSmoothing":true})";
+  }
+  const auto invalid = store.load();
+  if (!require(invalid.midiChannel == -1 && invalid.midiTunerCc == 20 && invalid.audioBlockSize == 64
+                 && invalid.expressionMinimumRaw == 0 && invalid.expressionMaximumRaw == 12000
+                 && invalid.expressionSmoothing == 0.25f, "numeric settings must not coerce damaged values")) return 1;
+
   // A damaged file cannot be merged. The next save must keep a copy of it.
   const std::string damaged = R"({"paletteId": 2, "midiTunerCc": 33, "expr)";
   { std::ofstream output(settingsPath, std::ios::trunc); output << damaged; }
