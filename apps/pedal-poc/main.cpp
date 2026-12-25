@@ -361,7 +361,7 @@ int main(int argc, char** argv)
         ? ardor::defaultRuntimeDir(args.dataRoot) : args.runtimeDir;
       ardor::StartupGuard startupGuard(runtimeDir / "startup-guard",
                                        args.dataRoot / "system" / "update" / "transaction.json");
-      const bool safeStart = startupGuard.begin();
+      const bool crashLoop = startupGuard.begin();
       const std::filesystem::path sessionFile = args.dataRoot / "settings" / "session.json";
       const auto storedSession = ardor::loadSession(sessionFile);
       // The supervisor always passes a bank and a slot. Both are 0 by default, so
@@ -370,6 +370,8 @@ int main(int argc, char** argv)
         args.bank = storedSession->bank;
         args.slot = storedSession->slot;
       }
+      const bool safeStart = crashLoop || (storedSession && storedSession->dryStart
+        && args.bank == storedSession->bank && args.slot == storedSession->slot);
       const int startupVolume = std::min(
         storedSession ? storedSession->masterVolume : ardor::ControlState{}.masterVolume,
         ardor::kMaxStartupVolume);
@@ -503,7 +505,7 @@ int main(int argc, char** argv)
         startupGuard.clear(); // An absent audio device is not a preset fault.
         return 1;
       }
-      waitForFirstAudioCallback(backend);
+      if (!waitForFirstAudioCallback(backend)) return 1;
       recordBootTiming("pedal-audio-started", bootStart);
       writeAudioReadyFile(args.audioReadyFile);
       recordBootTiming("pedal-audio-ready-file", bootStart);
@@ -555,15 +557,9 @@ int main(int argc, char** argv)
       ardor::LooperController looperController;
       ardor::ActivePresetSelection activeSelection{args.bank, args.slot};
       bool runtimePresetAvailable = initialPresetLoaded;
-      // After a safe start, the stored preset is the probable cause of the crashes.
-      // Store the default selection, so that the next power-up does not repeat them.
-      const ardor::SessionState selectionWithoutPreset = safeStart
-        ? ardor::SessionState{} : ardor::SessionState{args.bank, args.slot};
       const auto currentSession = [&] {
-        auto session = runtimePresetAvailable
-          ? ardor::SessionState{activeSelection.bank, activeSelection.slot} : selectionWithoutPreset;
-        session.masterVolume = controls.masterVolume;
-        return session;
+        return ardor::SessionState{activeSelection.bank, activeSelection.slot, controls.masterVolume,
+                                   safeStart && !runtimePresetAvailable};
       };
       ardor::RuntimeSceneRecall networkRecall;
       std::vector<ardor::RuntimeSceneRecall> recentSceneRecalls;
@@ -1820,7 +1816,7 @@ int main(int argc, char** argv)
             return 1;
           }
           if (recoveryResult == DeviceRecoveryResult::Restarted) {
-            waitForFirstAudioCallback(backend);
+            if (!waitForFirstAudioCallback(backend)) return 1;
             writeAudioReadyFile(args.audioReadyFile);
             previousCallbacks = 0;
             previousOverBudget = 0;
@@ -2797,7 +2793,7 @@ int main(int argc, char** argv)
         std::cerr << "\n";
         return 1;
       }
-      waitForFirstAudioCallback(backend);
+      if (!waitForFirstAudioCallback(backend)) return 1;
       writeAudioReadyFile(args.audioReadyFile);
 
       DeviceRecoveryController deviceRecovery;
@@ -2820,7 +2816,7 @@ int main(int argc, char** argv)
             return 1;
           }
           if (recoveryResult == DeviceRecoveryResult::Restarted) {
-            waitForFirstAudioCallback(backend);
+            if (!waitForFirstAudioCallback(backend)) return 1;
             writeAudioReadyFile(args.audioReadyFile);
             previousCallbacks = 0;
             previousOverBudget = 0;

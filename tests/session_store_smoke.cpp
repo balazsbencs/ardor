@@ -56,6 +56,17 @@ int main()
     require(!loadSession(file), content);
   }
 
+  for (const auto& selection : {SessionState{0, 0, 50, true}, SessionState{7, 2, 60, true}}) {
+    ardor::saveSession(file, selection);
+    require(loadSession(file) == selection, "dry mode did not survive reboot");
+    SessionRecorder recorder(file, loadSession(file));
+    recorder.observe({selection.bank, selection.slot, selection.masterVolume}, {});
+    recorder.flush();
+    require(!loadSession(file)->dryStart, "a working selection must exit dry mode");
+  }
+  { std::ofstream output(file); output << R"({"bank":1,"slot":2,"masterVolume":50})"; }
+  require(loadSession(file) == SessionState{1, 2, 50}, "old sessions default to normal mode");
+
   // One write after the quiet period, with the last value.
   fs::remove(file);
   const SessionRecorder::Clock::time_point start{};
