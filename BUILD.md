@@ -332,6 +332,11 @@ and asset operations from its authenticated browser session.
 
 ## Fast Application Iteration
 
+The LAN script leaves `/usr/bin/ardor-updater` unchanged. Flash a new image
+to test updater changes. The audio health check requires at least 80% of the
+nominal callback rate over ten seconds, using the reported block duration.
+
+
 Rebuild and deploy both `/usr/bin/ardor-pedal` and
 `/usr/bin/ardor-managerd`, including the embedded browser manager:
 

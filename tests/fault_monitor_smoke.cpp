@@ -53,6 +53,7 @@ void repeatedFaultsStopTheReloads()
   for (int attempt = 0; attempt < ardor::FaultMonitor::kMaxReloads; ++attempt) {
     require(monitor.observe(engine(attempt), 1, 0, kStart + seconds(attempt)) == FaultAction::Reload,
             "the first faults give a reload");
+    monitor.reloadSubmitted(kStart + seconds(attempt));
   }
   require(monitor.observe(engine(5), 1, 0, kStart + seconds(5)) == FaultAction::StayBypassed,
           "too many faults must stop the reloads");
@@ -62,11 +63,29 @@ void repeatedFaultsStopTheReloads()
           "old reloads must not count");
 }
 
+void blockedFaultsShareOneAttempt()
+{
+  ardor::FaultMonitor monitor;
+  for (int fault = 1; fault <= 4; ++fault) {
+    require(monitor.observe(engine(0), fault, 0, kStart + seconds(fault)) == FaultAction::Reload,
+            "a blocked reload must not spend an attempt");
+  }
+  monitor.reloadSubmitted(kStart + seconds(10));
+  for (int attempt = 1; attempt <= 2; ++attempt) {
+    const auto now = kStart + seconds(10 + attempt);
+    require(monitor.observe(engine(attempt), 1, 0, now) == FaultAction::Reload, "missing attempt");
+    monitor.reloadSubmitted(now);
+  }
+  require(monitor.observe(engine(3), 1, 0, kStart + seconds(13)) == FaultAction::StayBypassed,
+          "three submissions must exhaust the budget");
+}
+
 void presetChangeStartsAgain()
 {
   ardor::FaultMonitor monitor;
   for (int attempt = 0; attempt < ardor::FaultMonitor::kMaxReloads; ++attempt) {
     (void)monitor.observe(engine(attempt), 1, 0, kStart);
+    monitor.reloadSubmitted(kStart);
   }
   monitor.presetChanged();
   require(monitor.observe(engine(5), 1, 0, kStart) == FaultAction::Reload,
@@ -82,6 +101,7 @@ int main()
     eachFaultGivesOneReload();
     newEngineWithSameCountIsAFault();
     repeatedFaultsStopTheReloads();
+    blockedFaultsShareOneAttempt();
     presetChangeStartsAgain();
   } catch (const std::exception& failure) {
     std::cerr << failure.what() << "\n";

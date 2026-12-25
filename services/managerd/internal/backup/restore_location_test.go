@@ -144,3 +144,30 @@ func assertNoWorkDirectories(t *testing.T, root string) {
 		}
 	}
 }
+
+func TestCleanupFailureDoesNotUndoCommit(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "models/pack/old.nam", "old")
+	if err := os.Chmod(filepath.Join(root, "models/pack"), 0555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		for _, prefix := range []string{"", completedName} {
+			_ = os.Chmod(filepath.Join(root, prefix, "models/pack"), 0755)
+		}
+	})
+	archive := exportFixture(t)
+	if _, err := Import(root, archive, archive.Size()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(root, completedName, "models/pack"), 0755); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if err := Recover(root); err != nil {
+		t.Fatal(err)
+	}
+	if body, err := os.ReadFile(filepath.Join(root, "models/new.nam")); err != nil || string(body) != "new" {
+		t.Fatal("committed model missing")
+	}
+	assertNoWorkDirectories(t, root)
+}

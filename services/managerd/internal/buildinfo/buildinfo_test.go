@@ -46,7 +46,10 @@ func TestLoadUsesBuiltInVersionForDamagedManifest(t *testing.T) {
 	if err := os.WriteFile(base, []byte(`{"version":"0.1.24","commit":"base-commit"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for name, content := range map[string]string{"empty": "", "cut": `{"version":"0.1`, "wrong version": `{"version":"x","commit":"y"}`} {
+	for name, content := range map[string]string{
+		"null": "null", "object": "{}", "no commit": `{"version":"0.1.20"}`, "no version": `{"commit":"old"}`,
+		"empty": "", "cut": `{"version":"0.1`, "wrong version": `{"version":"x","commit":"y"}`,
+	} {
 		active := filepath.Join(directory, "active.json")
 		if err := os.WriteFile(active, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
