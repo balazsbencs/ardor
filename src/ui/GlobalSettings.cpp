@@ -10,6 +10,8 @@
 #include <sstream>
 #include <system_error>
 #include <cmath>
+#include <type_traits>
+#include <utility>
 
 #include <nlohmann/json.hpp>
 
@@ -130,12 +132,19 @@ Value readSetting(const nlohmann::json& json, const char* key, Value fallback)
 {
   const auto found = json.find(key);
   if (found == json.end()) return fallback;
-  try {
-    return found->get<Value>();
-  } catch (const nlohmann::json::exception&) {
-    std::cerr << "The setting " << key << " has a wrong type; using the default\n";
+  if constexpr (std::is_same_v<Value, bool>) {
+    if (!found->is_boolean()) return fallback;
+  } else if constexpr (std::is_integral_v<Value>) {
+    if (!found->is_number_integer()) return fallback;
+    if (found->is_number_unsigned()) {
+      if (!std::in_range<Value>(found->get<std::uint64_t>())) return fallback;
+    } else if (!std::in_range<Value>(found->get<std::int64_t>())) {
+      return fallback;
+    }
+  } else if (!found->is_number()) {
     return fallback;
   }
+  return found->get<Value>();
 }
 
 bool saveSettingsDocument(const std::filesystem::path& root, const nlohmann::json& json,
