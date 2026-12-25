@@ -74,6 +74,7 @@ func rotate(path string, maxBytes int64) error {
 	if err != nil {
 		return errors.Join(err, os.Truncate(path, 0))
 	}
-	_, copyErr := io.Copy(target, source)
+	// Snapshot only the newest bytes, even after a burst between checks.
+	_, copyErr := io.Copy(target, io.NewSectionReader(source, info.Size()-maxBytes, maxBytes))
 	return errors.Join(copyErr, target.Close(), os.Truncate(path, 0))
 }

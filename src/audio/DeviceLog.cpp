@@ -1,35 +1,39 @@
 #include "audio/DeviceLog.h"
 
 #include <algorithm>
-#include <utility>
 
 namespace ardor {
 
 void DeviceLog::post(std::string_view message) noexcept
 {
-  while (!message.empty() && (message.back() == '\n' || message.back() == '\r')) message.remove_suffix(1);
-  const std::unique_lock lock(mutex_, std::try_to_lock);
-  if (!lock || count_ == kCapacity) {
+  // Multiple driver threads can report at once. Make one reservation
+  // attempt, dropping the message rather than spinning on another writer.
+  auto index = reserved_.load(std::memory_order_relaxed);
+  if (index - consumed_.load(std::memory_order_acquire) >= kCapacity
+      || !reserved_.compare_exchange_strong(index, index + 1, std::memory_order_relaxed)) {
     lost_.fetch_add(1, std::memory_order_relaxed);
     return;
   }
-  auto& slot = messages_[count_++];
-  slot.length = std::min(message.size(), kMaxLength);
+  auto& slot = messages_[index % kCapacity];
+  message = message.substr(0, kMaxLength);
+  while (!message.empty() && (message.back() == '\n' || message.back() == '\r')) message.remove_suffix(1);
+  slot.length = message.size();
   std::copy_n(message.data(), slot.length, slot.text.data());
+  slot.ready.store(true, std::memory_order_release);
 }
 
 std::vector<std::string> DeviceLog::take()
 {
-  std::array<Message, kCapacity> messages;
-  std::size_t count = 0;
-  {
-    // Keep this section short: post() drops its message if it cannot lock.
-    const std::lock_guard lock(mutex_);
-    if (count_ > 0) std::copy_n(messages_.begin(), count_, messages.begin());
-    count = std::exchange(count_, 0);
-  }
   std::vector<std::string> result;
-  for (std::size_t i = 0; i < count; ++i) result.emplace_back(messages[i].text.data(), messages[i].length);
+  auto index = consumed_.load(std::memory_order_relaxed);
+  for (std::size_t i = 0; i < kCapacity; ++i) {
+    auto& slot = messages_[index % kCapacity];
+    // Preserve reservation order if an earlier writer is still copying.
+    if (!slot.ready.load(std::memory_order_acquire)) break;
+    result.emplace_back(slot.text.data(), slot.length);
+    slot.ready.store(false, std::memory_order_relaxed);
+    consumed_.store(++index, std::memory_order_release);
+  }
   if (const auto lost = lost_.exchange(0, std::memory_order_relaxed); lost > 0) {
     result.push_back(std::to_string(lost) + " more driver messages were lost");
   }

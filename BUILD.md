@@ -336,7 +336,6 @@ The LAN script leaves `/usr/bin/ardor-updater` unchanged. Flash a new image
 to test updater changes. The audio health check requires at least 80% of the
 nominal callback rate over ten seconds, using the reported block duration.
 
-
 Rebuild and deploy both `/usr/bin/ardor-pedal` and
 `/usr/bin/ardor-managerd`, including the embedded browser manager:
 
@@ -399,7 +398,9 @@ tail -n 100 /opt/ardor-pedal/system/logs/pedal.log
 tail -n 100 /opt/ardor-pedal/system/logs/managerd.log
 ```
 
-Each log has a limit of 512 KiB and one old file (`*.log.1`). The pedal has no
+Rotation keeps the newest 512 KiB in one archive per log (`*.log.1`).
+Active logs can exceed that threshold between checks. The pedal checks every
+second during operation and the manager checks every minute. The pedal has no
 clock with a battery, so the time can be wrong. The run time after the `+` is
 always correct.
 
