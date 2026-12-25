@@ -303,6 +303,15 @@ std::uint64_t AsyncPresetPreparer::submit(AsyncPresetRequest request,
   return token;
 }
 
+std::uint64_t AsyncPresetPreparer::trySubmitRecovery(AsyncPresetRequest request)
+{
+  std::lock_guard lock(mutex_);
+  if (inFlight_ || pending_ || !completed_.empty() || !warmQueue_.empty()) return 0;
+  pending_ = QueuedRequest{++latestToken_, std::move(request)};
+  cv_.notify_one();
+  return latestToken_;
+}
+
 void AsyncPresetPreparer::cancelPending(std::vector<AsyncPresetRequest>* superseded)
 {
   {

@@ -1644,6 +1644,21 @@ int main(int argc, char** argv)
         requestedBank.store(bank, std::memory_order_relaxed);
         requestedSlot.store(slot, std::memory_order_relaxed);
       };
+#if defined(ARDOR_HAS_UI)
+      const auto currentDraftRequest = [&] {
+        auto previewPreset = ardor::activePresetToPreset(uiState);
+        std::string sceneId;
+        if (previewPreset.sceneSet) {
+          const auto identity = liveEngine->sceneTransitionTelemetry().destinationIdentity;
+          for (const auto& scene : previewPreset.sceneSet->scenes) {
+            if (ardor::sceneIdentity(scene.id) == identity) sceneId = scene.id;
+          }
+        }
+        return ardor::AsyncPresetRequest{
+          activeSelection, args.dataRoot, loadOptions, {}, sceneId, {}, std::move(previewPreset),
+        };
+      };
+#endif
       while (running && !audioRestartRequested.load(std::memory_order_relaxed)) {
 #if defined(ARDOR_HAS_UI)
         if (!replacing && !draftToken && restorePresetAfterLoopClose
@@ -2111,19 +2126,9 @@ int main(int argc, char** argv)
             ardor::setMasterVolume(uiState, controls.masterVolume);
           }
           if (!replacing && !draftToken && ardor::pendingStructuralPreview(uiState)) {
-            auto previewPreset = ardor::activePresetToPreset(uiState);
-            std::string sceneId;
-            if (previewPreset.sceneSet) {
-              const auto identity = liveEngine->sceneTransitionTelemetry().destinationIdentity;
-              for (const auto& scene : previewPreset.sceneSet->scenes) {
-                if (ardor::sceneIdentity(scene.id) == identity) sceneId = scene.id;
-              }
-            }
             interruptManagerPreview("The active preset is changing");
             std::vector<ardor::AsyncPresetRequest> superseded;
-            draftToken = presetPreparer.submit({
-              activeSelection, args.dataRoot, loadOptions, {}, sceneId, {}, std::move(previewPreset),
-            }, &superseded);
+            draftToken = presetPreparer.submit(currentDraftRequest(), &superseded);
             publishSupersededRequests(superseded);
           }
           syncSceneDraft();
@@ -2614,10 +2619,10 @@ int main(int argc, char** argv)
             auto blockId = liveEngine->firstNonFiniteBlockId();
             if (blockId.empty()) blockId = liveEngine->firstBackendFaultBlockId();
             const std::string message = "DSP fault: " + (blockId.empty() ? std::string{"unnamed block"} : blockId)
-              + (faultAction == ardor::FaultAction::Reload ? "; reloading the chain"
+              + (faultAction == ardor::FaultAction::Reload ? "; reload pending"
                                                            : "; bypassed after repeated faults");
             std::cerr << message << "\n";
-            if (faultAction == ardor::FaultAction::Reload) engineToReload = liveEngine->instanceId();
+            engineToReload = faultAction == ardor::FaultAction::Reload ? liveEngine->instanceId() : 0;
 #if defined(ARDOR_HAS_UI)
             if (args.enableUi && ui) {
               ardor::setUiStatus(uiState, message, true);
@@ -2629,22 +2634,29 @@ int main(int argc, char** argv)
           const bool reloadBlocked = replacing || draftToken || tunerMode || presetPreparer.busy()
             || looperController.sessionLocked() || requestedSlot.load(std::memory_order_relaxed) >= 0;
           if (engineToReload != 0 && !reloadBlocked) {
-            engineToReload = 0;
-            // Prepare and swap a clean program from the control thread. Never
-            // reset a potentially large effect state from the audio callback.
-            bool reloadWithEdits = false;
+            // The worker can finish after pollResult. Admission and submission
+            // share its lock so recovery never discards a completed selection.
+            std::uint64_t token = 0;
 #if defined(ARDOR_HAS_UI)
-            // The draft path keeps the unsaved edits and the scene.
-            if (args.enableUi && ui && uiState.activeBank == args.bank
-                && static_cast<int>(uiState.activePreset) == args.slot) {
-              reloadWithEdits = ardor::queuePreview(uiState, ardor::captureUiPreviewSnapshot(uiState),
-                                                    "fault recovery", false)
-                || ardor::pendingStructuralPreview(uiState) != nullptr;
-            }
+            if (args.enableUi && ui) {
+              if (ardor::previewIsSynchronized(uiState) && uiState.activeBank == args.bank
+                  && static_cast<int>(uiState.activePreset) == args.slot) {
+                token = presetPreparer.trySubmitRecovery(currentDraftRequest());
+                if (token) {
+                  draftToken = token;
+                  ardor::queuePreview(uiState, ardor::captureUiPreviewSnapshot(uiState),
+                                      "fault recovery", false);
+                  interruptManagerPreview("The active preset is changing");
+                }
+              }
+            } else
 #endif
-            if (!reloadWithEdits) {
-              requestedBank.store(args.bank, std::memory_order_relaxed);
-              requestedSlot.store(args.slot, std::memory_order_relaxed);
+            {
+              token = presetPreparer.trySubmitRecovery({activeSelection, args.dataRoot, loadOptions});
+            }
+            if (token) {
+              faultMonitor.reloadSubmitted(now);
+              engineToReload = 0;
             }
           }
           const auto recentAverageMs = ardor::recentCallbackAverageMs(
