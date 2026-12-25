@@ -2,6 +2,7 @@
 #include "ManagerUpdateClient.h"
 #include "PedalCli.h"
 #include "PresetControlDispatch.h"
+#include "StartupGuard.h"
 #include "audio/PreviewSession.h"
 #if defined(ARDOR_HAS_UI) && !defined(ARDOR_UI_BACKEND_FBDEV)
 #define SDL_MAIN_HANDLED
@@ -354,6 +355,11 @@ int main(int argc, char** argv)
     if (args.realtime && args.presetSlotMode) {
       const auto bootStart = std::chrono::steady_clock::now();
       recordBootTiming("pedal-main-enter", bootStart);
+      const std::filesystem::path runtimeDir = args.runtimeDir.empty()
+        ? ardor::defaultRuntimeDir(args.dataRoot) : args.runtimeDir;
+      ardor::StartupGuard startupGuard(runtimeDir / "startup-guard",
+                                       args.dataRoot / "system" / "update" / "transaction.json");
+      const bool safeStart = startupGuard.begin();
       auto liveEngine = std::make_unique<ardor::PedalEngine>();
       std::unique_ptr<ardor::PreviewSession> managerPreview;
       bool managerControlAltered = false;
@@ -382,11 +388,15 @@ int main(int argc, char** argv)
       std::string loadError;
       std::string activePresetRevision;
       bool initialPresetLoaded = false;
-      try {
-        activePreset = store.load({args.bank, args.slot}, &activePresetRevision);
-        initialPresetLoaded = ardor::applyPreset(*liveEngine, activePreset, args.dataRoot, loadOptions, loadError);
-      } catch (const std::exception& e) {
-        loadError = e.what();
+      if (safeStart) {
+        loadError = "safe start after repeated crashes";
+      } else {
+        try {
+          activePreset = store.load({args.bank, args.slot}, &activePresetRevision);
+          initialPresetLoaded = ardor::applyPreset(*liveEngine, activePreset, args.dataRoot, loadOptions, loadError);
+        } catch (const std::exception& e) {
+          loadError = e.what();
+        }
       }
       const std::string initialPresetError = loadError;
       bool initialPresetFallback = false;
@@ -400,7 +410,8 @@ int main(int argc, char** argv)
         // the audible preset after boot. Prefer the next runnable slot in this
         // bank so the UI selection and engine remain coupled even when the
         // requested slot cannot be prepared.
-        for (int offset = 1; offset < 4 && !initialPresetLoaded; ++offset) {
+        // A safe start loads no preset, because each of them can be the cause.
+        for (int offset = 1; offset < 4 && !initialPresetLoaded && !safeStart; ++offset) {
           const int fallbackSlot = (args.slot + offset) % 4;
           try {
             std::string fallbackRevision;
@@ -463,8 +474,6 @@ int main(int argc, char** argv)
         std::cerr << "mlockall failed (running without locked memory): " << std::strerror(errno) << "\n";
       }
 #endif
-      const std::filesystem::path runtimeDir = args.runtimeDir.empty()
-        ? ardor::defaultRuntimeDir(args.dataRoot) : args.runtimeDir;
       clearAudioReadyFile(args.audioReadyFile);
       // Declared first so even an early return stops audio before either
       // side of an unfinished handoff is destroyed.
@@ -475,9 +484,10 @@ int main(int argc, char** argv)
         std::cerr << "Failed to start realtime audio";
         if (!backend.lastError().empty()) std::cerr << ": " << backend.lastError();
         std::cerr << "\n";
+        startupGuard.clear(); // An absent audio device is not a preset fault.
         return 1;
       }
-      waitForFirstAudioCallback(backend);
+      if (!waitForFirstAudioCallback(backend)) return 1;
       recordBootTiming("pedal-audio-started", bootStart);
       writeAudioReadyFile(args.audioReadyFile);
       recordBootTiming("pedal-audio-ready-file", bootStart);
@@ -486,6 +496,7 @@ int main(int argc, char** argv)
       const auto startInitialBankPrewarm = [&] {
         if (bankPrewarmStarted) return;
         bankPrewarmStarted = true;
+        if (safeStart) return; // The prewarm loads the same models.
         presetPreparer.prewarmBank({args.bank, args.slot}, args.dataRoot, loadOptions);
         recordBootTiming("pedal-prewarm-started", bootStart);
       };
@@ -662,6 +673,8 @@ int main(int argc, char** argv)
         }
         if (initialPresetFallback) {
           ardor::setUiStatus(uiState, "Requested preset unavailable; fallback preset active", true);
+        } else if (safeStart) {
+          ardor::setUiStatus(uiState, "Safe start after repeated crashes: dry signal only. Select another preset.", true);
         } else if (!initialPresetLoaded) {
           ardor::setUiStatus(uiState, "No valid preset active: " + initialPresetError, true);
         }
@@ -1100,6 +1113,7 @@ int main(int argc, char** argv)
         std::string error;
         if (!inputDevices[i].open(controlDevicePaths[i], error)) {
           std::cerr << "Failed to open control device " << controlDevicePaths[i] << ": " << error << "\n";
+          startupGuard.clear();
           return 1;
         }
         std::cerr << "Control input active on " << controlDevicePaths[i] << "\n";
@@ -1773,10 +1787,11 @@ int main(int argc, char** argv)
               ardor::setUiStatus(uiState, "Audio restart failed", true);
             }
 #endif
+            startupGuard.clear();
             return 1;
           }
           if (recoveryResult == DeviceRecoveryResult::Restarted) {
-            waitForFirstAudioCallback(backend);
+            if (!waitForFirstAudioCallback(backend)) return 1;
             writeAudioReadyFile(args.audioReadyFile);
             previousCallbacks = 0;
             previousOverBudget = 0;
@@ -2500,7 +2515,7 @@ int main(int argc, char** argv)
           managerPerformanceTargets.clear();
           runtime.changePreset();
           liveEngine->setEffectsBypassed(runtime.effectsBypassed());
-          presetPreparer.prewarmBank(activeSelection, args.dataRoot, loadOptions);
+          if (!safeStart) presetPreparer.prewarmBank(activeSelection, args.dataRoot, loadOptions);
           activePreset = std::move(prepared->preset);
           activePresetRevision = std::move(prepared->loadedRevision);
           runtimePresetAvailable = true;
@@ -2585,6 +2600,7 @@ int main(int argc, char** argv)
             previousCallbacks, previousTotalProcessingMs,
             stats.callbacks, stats.totalProcessingMs, stats.averageMs);
           runtime.observeRealtimeStats(previousCallbacks, stats.callbacks, previousOverBudget, stats.overBudget);
+          startupGuard.observeSecond(stats.callbacks > previousCallbacks);
           previousCallbacks = stats.callbacks;
           previousOverBudget = stats.overBudget;
           previousTotalProcessingMs = stats.totalProcessingMs;
@@ -2620,6 +2636,7 @@ int main(int argc, char** argv)
         }
       }
       clearAudioReadyFile(args.audioReadyFile);
+      startupGuard.clear();
       backend.stop();
       return 0;
     }
@@ -2715,7 +2732,7 @@ int main(int argc, char** argv)
         std::cerr << "\n";
         return 1;
       }
-      waitForFirstAudioCallback(backend);
+      if (!waitForFirstAudioCallback(backend)) return 1;
       writeAudioReadyFile(args.audioReadyFile);
 
       DeviceRecoveryController deviceRecovery;
@@ -2737,7 +2754,7 @@ int main(int argc, char** argv)
             return 1;
           }
           if (recoveryResult == DeviceRecoveryResult::Restarted) {
-            waitForFirstAudioCallback(backend);
+            if (!waitForFirstAudioCallback(backend)) return 1;
             writeAudioReadyFile(args.audioReadyFile);
             previousCallbacks = 0;
             previousOverBudget = 0;

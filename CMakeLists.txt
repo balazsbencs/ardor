@@ -507,6 +507,7 @@ add_library(ardor_pedal_runtime
   apps/pedal-poc/DeviceRuntimeHelpers.cpp
   apps/pedal-poc/PedalCli.cpp
   apps/pedal-poc/PresetControlDispatch.cpp
+  apps/pedal-poc/StartupGuard.cpp
 )
 target_include_directories(ardor_pedal_runtime PUBLIC apps/pedal-poc)
 target_compile_features(ardor_pedal_runtime PUBLIC cxx_std_20)
@@ -569,6 +570,9 @@ target_link_libraries(pedal-runtime-commands-smoke PRIVATE ardor_preset)
 
 add_executable(pedal-cli-dispatch-smoke tests/pedal_cli_dispatch_smoke.cpp)
 target_link_libraries(pedal-cli-dispatch-smoke PRIVATE ardor_pedal_runtime)
+
+add_executable(pedal-startup-guard-smoke tests/startup_guard_smoke.cpp)
+target_link_libraries(pedal-startup-guard-smoke PRIVATE ardor_pedal_runtime)
 
 add_executable(pedal-preset-contract-smoke tests/preset_contract_smoke.cpp)
 target_link_libraries(pedal-preset-contract-smoke PRIVATE ardor_preset)
@@ -997,6 +1001,7 @@ add_test(NAME pedal-scene-transition-smoke COMMAND pedal-scene-transition-smoke)
 add_test(NAME pedal-preset-activation-smoke COMMAND pedal-preset-activation-smoke)
 add_test(NAME pedal-runtime-commands-smoke COMMAND pedal-runtime-commands-smoke)
 add_test(NAME pedal-cli-dispatch-smoke COMMAND pedal-cli-dispatch-smoke)
+add_test(NAME pedal-startup-guard-smoke COMMAND pedal-startup-guard-smoke)
 add_test(NAME pedal-preset-contract-smoke COMMAND pedal-preset-contract-smoke)
 add_test(NAME pedal-daisy-fx-catalog-smoke COMMAND pedal-daisy-fx-catalog-smoke)
 add_test(NAME pedal-manager-effect-catalog-smoke COMMAND pedal-manager-effect-catalog-smoke)
@@ -1129,5 +1134,8 @@ if(UNIX AND ARDOR_BUILD_TESTS)
   add_test(NAME pedal-live-preview-smoke COMMAND pedal-live-preview-smoke)
   add_test(NAME pedal-asset-seeding-smoke
            COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/asset_seeding_smoke.sh
+                   ${CMAKE_CURRENT_SOURCE_DIR}/buildroot/external/package/ardor-pedal/S99ardor-pedal)
+  add_test(NAME pedal-supervisor-ready-smoke
+           COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/supervisor_ready_smoke.sh
                    ${CMAKE_CURRENT_SOURCE_DIR}/buildroot/external/package/ardor-pedal/S99ardor-pedal)
 endif()
