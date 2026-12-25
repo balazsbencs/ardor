@@ -469,6 +469,7 @@ add_library(ardor_audio
   src/audio/PreviewSession.cpp
   src/audio/LivePreview.cpp
   src/audio/PreviewPreset.cpp
+  src/audio/DeviceLog.cpp
   src/audio/MiniaudioBackend.cpp
   src/audio/EngineLoader.cpp
   src/audio/WdwRoutingBuilder.cpp
@@ -508,6 +509,7 @@ add_library(ardor_pedal_runtime
   apps/pedal-poc/PedalCli.cpp
   apps/pedal-poc/PresetControlDispatch.cpp
   apps/pedal-poc/SessionStore.cpp
+  apps/pedal-poc/EventLog.cpp
   apps/pedal-poc/FaultMonitor.cpp
   apps/pedal-poc/StartupGuard.cpp
 )
@@ -572,6 +574,9 @@ target_link_libraries(pedal-runtime-commands-smoke PRIVATE ardor_preset)
 
 add_executable(pedal-cli-dispatch-smoke tests/pedal_cli_dispatch_smoke.cpp)
 target_link_libraries(pedal-cli-dispatch-smoke PRIVATE ardor_pedal_runtime)
+
+add_executable(pedal-device-log-smoke tests/device_log_smoke.cpp)
+target_link_libraries(pedal-device-log-smoke PRIVATE ardor_audio)
 
 add_executable(pedal-session-store-smoke tests/session_store_smoke.cpp)
 target_link_libraries(pedal-session-store-smoke PRIVATE ardor_pedal_runtime)
@@ -1009,6 +1014,7 @@ add_test(NAME pedal-scene-transition-smoke COMMAND pedal-scene-transition-smoke)
 add_test(NAME pedal-preset-activation-smoke COMMAND pedal-preset-activation-smoke)
 add_test(NAME pedal-runtime-commands-smoke COMMAND pedal-runtime-commands-smoke)
 add_test(NAME pedal-cli-dispatch-smoke COMMAND pedal-cli-dispatch-smoke)
+add_test(NAME pedal-device-log-smoke COMMAND pedal-device-log-smoke)
 add_test(NAME pedal-session-store-smoke COMMAND pedal-session-store-smoke)
 add_test(NAME pedal-fault-monitor-smoke COMMAND pedal-fault-monitor-smoke)
 add_test(NAME pedal-startup-guard-smoke COMMAND pedal-startup-guard-smoke)
@@ -1157,6 +1163,9 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 if(UNIX AND ARDOR_BUILD_TESTS)
+  add_executable(pedal-event-log-smoke tests/event_log_smoke.cpp)
+  target_link_libraries(pedal-event-log-smoke PRIVATE ardor_pedal_runtime)
+  add_test(NAME pedal-event-log-smoke COMMAND pedal-event-log-smoke)
   add_executable(pedal-live-preview-smoke tests/live_preview_smoke.cpp)
   target_link_libraries(pedal-live-preview-smoke PRIVATE ardor_audio)
   add_test(NAME pedal-live-preview-smoke COMMAND pedal-live-preview-smoke)

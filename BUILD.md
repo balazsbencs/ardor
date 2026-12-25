@@ -336,7 +336,6 @@ The LAN script leaves `/usr/bin/ardor-updater` unchanged. Flash a new image
 to test updater changes. The audio health check requires at least 80% of the
 nominal callback rate over ten seconds, using the reported block duration.
 
-
 Rebuild and deploy both `/usr/bin/ardor-pedal` and
 `/usr/bin/ardor-managerd`, including the embedded browser manager:
 
@@ -388,6 +387,22 @@ overlays, or partitions still require a complete image build and flash.
 | Host-Go support missing | The selected host/config cannot build Go target packages | Confirm a native arm64 or amd64 image and Buildroot 2025.02.15 |
 | Overlay source missing | Linux build state does not match the pinned source | Run `make linux-dirclean` in the versioned volume and rebuild |
 | Ardor source edit absent | A local package retained stale synced sources | Use the complete builder or LAN deploy script; both run package `dirclean` |
+
+### Read The Event Logs
+
+The pedal and the manager keep their messages after a crash or a power cycle:
+
+```sh
+ls /opt/ardor-pedal/system/logs
+tail -n 100 /opt/ardor-pedal/system/logs/pedal.log
+tail -n 100 /opt/ardor-pedal/system/logs/managerd.log
+```
+
+Rotation keeps the newest 512 KiB in one archive per log (`*.log.1`).
+Active logs can exceed that threshold between checks. The pedal checks every
+second during operation and the manager checks every minute. The pedal has no
+clock with a battery, so the time can be wrong. The run time after the `+` is
+always correct.
 
 ## Hardware Notes
 
