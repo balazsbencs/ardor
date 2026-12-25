@@ -487,7 +487,7 @@ int main(int argc, char** argv)
         startupGuard.clear(); // An absent audio device is not a preset fault.
         return 1;
       }
-      waitForFirstAudioCallback(backend);
+      if (!waitForFirstAudioCallback(backend)) return 1;
       recordBootTiming("pedal-audio-started", bootStart);
       writeAudioReadyFile(args.audioReadyFile);
       recordBootTiming("pedal-audio-ready-file", bootStart);
@@ -1791,7 +1791,7 @@ int main(int argc, char** argv)
             return 1;
           }
           if (recoveryResult == DeviceRecoveryResult::Restarted) {
-            waitForFirstAudioCallback(backend);
+            if (!waitForFirstAudioCallback(backend)) return 1;
             writeAudioReadyFile(args.audioReadyFile);
             previousCallbacks = 0;
             previousOverBudget = 0;
@@ -2732,7 +2732,7 @@ int main(int argc, char** argv)
         std::cerr << "\n";
         return 1;
       }
-      waitForFirstAudioCallback(backend);
+      if (!waitForFirstAudioCallback(backend)) return 1;
       writeAudioReadyFile(args.audioReadyFile);
 
       DeviceRecoveryController deviceRecovery;
@@ -2754,7 +2754,7 @@ int main(int argc, char** argv)
             return 1;
           }
           if (recoveryResult == DeviceRecoveryResult::Restarted) {
-            waitForFirstAudioCallback(backend);
+            if (!waitForFirstAudioCallback(backend)) return 1;
             writeAudioReadyFile(args.audioReadyFile);
             previousCallbacks = 0;
             previousOverBudget = 0;
