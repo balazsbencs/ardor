@@ -19,6 +19,7 @@ import (
 	"ardor.local/managerd/internal/deviceidentity"
 	"ardor.local/managerd/internal/discovery"
 	"ardor.local/managerd/internal/server"
+	"ardor.local/managerd/internal/supervise"
 	"ardor.local/managerd/internal/timesync"
 	"ardor.local/managerd/internal/update"
 	"ardor.local/managerd/internal/upload"
@@ -30,9 +31,18 @@ func main() {
 		fmt.Printf("ardor-managerd %s (%s) updater %s\n", buildinfo.Version, buildinfo.Commit, update.UpdaterVersion)
 		return
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 	cfg, err := config.LoadFromEnv()
+	// A new start does not repair a bad configuration, so check it first.
 	if err != nil {
 		log.Fatal(err)
+	}
+	if supervise.Wanted() {
+		if err := supervise.Self(ctx, supervise.Options{}); err != nil {
+			log.Fatalf("supervise the manager: %v", err)
+		}
+		return
 	}
 	info, err := buildinfo.Load(cfg.ActiveReleaseManifest, cfg.BaseReleaseMetadata)
 	if err != nil {
@@ -49,8 +59,6 @@ func main() {
 	if err := upload.RemoveStale(cfg.DataRoot); err != nil {
 		log.Printf("remove interrupted uploads: %v", err)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 	go timesync.Run(ctx, log.Default())
 	identity, err := deviceidentity.LoadOrCreate(cfg.DataRoot)
 	if err != nil {

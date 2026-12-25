@@ -1140,6 +1140,9 @@ if(UNIX AND ARDOR_BUILD_TESTS)
   add_test(NAME pedal-asset-seeding-smoke
            COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/asset_seeding_smoke.sh
                    ${CMAKE_CURRENT_SOURCE_DIR}/buildroot/external/package/ardor-pedal/S99ardor-pedal)
+  add_test(NAME pedal-managerd-stop-smoke
+           COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/managerd_stop_smoke.sh
+                   ${CMAKE_CURRENT_SOURCE_DIR}/buildroot/external/package/ardor-managerd/S98ardor-managerd)
   add_test(NAME pedal-supervisor-ready-smoke
            COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/supervisor_ready_smoke.sh
                    ${CMAKE_CURRENT_SOURCE_DIR}/buildroot/external/package/ardor-pedal/S99ardor-pedal)
