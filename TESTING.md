@@ -418,6 +418,10 @@ cd "$ARDOR_REPO"
 ctest --test-dir build-sdl --output-on-failure
 ```
 
+On macOS, CTest shows seven worker tests as `Not Run (Disabled)`. The parallel
+lane workers exist only on Linux, and CI runs these tests there. The engine
+contract still runs on macOS and skips only the pipelined WDW case.
+
 ### Manager daemon tests
 
 ```sh

@@ -1133,6 +1133,24 @@ if(ARDOR_BUILD_POG3_HEADROOM_PROBE)
   target_link_libraries(pedal-pog3-audition PRIVATE ardor_pog3 ${ALSA_LIBRARIES} Threads::Threads)
 endif()
 
+# The parallel lane workers use Linux semaphores and CPU affinity. On Linux these
+# tests must pass, so that "no workers" can never hide there.
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  foreach(worker_test
+      pedal-parallel-lane-executor-smoke
+      pedal-flexible-routing-graph-smoke
+      pedal-flexible-routing-program-smoke
+      pedal-flexible-routing-engine-smoke
+      pedal-wdw-pair-executor-smoke
+      pedal-wdw-routing-program-smoke
+      pedal-wdw-latency-regression)
+    # Some configurations do not build the tests.
+    if(TEST ${worker_test})
+      set_tests_properties(${worker_test} PROPERTIES DISABLED TRUE)
+    endif()
+  endforeach()
+endif()
+
 if(UNIX AND ARDOR_BUILD_TESTS)
   add_executable(pedal-live-preview-smoke tests/live_preview_smoke.cpp)
   target_link_libraries(pedal-live-preview-smoke PRIVATE ardor_audio)
