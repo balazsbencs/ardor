@@ -666,3 +666,61 @@ func TestNestedNAMLibraryRoutes(t *testing.T) {
 		}
 	}
 }
+
+func TestBackupRestoreWithReadOnlyDataRootParent(t *testing.T) {
+	parent := t.TempDir()
+	root := filepath.Join(parent, "data")
+	if err := os.MkdirAll(filepath.Join(root, "models"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "models", "amp.nam"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// The upload must not use the system temporary directory, which is a RAM
+	// disk on the pedal. A padded entry makes the archive larger than the part
+	// of a form that net/http keeps in memory.
+	padding := make([]byte, 33<<20)
+	if _, err := rand.Read(padding); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "models", "large.nam"), padding, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", filepath.Join(parent, "missing"))
+	handler := New(config.Config{DataRoot: root})
+	exported := httptest.NewRecorder()
+	handler.ServeHTTP(exported, httptest.NewRequest(http.MethodGet, "/api/backup", nil))
+	if exported.Code != http.StatusOK {
+		t.Fatalf("export status = %d", exported.Code)
+	}
+	if err := os.Remove(filepath.Join(root, "models", "amp.nam")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(parent, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(parent, 0o755) })
+
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	part, err := writer.CreateFormFile("file", "backup.zip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := part.Write(exported.Body.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/api/backup/restore", &body)
+	request.Header.Set("Content-Type", writer.FormDataContentType())
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("restore status = %d body = %s", response.Code, response.Body)
+	}
+	if _, err := os.Stat(filepath.Join(root, "models", "amp.nam")); err != nil {
+		t.Fatalf("the restored model is missing: %v", err)
+	}
+}
