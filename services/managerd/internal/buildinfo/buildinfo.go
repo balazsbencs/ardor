@@ -67,18 +67,20 @@ func readMetadata(path string, result *releaseMetadata) error {
 	}
 	defer file.Close()
 	decoder := json.NewDecoder(io.LimitReader(file, 64<<10))
-	if err := decoder.Decode(result); err != nil {
+	var decoded releaseMetadata
+	if err := decoder.Decode(&decoded); err != nil {
 		return err
 	}
 	var extra any
 	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
 		return errors.New("release metadata must contain exactly one JSON value")
 	}
-	if strings.TrimSpace(result.Commit) == "" {
+	if strings.TrimSpace(decoded.Commit) == "" {
 		return errors.New("release metadata commit is empty")
 	}
-	if _, err := update.ParseVersion(result.Version); err != nil {
+	if _, err := update.ParseVersion(decoded.Version); err != nil {
 		return fmt.Errorf("release version: %w", err)
 	}
+	*result = decoded
 	return nil
 }
