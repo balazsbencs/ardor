@@ -1118,6 +1118,7 @@ int main(int argc, char** argv)
       uint64_t previousOverBudget = 0;
       double previousTotalProcessingMs = 0.0;
       uint64_t previousNonFiniteBlocks = 0;
+      ardor::CounterDelta wdwMissedBlocks;
       const ardor::PedalEngine* previousRecoveryEngine = nullptr;
       ardor::pog3::RecoverySnapshot previousPogRecovery;
 #if defined(__linux__)
@@ -2621,7 +2622,15 @@ int main(int argc, char** argv)
           const auto recentAverageMs = ardor::recentCallbackAverageMs(
             previousCallbacks, previousTotalProcessingMs,
             stats.callbacks, stats.totalProcessingMs, stats.averageMs);
-          runtime.observeRealtimeStats(previousCallbacks, stats.callbacks, previousOverBudget, stats.overBudget);
+          const bool wasBypassed = runtime.effectsBypassed();
+          const auto missedWdwBlocks = wdwMissedBlocks.observe(liveEngine->instanceId(), liveEngine->wdwMissedBlockCount());
+          runtime.observeRealtimeStats(previousCallbacks, stats.callbacks, previousOverBudget, stats.overBudget,
+                                       missedWdwBlocks);
+          if (!wasBypassed && runtime.effectsBypassed()) {
+            std::cerr << "Effects bypassed after an overload: late callbacks="
+                      << stats.overBudget - previousOverBudget
+                      << " missed WDW blocks=" << missedWdwBlocks << " in the last second\n";
+          }
           startupGuard.observeSecond(stats.callbacks > previousCallbacks);
           previousCallbacks = stats.callbacks;
           previousOverBudget = stats.overBudget;
@@ -2765,6 +2774,7 @@ int main(int argc, char** argv)
       uint64_t previousOverBudget = 0;
       double previousTotalProcessingMs = 0.0;
       uint64_t previousNonFiniteBlocks = 0;
+      ardor::CounterDelta wdwMissedBlocks;
       auto nextTelemetry = std::chrono::steady_clock::now();
       while (running) {
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
@@ -2800,7 +2810,8 @@ int main(int argc, char** argv)
         const auto recentAverageMs = ardor::recentCallbackAverageMs(
           previousCallbacks, previousTotalProcessingMs,
           stats.callbacks, stats.totalProcessingMs, stats.averageMs);
-        runtime.observeRealtimeStats(previousCallbacks, stats.callbacks, previousOverBudget, stats.overBudget);
+        runtime.observeRealtimeStats(previousCallbacks, stats.callbacks, previousOverBudget, stats.overBudget,
+                                     wdwMissedBlocks.observe(engine.instanceId(), engine.wdwMissedBlockCount()));
         previousCallbacks = stats.callbacks;
         previousOverBudget = stats.overBudget;
         previousTotalProcessingMs = stats.totalProcessingMs;
