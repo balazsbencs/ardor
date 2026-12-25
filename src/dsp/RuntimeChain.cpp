@@ -1258,7 +1258,11 @@ std::string RuntimeChain::firstBackendFaultBlockId() const {
 
 uint64_t RuntimeChain::nonFiniteBlockCount() const noexcept
 {
-  return faults_->count.load(std::memory_order_relaxed);
+  auto count = faults_->count.load(std::memory_order_relaxed);
+  for (const auto& block : blocks_) {
+    if (block.dualRig) count += block.dualRig->nonFiniteBlockCount();
+  }
+  return count;
 }
 
 uint64_t RuntimeChain::parallelWaitOverBudgetCount() const noexcept
@@ -1294,8 +1298,13 @@ pog3::RecoverySnapshot RuntimeChain::pog3Recovery() const noexcept
 std::string RuntimeChain::firstNonFiniteBlockId() const
 {
   const int index = faults_->firstIndex.load(std::memory_order_relaxed);
-  if (index < 0 || static_cast<size_t>(index) >= blocks_.size()) return {};
-  return blocks_[static_cast<size_t>(index)].id;
+  if (index >= 0 && static_cast<size_t>(index) < blocks_.size()) return blocks_[index].id;
+  for (const auto& block : blocks_) {
+    if (!block.dualRig) continue;
+    const auto id = block.dualRig->firstNonFiniteBlockId();
+    if (!id.empty()) return block.id + "/" + id;
+  }
+  return {};
 }
 
 std::vector<ClipStageSnapshot> RuntimeChain::takeClipDiagnostics()

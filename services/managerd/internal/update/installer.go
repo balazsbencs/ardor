@@ -667,11 +667,11 @@ func (installer Installer) rollback(ctx context.Context, systemRoot string, tran
 	if err := restorePrevious(systemRoot, transaction); err != nil {
 		return err
 	}
-	_, _ = exec.CommandContext(ctx, manager, "start").CombinedOutput()
-	_, _ = exec.CommandContext(ctx, pedal, "start").CombinedOutput()
 	transaction.Phase = "rolled_back"
 	_ = writeJSONAtomic(filepath.Join(systemRoot, "update", "transaction.json"), transaction, 0o600)
 	setOperationState(systemRoot, "rolled_back", "candidate_unhealthy", cause.Error())
+	_, _ = exec.CommandContext(ctx, manager, "start").CombinedOutput()
+	_, _ = exec.CommandContext(ctx, pedal, "start").CombinedOutput()
 	return nil
 }
 
