@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"os"
 	"path"
 	"path/filepath"
@@ -261,7 +262,11 @@ func replaceDirs(root, stage string) error {
 	if err := syncDirectory(root); err != nil {
 		return err
 	}
-	return os.RemoveAll(completed)
+	// The durable commit already succeeded. Recover retries cleanup at startup.
+	if err := os.RemoveAll(completed); err != nil {
+		log.Printf("clean up committed restore: %q", err)
+	}
+	return nil
 }
 
 func swapDirs(root, stage, rollback string) error {

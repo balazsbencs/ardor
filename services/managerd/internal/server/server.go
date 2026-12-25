@@ -596,10 +596,16 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 		}
 	})
 
+	var restoring sync.Mutex
 	mux.HandleFunc("POST /api/backup/restore", func(w http.ResponseWriter, r *http.Request) {
 		if !authorized(w, r, cfg, authStore) {
 			return
 		}
+		if !restoring.TryLock() {
+			writeError(w, http.StatusConflict, "restore_busy", "A restore is already in progress")
+			return
+		}
+		defer restoring.Unlock()
 		form, err := upload.Receive(w, r, cfg.DataRoot, maxBackupBytes)
 		if errors.Is(err, upload.ErrMissingFile) {
 			writeError(w, http.StatusBadRequest, "missing_backup", "Choose an Ardor backup ZIP file")
