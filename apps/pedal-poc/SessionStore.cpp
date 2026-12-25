@@ -35,13 +35,15 @@ std::optional<SessionState> loadSession(const std::filesystem::path& file)
   const auto slot = readInteger(document, "slot", 3);
   const auto masterVolume = readInteger(document, "masterVolume", 100);
   if (!bank || !slot || !masterVolume) return std::nullopt;
-  return SessionState{*bank, *slot, *masterVolume};
+  if (document.contains("dryStart") && !document["dryStart"].is_boolean()) return std::nullopt;
+  return SessionState{*bank, *slot, *masterVolume, document.value("dryStart", false)};
 }
 
 void saveSession(const std::filesystem::path& file, const SessionState& state)
 {
   const nlohmann::json document{
     {"bank", state.bank}, {"slot", state.slot}, {"masterVolume", state.masterVolume},
+    {"dryStart", state.dryStart},
   };
   replaceFileDurably(file, document.dump(2) + '\n');
 }

@@ -478,9 +478,17 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 			return
 		}
 		defer closeUpload(form)
-		overwrite := form.Value("overwrite") == "true"
+		// Match Request.FormValue precedence without parsing the upload again.
+		query := r.URL.Query()
+		option := func(key string) string {
+			if query.Has(key) {
+				return query.Get(key)
+			}
+			return form.Value(key)
+		}
+		overwrite := option("overwrite") == "true"
 		var info assets.Info
-		if id := form.Value("relativePath"); kind == assets.KindModel && id != "" {
+		if id := option("relativePath"); kind == assets.KindModel && id != "" {
 			info, err = assetStore.SaveModelPath(id, form.File, overwrite)
 		} else {
 			info, err = assetStore.Save(kind, form.Filename, form.File, overwrite)
@@ -600,10 +608,16 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 		}
 	})
 
+	var restoring sync.Mutex
 	mux.HandleFunc("POST /api/backup/restore", func(w http.ResponseWriter, r *http.Request) {
 		if !authorized(w, r, cfg, authStore) {
 			return
 		}
+		if !restoring.TryLock() {
+			writeError(w, http.StatusConflict, "restore_busy", "A restore is already in progress")
+			return
+		}
+		defer restoring.Unlock()
 		form, err := upload.Receive(w, r, cfg.DataRoot, maxBackupBytes)
 		if errors.Is(err, upload.ErrMissingFile) {
 			writeError(w, http.StatusBadRequest, "missing_backup", "Choose an Ardor backup ZIP file")
