@@ -724,3 +724,81 @@ func TestBackupRestoreWithReadOnlyDataRootParent(t *testing.T) {
 		t.Fatalf("the restored model is missing: %v", err)
 	}
 }
+
+func assetUpload(t *testing.T, handler http.Handler, filename string, size int, fields map[string]string) *httptest.ResponseRecorder {
+	t.Helper()
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	part, err := writer.CreateFormFile("file", filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := part.Write(make([]byte, size)); err != nil {
+		t.Fatal(err)
+	}
+	for name, value := range fields {
+		if err := writer.WriteField(name, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/api/assets/models", &body)
+	request.Header.Set("Content-Type", writer.FormDataContentType())
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	return response
+}
+
+func TestAssetUploadHasSizeLimit(t *testing.T) {
+	root := t.TempDir()
+	handler := New(config.Config{DataRoot: root})
+	response := assetUpload(t, handler, "large.nam", maxAssetBytes+1, nil)
+	if response.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("status = %d body = %s", response.Code, response.Body)
+	}
+	if _, err := os.Stat(filepath.Join(root, "models", "large.nam")); !os.IsNotExist(err) {
+		t.Fatalf("the rejected file was stored: %v", err)
+	}
+}
+
+func TestAssetUploadDoesNotUseSystemTempDirectory(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("TMPDIR", filepath.Join(root, "missing"))
+	handler := New(config.Config{DataRoot: root})
+	response := assetUpload(t, handler, "relative-path-upload", 40<<20, map[string]string{"relativePath": "Pack/amp.nam", "overwrite": "false"})
+	if response.Code != http.StatusCreated {
+		t.Fatalf("status = %d body = %s", response.Code, response.Body)
+	}
+	if _, err := os.Stat(filepath.Join(root, "models", "Pack", "amp.nam")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The manager sends relativePath after the file. If that field is missing, the
+// upload must fail and not select another name.
+func TestAssetUploadWithoutRelativePathIsRejected(t *testing.T) {
+	handler := New(config.Config{DataRoot: t.TempDir()})
+	if response := assetUpload(t, handler, "relative-path-upload", 10, nil); response.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d body = %s", response.Code, response.Body)
+	}
+}
+
+func TestAssetUploadQueryOptions(t *testing.T) {
+	root := t.TempDir()
+	handler := New(config.Config{DataRoot: root})
+	withQuery := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.URL.RawQuery = "relativePath=Pack/amp.nam&overwrite=true"
+		handler.ServeHTTP(w, r)
+	})
+	for i, fields := range []map[string]string{nil, {"overwrite": "false", "relativePath": "other.nam"}} {
+		response := assetUpload(t, withQuery, "flat.nam", i+1, fields)
+		if response.Code != http.StatusCreated {
+			t.Fatalf("status %d: %s", response.Code, response.Body.String())
+		}
+		if info, err := os.Stat(filepath.Join(root, "models/Pack/amp.nam")); err != nil || info.Size() != int64(i+1) {
+			t.Fatalf("unexpected model %v %v", info, err)
+		}
+	}
+}

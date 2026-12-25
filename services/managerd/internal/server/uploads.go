@@ -8,7 +8,12 @@ import (
 	"ardor.local/managerd/internal/upload"
 )
 
-const maxBackupBytes = 4 << 30
+const (
+	maxBackupBytes = 4 << 30
+	// The engine uses a maximum of 4 s of an impulse response, and a NAM model
+	// is a few megabytes. This limit is far above both.
+	maxAssetBytes = 64 << 20
+)
 
 func writeUploadError(w http.ResponseWriter, code string, err error) {
 	switch {

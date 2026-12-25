@@ -468,18 +468,30 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 			writeError(w, http.StatusNotFound, "not_found", "asset kind not found")
 			return
 		}
-		file, header, err := r.FormFile("file")
-		if err != nil {
+		form, err := upload.Receive(w, r, cfg.DataRoot, maxAssetBytes)
+		if errors.Is(err, upload.ErrMissingFile) {
 			writeError(w, http.StatusBadRequest, "missing_file", err.Error())
 			return
 		}
-		defer file.Close()
-		overwrite := r.FormValue("overwrite") == "true"
+		if err != nil {
+			writeUploadError(w, "asset_upload_failed", err)
+			return
+		}
+		defer closeUpload(form)
+		// Match Request.FormValue precedence without parsing the upload again.
+		query := r.URL.Query()
+		option := func(key string) string {
+			if query.Has(key) {
+				return query.Get(key)
+			}
+			return form.Value(key)
+		}
+		overwrite := option("overwrite") == "true"
 		var info assets.Info
-		if id := r.FormValue("relativePath"); kind == assets.KindModel && id != "" {
-			info, err = assetStore.SaveModelPath(id, file, overwrite)
+		if id := option("relativePath"); kind == assets.KindModel && id != "" {
+			info, err = assetStore.SaveModelPath(id, form.File, overwrite)
 		} else {
-			info, err = assetStore.Save(kind, header.Filename, file, overwrite)
+			info, err = assetStore.Save(kind, form.Filename, form.File, overwrite)
 		}
 		if err != nil {
 			status := http.StatusBadRequest
