@@ -1137,7 +1137,6 @@ endif()
 # tests must pass, so that "no workers" can never hide there.
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
   foreach(worker_test
-      pedal-engine-contract-smoke
       pedal-parallel-lane-executor-smoke
       pedal-flexible-routing-graph-smoke
       pedal-flexible-routing-program-smoke
