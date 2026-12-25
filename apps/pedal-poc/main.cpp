@@ -2,6 +2,7 @@
 #include "ManagerUpdateClient.h"
 #include "PedalCli.h"
 #include "PresetControlDispatch.h"
+#include "SessionStore.h"
 #include "StartupGuard.h"
 #include "audio/PreviewSession.h"
 #if defined(ARDOR_HAS_UI) && !defined(ARDOR_UI_BACKEND_FBDEV)
@@ -359,7 +360,21 @@ int main(int argc, char** argv)
         ? ardor::defaultRuntimeDir(args.dataRoot) : args.runtimeDir;
       ardor::StartupGuard startupGuard(runtimeDir / "startup-guard",
                                        args.dataRoot / "system" / "update" / "transaction.json");
-      const bool safeStart = startupGuard.begin();
+      const bool crashLoop = startupGuard.begin();
+      const std::filesystem::path sessionFile = args.dataRoot / "settings" / "session.json";
+      const auto storedSession = ardor::loadSession(sessionFile);
+      // The supervisor always passes a bank and a slot. Both are 0 by default, so
+      // only other values are a deliberate choice that the session must not change.
+      if (storedSession && args.bank == 0 && args.slot == 0) {
+        args.bank = storedSession->bank;
+        args.slot = storedSession->slot;
+      }
+      const bool safeStart = crashLoop || (storedSession && storedSession->dryStart
+        && args.bank == storedSession->bank && args.slot == storedSession->slot);
+      const int startupVolume = std::min(
+        storedSession ? storedSession->masterVolume : ardor::ControlState{}.masterVolume,
+        ardor::kMaxStartupVolume);
+      ardor::SessionRecorder sessionRecorder(sessionFile, storedSession);
       auto liveEngine = std::make_unique<ardor::PedalEngine>();
       std::unique_ptr<ardor::PreviewSession> managerPreview;
       bool managerControlAltered = false;
@@ -480,6 +495,8 @@ int main(int argc, char** argv)
       std::optional<ardor::AsyncPresetPreparationResult> replacing;
       std::uint64_t draftToken = 0;
       ardor::MiniaudioBackend backend;
+      // The first audio block must already have the restored volume.
+      liveEngine->setMasterVolume(static_cast<float>(startupVolume) / 100.0f);
       if (!backend.start(*liveEngine, options)) {
         std::cerr << "Failed to start realtime audio";
         if (!backend.lastError().empty()) std::cerr << ": " << backend.lastError();
@@ -513,7 +530,7 @@ int main(int argc, char** argv)
       DeviceRecoveryController deviceRecovery;
       managerPreview = std::make_unique<ardor::PreviewSession>(args.dataRoot, loadOptions, runtimeDir);
 
-      ardor::ControlState controls{args.slot, 80};
+      ardor::ControlState controls{args.slot, startupVolume};
       ardor::FootswitchGesture footswitchGesture;
       bool sceneLayerActive = activePreset.sceneSet
         && activePreset.sceneSet->openIn == ardor::PresetSceneOpenMode::Scenes;
@@ -539,6 +556,10 @@ int main(int argc, char** argv)
       ardor::LooperController looperController;
       ardor::ActivePresetSelection activeSelection{args.bank, args.slot};
       bool runtimePresetAvailable = initialPresetLoaded;
+      const auto currentSession = [&] {
+        return ardor::SessionState{activeSelection.bank, activeSelection.slot, controls.masterVolume,
+                                   safeStart && !runtimePresetAvailable};
+      };
       ardor::RuntimeSceneRecall networkRecall;
       std::vector<ardor::RuntimeSceneRecall> recentSceneRecalls;
       std::uint64_t recallResultGeneration = 0;
@@ -2547,6 +2568,7 @@ int main(int argc, char** argv)
           publishSceneStatus(liveEngine->sceneTransitionTelemetry());
           publishApplyResult(applyId, "applied", activeSelection.bank, activeSelection.slot, {});
         }
+        sessionRecorder.observe(currentSession(), now);
         if (now >= nextTelemetry) {
           nextTelemetry = now + std::chrono::seconds(1);
           const auto stats = backend.stats();
@@ -2638,6 +2660,8 @@ int main(int argc, char** argv)
       clearAudioReadyFile(args.audioReadyFile);
       startupGuard.clear();
       backend.stop();
+      sessionRecorder.observe(currentSession(), std::chrono::steady_clock::now());
+      sessionRecorder.flush();
       return 0;
     }
 
