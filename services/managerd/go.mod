@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	ardor.local/cloudprotocol v0.0.0
-	github.com/coder/websocket v1.8.16
+	github.com/coder/websocket v1.8.17
 	github.com/grandcat/zeroconf v1.0.0
 	golang.org/x/crypto v0.62.0
 	golang.org/x/sys v0.51.0
