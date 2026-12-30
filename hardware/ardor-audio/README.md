@@ -54,12 +54,16 @@ harness maps by signal when replacing Codec Zero AUX OUT.
 
 ## Enable the A0 audio card
 
-Build the Pi 4 SD image with `./scripts/build-image.sh`. In `config.txt` on
-the boot partition, replace `dtoverlay=rpi-codeczero` with
-`dtoverlay=ardor-tac5212`. Keep `dtoverlay=ardor-controls` for the GPIO10 relay
-enable. Ardor automatically selects the `ArdorA0` ALSA card. On an existing
-installation, remove any explicit `ALSA_CARD=Zero` override from
-`/etc/ardor-pedal.env` when switching boards.
+Build the Pi 4 SD image with `./scripts/build-image.sh`. With power off, fit
+the A0 in place of Codec Zero. At boot Ardor checks I²C1 and loads the overlay
+for A0 at `0x51` or Codec Zero at `0x1a`. Leave `dtoverlay=ardor-controls`
+enabled for the GPIO10 relay. If neither address or both addresses respond,
+the pedal service leaves the relay muted and logs the result as `ardor-audio`.
+
+To force a board or troubleshoot detection, uncomment the matching
+`dtoverlay=ardor-tac5212` or `dtoverlay=rpi-codeczero` line in `config.txt`.
+Remove any explicit `ALSA_CARD=Zero` override from `/etc/ardor-pedal.env` when
+switching to A0.
 
 The card runs 48 kHz I²S with two 32-bit slots. The Pi supplies the clocks.
 Guitar input is on capture channel 0 (left), and playback uses both line

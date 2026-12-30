@@ -42,7 +42,7 @@ Use short twisted signal/return pairs for internal switches. Do not feed voltage
 
 - Fit **two** JP301 shunts. Tip wiper uses 1–3 and 2–4. Ring wiper uses 3–5 and 4–6. Change only with power off.
 - Fit JP302 1–2 for 0x48. Leave JP303 and JP304 open. The Pi supplies I²C pull-ups.
-- Use the TAC5212-enabled image and overlay from the audio branch, plus Ardor controls, uart4, midi-uart4 and ADS1115 channel A at 0x48. Select the TAC5212 sound card instead of Codec Zero. Check the codec at 0x51. Calibrate heel and toe in settings for each pedal.
+- Use the TAC5212-enabled image and overlay from the audio branch, plus Ardor controls, uart4, midi-uart4 and ADS1115 channel A at 0x48. Ardor automatically selects the TAC5212 at 0x51. Calibrate heel and toe in settings for each pedal.
 
 ## Optional stereo headphones
 

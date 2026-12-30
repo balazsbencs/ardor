@@ -135,6 +135,7 @@ require_config 'BR2_PACKAGE_HOST_LINUX_HEADERS_CUSTOM_6_12=y'
 require_config 'BR2_DOWNLOAD_FORCE_CHECK_HASHES=y'
 require_config 'BR2_PACKAGE_HOST_GO_TARGET_ARCH_SUPPORTS=y'
 require_config 'BR2_PACKAGE_ARDOR_PEDAL=y'
+require_config 'BR2_PACKAGE_I2C_TOOLS=y'
 require_config 'BR2_PACKAGE_ARDOR_MANAGERD=y'
 require_config 'BR2_PACKAGE_OPENSSH=y'
 require_config 'BR2_PACKAGE_CA_CERTIFICATES=y'
@@ -304,6 +305,7 @@ if [ "${ARDOR_USE_CCACHE:-0}" = "1" ]; then
 fi
 
 require_executable output/target/usr/bin/ardor-pedal
+require_executable output/target/usr/sbin/i2ctransfer
 require_executable output/target/usr/bin/ardor-managerd
 require_executable output/target/usr/bin/ardor-updater
 require_executable output/target/etc/init.d/S97ardor-update-recovery
@@ -313,7 +315,10 @@ require_file output/target/etc/ardor-managerd.env
 require_file output/target/etc/ardor-release.json
 require_file output/images/Image
 require_file output/images/bcm2711-rpi-4-b.dtb
-require_file output/images/boot-staging/overlays/ardor-tac5212.dtbo
+for overlay in ardor-tac5212 rpi-codeczero; do
+  require_file "output/target/usr/share/ardor-pedal/overlays/$overlay.dtbo"
+  require_file "output/images/boot-staging/overlays/$overlay.dtbo"
+done
 find output/target/lib/modules -name 'snd-soc-tac5212.ko*' -print -quit | grep -q . ||
   die "TAC5212 module is missing from the target filesystem"
 require_file output/images/boot.vfat

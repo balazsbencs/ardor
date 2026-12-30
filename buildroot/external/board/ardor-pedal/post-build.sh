@@ -3,6 +3,22 @@ set -eu
 
 TARGET="$1"
 
+# Ship the same audio overlays in the rootfs for detection and on the boot
+# partition for a config.txt override.
+BOARD_DIR="$(dirname "$0")"
+AUDIO_OVERLAYS="${TARGET}/usr/share/ardor-pedal/overlays"
+KDIR="${BUILD_DIR}/linux-custom"
+OVL_SRC="${KDIR}/arch/arm/boot/dts/overlays"
+mkdir -p "$AUDIO_OVERLAYS"
+dtc -@ -I dts -O dtb -o "$AUDIO_OVERLAYS/ardor-tac5212.dtbo" \
+    "$BOARD_DIR/ardor-tac5212.dts"
+cpp -nostdinc -I "$KDIR/include" -I "$OVL_SRC" \
+    -I "$KDIR/arch/arm/boot/dts" -undef -D__DTS__ \
+    -x assembler-with-cpp "$OVL_SRC/rpi-codeczero-overlay.dts" \
+    > "$BUILD_DIR/ardor-rpi-codeczero.dts"
+dtc -@ -I dts -O dtb -o "$AUDIO_OVERLAYS/rpi-codeczero.dtbo" \
+    "$BUILD_DIR/ardor-rpi-codeczero.dts"
+
 release_version=${ARDOR_RELEASE_VERSION:-0.0.0}
 release_commit=${ARDOR_RELEASE_COMMIT:-unknown}
 cat > "${TARGET}/etc/ardor-release.json" <<EOF
