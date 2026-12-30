@@ -9,8 +9,8 @@ Upstream: Ardor downstream board support
 ---
  sound/soc/codecs/Kconfig   |  10 +++
  sound/soc/codecs/Makefile  |   2 +
- sound/soc/codecs/tac5212.c | 195 +++++++++++++++++++++++++++++++++++++++++++++
- 3 files changed, 207 insertions(+)
+ sound/soc/codecs/tac5212.c | 198 +++++++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 210 insertions(+)
 
 diff --git a/sound/soc/codecs/Kconfig b/sound/soc/codecs/Kconfig
 index b6eed6d..763acbc 100644
@@ -43,10 +43,10 @@ index 8cc7279..16a83fc 100644
  obj-$(CONFIG_SND_SOC_TAS2552)	+= snd-soc-tas2552.o
 diff --git a/sound/soc/codecs/tac5212.c b/sound/soc/codecs/tac5212.c
 new file mode 100644
-index 0000000..dcd6aaf
+index 0000000..a2bddeb
 --- /dev/null
 +++ b/sound/soc/codecs/tac5212.c
-@@ -0,0 +1,195 @@
+@@ -0,0 +1,198 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/* TI TAC5212 codec support for Ardor Audio A0. */
 +
@@ -67,6 +67,7 @@ index 0000000..dcd6aaf
 +#define TAC5212_PASI_RX_CH1_CFG		0x28
 +#define TAC5212_PASI_RX_CH2_CFG		0x29
 +#define TAC5212_ADC_CH1_CFG0		0x50
++#define TAC5212_ADC_CH1_DVOL		0x52
 +#define TAC5212_OUT1_CFG0		0x64
 +#define TAC5212_OUT2_CFG0		0x6b
 +#define TAC5212_CH_EN			0x76
@@ -79,6 +80,7 @@ index 0000000..dcd6aaf
 +#define TAC5212_ASI_CHANNEL_ENABLE	BIT(5)
 +#define TAC5212_I2S_RIGHT		BIT(4)
 +#define TAC5212_ADC_DIFF_AC		0x00
++#define TAC5212_ADC_GAIN_3DB		0xa7
 +#define TAC5212_OUT_DIFF_DAC		0x20
 +#define TAC5212_ENABLE_ADC1		BIT(7)
 +#define TAC5212_ENABLE_DAC1		BIT(3)
@@ -99,6 +101,7 @@ index 0000000..dcd6aaf
 +	{ TAC5212_PASI_RX_CH2_CFG,
 +	  TAC5212_ASI_CHANNEL_ENABLE | TAC5212_I2S_RIGHT },
 +	{ TAC5212_ADC_CH1_CFG0, TAC5212_ADC_DIFF_AC },
++	{ TAC5212_ADC_CH1_DVOL, TAC5212_ADC_GAIN_3DB },
 +	{ TAC5212_OUT1_CFG0, TAC5212_OUT_DIFF_DAC },
 +	{ TAC5212_OUT2_CFG0, TAC5212_OUT_DIFF_DAC },
 +	{ TAC5212_CH_EN,
