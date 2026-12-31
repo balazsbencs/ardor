@@ -4,7 +4,15 @@ on:
   push:
     branches: [main]
     paths:
-      - 'buildroot/**'
+      - 'buildroot/buildroot-version.env'
+      - 'buildroot/external/Config.in'
+      - 'buildroot/external/external.desc'
+      - 'buildroot/external/external.mk'
+      - 'buildroot/external/configs/**'
+      - 'buildroot/external/board/ardor-pedal/patches/**'
+      - 'buildroot/external/board/ardor-pedal/setup-defconfig.sh'
+      - 'buildroot/external/package/*/Config.in'
+      - 'buildroot/external/package/*/*.mk'
       - 'scripts/build-buildroot-base.sh'
       - 'scripts/build-image-in-container.sh'
       - 'rust/nam-bridge/Cargo.toml'

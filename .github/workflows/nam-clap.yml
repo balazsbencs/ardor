@@ -42,10 +42,68 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Use GitHub mirror for Eigen
         run: git config --global url."https://github.com/eigen-mirror/eigen.git".insteadOf https://gitlab.com/libeigen/eigen
+      - name: Cache CMake FetchContent sources
+        id: fetchcontent-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/fetchcontent-nam
+          key: fetchcontent-nam-clap-v1-${{ runner.os }}-${{ hashFiles('plugins/nam-clap/CMakeLists.txt') }}
+          restore-keys: |
+            fetchcontent-nam-clap-v1-${{ runner.os }}-
+      - name: Cache Linux NAM CLAP compiler objects
+        if: runner.os == 'Linux'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/ccache-nam-clap
+          key: ccache-nam-clap-v1-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            ccache-nam-clap-v1-${{ runner.os }}-
       - name: Configure standalone loader
-        run: cmake -S plugins/nam-clap -B build-nam-clap -DCMAKE_BUILD_TYPE=Release -DARDOR_VERSION="$ARDOR_NAM_VERSION" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.cache/ccache-nam-clap
+        run: |
+          fc_args=()
+          while IFS= read -r line; do
+            line=${line%$'\r'}
+            [[ -n "$line" ]] && fc_args+=("$line")
+          done < <(python3 scripts/cmake-fetchcontent-args.py .cache/fetchcontent-nam plugins/nam-clap/CMakeLists.txt)
+          launcher_args=()
+          if [[ "$RUNNER_OS" == 'Linux' ]]; then
+            if ! command -v ccache >/dev/null 2>&1; then
+              sudo apt-get update -qq
+              sudo apt-get install -y -qq ccache >/dev/null
+            fi
+            mkdir -p .cache/ccache-nam-clap
+            launcher_args=(
+              -DCMAKE_C_COMPILER_LAUNCHER=ccache
+              -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+            )
+          fi
+          cmake -S plugins/nam-clap -B build-nam-clap \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DARDOR_VERSION="$ARDOR_NAM_VERSION" \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+            "${fc_args[@]}" \
+            "${launcher_args[@]}"
       - name: Build plugin and test hosts
-        run: cmake --build build-nam-clap --parallel 2
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.cache/ccache-nam-clap
+          CCACHE_MAXSIZE: 500M
+          CCACHE_COMPILERCHECK: content
+          CCACHE_BASEDIR: ${{ github.workspace }}
+          CCACHE_NOHASHDIR: '1'
+          CCACHE_SLOPPINESS: time_macros
+        run: |
+          jobs=2
+          if [[ "$RUNNER_OS" == 'Linux' ]]; then
+            jobs=$(nproc)
+          fi
+          cmake --build build-nam-clap --parallel "$jobs"
+          if [[ "$RUNNER_OS" == 'Linux' ]]; then
+            ccache -s || true
+          fi
+          python3 scripts/cmake-fetchcontent-args.py --clean-only .cache/fetchcontent-nam
       - name: Check models, automation, project recall, audio and native editor
         env:
           ARDOR_NAM_SCREENSHOTS: ${{ runner.temp }}/nam-clap-checks
