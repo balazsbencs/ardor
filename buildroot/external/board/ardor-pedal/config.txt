@@ -1,6 +1,8 @@
 kernel=Image
 arm_64bit=1
 enable_uart=1
+# Leave audio overlay selection to Ardor, including on HATs with an EEPROM.
+dtoverlay=
 # Disable unused onboard Bluetooth so S10udev skips hci_uart/firmware probing
 # and PL011 stays on ttyAMA0 for cmdline.txt's console=ttyAMA0,115200.
 dtoverlay=disable-bt
@@ -15,11 +17,12 @@ dtoverlay=vc4-kms-v3d
 disable_fw_kms_setup=1
 # Raspberry Pi 5-inch Touch Display 2 (ILI9881 panel, Goodix touch)
 dtoverlay=vc4-kms-dsi-ili9881-5inch
-# Codec Zero (I2S DAC/ADC, DA7212)
+# Ardor detects the audio board on I2C1 before starting the pedal.
 dtparam=audio=off
 dtparam=i2c_arm=on
-dtparam=i2s=on
-dtoverlay=rpi-codeczero
+# To select a board manually, uncomment one audio overlay.
+#dtoverlay=rpi-codeczero
+#dtoverlay=ardor-tac5212
 # Control I/O companion: UART4 uses GPIO8 TX / GPIO9 RX. The MIDI clock
 # overlay makes userspace B38400 produce the physical MIDI rate of 31.25 kbaud.
 dtoverlay=uart4

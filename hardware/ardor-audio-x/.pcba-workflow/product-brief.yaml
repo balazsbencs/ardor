@@ -1,0 +1,28 @@
+schema: electronic-product-brief-v1
+project_id: Ardor_X
+revision: X1
+status: USER_REVIEW
+purpose:
+  user_problem: Integrate working pedal controls with the A0 audio board at low prototype cost.
+  success_behavior: [isolated MIDI reception, calibrated expression sweep, four footswitches, standalone stereo line output]
+  prohibited_behavior: [headphone dependency, 5 V on Pi inputs, powered CV]
+environment:
+  operating_conditions: [indoor pedal enclosure, short panel harnesses]
+functions: [TAC5212 audio, DIN MIDI in, passive expression, optional external headphones]
+operating_states: [off, boot muted, ready, restart, shutdown]
+interfaces: [Pi 40 pin, I2S, I2C1, UART4, dry contacts, line audio]
+power:
+  sources: [Pi 5 V, Pi 3.3 V]
+  budget_by_mode: [See architecture.md]
+mechanics:
+  envelope: 73 x 56 mm, underside stack height pending
+  connectors_and_controls: [panel wiring, top headers, underside GPIO socket]
+  keepouts: [MIDI loop, Pi connectors, display flex]
+production:
+  prototype_quantity: 2
+  target_quantity: null
+  assembled_cost_target: null
+verification: [ERC, DRC, parity, stock, bench comparison with A0]
+unknowns: [enclosure fit, lifetime, environmental and compliance limits, bench performance, checkout price]
+assumptions: [two and five board pricing, one optional headphone module, Pi 4]
+sources: [A0 0a7877e5, Ardor M1, Ardor T1.1, Buildroot overlays]

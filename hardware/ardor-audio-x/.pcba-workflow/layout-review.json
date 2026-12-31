@@ -1,0 +1,53 @@
+{
+  "revision": "X1",
+  "status": "BLOCKED",
+  "board_sha256": "b11bebdc92f0e5201c8d1e460a82113dbe02fced75f22d1c30efdefc6e8777a0",
+  "project_sha256": "51b746fd37955bf3327e672f5ce6c8bc599b9141e6d4c52ad140919f1e08250d",
+  "schematic_sha256": "43d41c912f387520d8144d29ef2dbeb966bf6ee8eed3208ed45b6d6fc89e129c",
+  "baseline": {
+    "Ardor_Audio": "553f895e44ced7d097c242481f8ecd829a56b8f3397c62b682304dbd18218622",
+    "Ardor_MIDI": "4240c3eeeb8f624bde5fd3faf6e38c976ed9d8218bf8debbbd82790fb98d6fd7",
+    "Ardor_Expression": "275b912e1c7a53b8b783b1ec27e0bb61c9945835ce7be587876da12398129a20"
+  },
+  "layers": [
+    "F.Cu",
+    "In1.Cu",
+    "In2.Cu",
+    "B.Cu"
+  ],
+  "size_mm": [
+    73,
+    56
+  ],
+  "via_drill_mm": {
+    "0.3": 142
+  },
+  "track_width_mm": {
+    "0.25": 11,
+    "0.22": 148,
+    "0.32": 5,
+    "0.2": 85,
+    "0.18": 734,
+    "0.15": 19,
+    "0.35": 11,
+    "0.6": 16,
+    "0.16": 40
+  },
+  "erc": 0,
+  "drc": 0,
+  "opens": 0,
+  "parity": 0,
+  "checks": [
+    "KiCad 10.0.6 zone refill and all-severity raw DRC with schematic parity",
+    "Inspected copper layers, top and bottom renders, schematic and fabrication drawing",
+    "MIDI loop pour keepout and 3 mm custom rule retained",
+    "Ground stitching reconnected split pours after routing",
+    "X0 pad-net comparison passed with the documented power changes"
+  ],
+  "remaining": [
+    "Pi stack and enclosure fit",
+    "Near-field coupling and return path measurements under ADC and UART activity",
+    "Supplier footprint rotation and exposed pad process",
+    "Component lifecycle and 3D model qualification"
+  ]
+}

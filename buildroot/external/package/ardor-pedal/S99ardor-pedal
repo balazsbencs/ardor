@@ -20,10 +20,6 @@ fi
 : "${IR_SAMPLES:=8192}"
 : "${CAPTURE_DEVICE:=-1}"
 : "${PLAYBACK_DEVICE:=-1}"
-# ALSA's card 0 may be HDMI, which has no capture channel. Select the Codec
-# Zero by its stable card name when the app uses the default audio device.
-: "${ALSA_CARD:=Zero}"
-export ALSA_CARD
 : "${INPUT_CHANNEL:=0}"
 : "${OUTPUT_CHANNEL:=both}"
 : "${PARALLEL_RIGS:=${DUAL_AMP_PARALLEL:-1}}"
@@ -63,6 +59,93 @@ fi
 set_output_relay() {
   [ -w "$RELAY_ENABLE" ] || return 1
   echo "$1" > "$RELAY_ENABLE"
+}
+
+detect_audio_overlay() {
+  local tac5212=0 codec_zero=0 attempt=0
+
+  modprobe i2c-dev || return 1
+  while [ ! -c /dev/i2c-1 ] && [ "$attempt" -lt 20 ]; do
+    sleep 0.1
+    attempt=$((attempt + 1))
+  done
+  if [ ! -c /dev/i2c-1 ]; then
+    logger -t ardor-audio "I2C1 did not become available"
+    return 1
+  fi
+
+  # Send only the addresses. The codec drivers handle device initialization.
+  i2ctransfer -y 1 w0@0x51 >/dev/null 2>&1 && tac5212=1
+  i2ctransfer -y 1 w0@0x1a >/dev/null 2>&1 && codec_zero=1
+  case "$tac5212:$codec_zero" in
+    1:0) echo ardor-tac5212 ;;
+    0:1) echo rpi-codeczero ;;
+    1:1)
+      logger -t ardor-audio "Both codec addresses responded. Select one audio overlay in config.txt."
+      return 1
+      ;;
+    0:0)
+      logger -t ardor-audio "No codec responded on I2C1 at 0x51 or 0x1a"
+      return 1
+      ;;
+  esac
+}
+
+apply_audio_overlay() {
+  local overlay="$1" configfs=/sys/kernel/config
+  local dt_overlays="$configfs/device-tree/overlays"
+  local slot="$dt_overlays/ardor-audio"
+
+  if [ ! -d "$dt_overlays" ]; then
+    mount -t configfs configfs "$configfs" || return 1
+  fi
+  mkdir "$slot" || return 1
+  if cat "/usr/share/ardor-pedal/overlays/$overlay.dtbo" > "$slot/dtbo" &&
+     [ "$(cat "$slot/status")" = applied ]; then
+    return 0
+  fi
+  rmdir "$slot"
+  return 1
+}
+
+configure_audio_card() {
+  local sound=/proc/device-tree/soc/sound
+  local overlay= default_card=Zero attempt=0
+
+  case "${ALSA_CARD:-}" in
+    ''|Zero|ArdorA0) ;;
+    *) export ALSA_CARD; return 0 ;;
+  esac
+
+  # A firmware overlay or a previous service start may have configured sound.
+  if [ ! -r "$sound/status" ] || [ "$(tr -d '\000' < "$sound/status")" != okay ]; then
+    overlay=$(detect_audio_overlay) || return 1
+    if ! apply_audio_overlay "$overlay"; then
+      logger -t ardor-audio "Failed to apply $overlay"
+      return 1
+    fi
+    logger -t ardor-audio "Applied $overlay"
+  fi
+
+  if [ -r "$sound/simple-audio-card,name" ] &&
+     [ "$(tr -d '\000' < "$sound/simple-audio-card,name")" = ArdorA0 ]; then
+    default_card=ArdorA0
+  fi
+  : "${ALSA_CARD:=$default_card}"
+  export ALSA_CARD
+
+  # Applying the overlay queues driver loading through udev. Wait for mixer
+  # controls before restoring the Codec Zero state and starting the app.
+  if [ -n "$overlay" ]; then
+    while [ ! -d "/proc/asound/$default_card" ] && [ "$attempt" -lt 50 ]; do
+      sleep 0.1
+      attempt=$((attempt + 1))
+    done
+    if [ ! -d "/proc/asound/$default_card" ]; then
+      logger -t ardor-audio "$default_card did not register with ALSA"
+      return 1
+    fi
+  fi
 }
 
 control_args=""
@@ -197,7 +280,7 @@ run_supervised() {
   shutdown_supervisor() {
     set_output_relay 0
     [ -n "$AUDIO_READY_FILE" ] && rm -f "$AUDIO_READY_FILE"
-    amixer -q set 'Headphone' mute 2>/dev/null
+    codec_zero_headphone mute
     if [ -n "${APP:-}" ]; then
       kill "$APP" 2>/dev/null
       wait "$APP" 2>/dev/null
@@ -208,8 +291,11 @@ run_supervised() {
   # allowing it to respawn the child after an intentional service stop.
   # Exit explicitly; the EXIT trap above keeps the hardware output muted.
   trap 'exit 0' INT TERM
-  amixer -q set 'Headphone' mute 2>/dev/null
-  alsactl restore -f /etc/ardor-codec-zero.state 2>/dev/null
+  configure_audio_card || return 1
+  codec_zero_headphone mute
+  if [ "$ALSA_CARD" = Zero ]; then
+    alsactl restore -f /etc/ardor-codec-zero.state 2>/dev/null
+  fi
   ardor_boot_mark pedal-alsa-restored
   for policy in /sys/devices/system/cpu/cpufreq/policy*/scaling_governor; do
     [ -w "$policy" ] && echo performance > "$policy"
@@ -272,7 +358,7 @@ run_supervised() {
     fi
     if [ "$audio_ready" = "1" ] && kill -0 "$APP" 2>/dev/null; then
       ardor_boot_mark pedal-audio-ready-observed
-      amixer -q set 'Headphone' unmute 2>/dev/null
+      codec_zero_headphone unmute
       if ! set_output_relay 1; then
         echo "Refusing hardware unmute: $RELAY_ENABLE is unavailable" >&2
       else
@@ -284,9 +370,15 @@ run_supervised() {
     [ -n "$AUDIO_READY_FILE" ] && rm -f "$AUDIO_READY_FILE"
     set_output_relay 0
     echo "ardor-pedal exited ($app_status), respawning" >&2
-    amixer -q set 'Headphone' mute 2>/dev/null
+    codec_zero_headphone mute
     sleep 1
   done
+}
+
+codec_zero_headphone() {
+  if [ "$ALSA_CARD" = Zero ]; then
+    amixer -q set 'Headphone' "$1" 2>/dev/null
+  fi
 }
 
 case "$1" in

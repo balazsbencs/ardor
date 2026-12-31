@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/dts-v1/;
+/plugin/;
+
+/ {
+	compatible = "brcm,bcm2711";
+
+	fragment@0 {
+		target-path = "/";
+		__overlay__ {
+			tac5212_avdd: regulator-tac5212-avdd {
+				compatible = "regulator-fixed";
+				regulator-name = "tac5212-avdd";
+				regulator-min-microvolt = <3300000>;
+				regulator-max-microvolt = <3300000>;
+				vin-supply = <&vdd_5v0_reg>;
+				regulator-always-on;
+			};
+		};
+	};
+
+	fragment@1 {
+		target = <&i2c1>;
+		__overlay__ {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "okay";
+
+			tac5212: codec@51 {
+				compatible = "ti,tac5212";
+				reg = <0x51>;
+				#sound-dai-cells = <0>;
+				avdd-supply = <&tac5212_avdd>;
+				iovdd-supply = <&vdd_3v3_reg>;
+			};
+		};
+	};
+
+	fragment@2 {
+		target = <&i2s_clk_producer>;
+		__overlay__ {
+			status = "okay";
+		};
+	};
+
+	fragment@3 {
+		target = <&sound>;
+		__overlay__ {
+			compatible = "simple-audio-card";
+			status = "okay";
+			simple-audio-card,name = "ArdorA0";
+			simple-audio-card,format = "i2s";
+			simple-audio-card,bitclock-master = <&a0_cpu>;
+			simple-audio-card,frame-master = <&a0_cpu>;
+			simple-audio-card,widgets =
+				"Line", "Guitar In",
+				"Line", "Line Out";
+			simple-audio-card,routing =
+				"AIN1", "Guitar In",
+				"Line Out", "OUT1",
+				"Line Out", "OUT2";
+
+			a0_cpu: simple-audio-card,cpu {
+				sound-dai = <&i2s_clk_producer>;
+			};
+
+			simple-audio-card,codec {
+				sound-dai = <&tac5212>;
+			};
+		};
+	};
+};

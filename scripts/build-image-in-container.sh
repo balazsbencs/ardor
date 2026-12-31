@@ -135,6 +135,7 @@ require_config 'BR2_PACKAGE_HOST_LINUX_HEADERS_CUSTOM_6_12=y'
 require_config 'BR2_DOWNLOAD_FORCE_CHECK_HASHES=y'
 require_config 'BR2_PACKAGE_HOST_GO_TARGET_ARCH_SUPPORTS=y'
 require_config 'BR2_PACKAGE_ARDOR_PEDAL=y'
+require_config 'BR2_PACKAGE_I2C_TOOLS=y'
 require_config 'BR2_PACKAGE_ARDOR_MANAGERD=y'
 require_config 'BR2_PACKAGE_OPENSSH=y'
 require_config 'BR2_PACKAGE_CA_CERTIFICATES=y'
@@ -142,6 +143,18 @@ require_config 'BR2_ROOTFS_DEVICE_CREATION_DYNAMIC_EUDEV=y'
 require_config '# BR2_TARGET_GENERIC_REMOUNT_ROOTFS_RW is not set'
 require_config 'BR2_LINUX_KERNEL_CUSTOM_TARBALL_LOCATION="$(call github,raspberrypi,linux,256d6b4bc33527fae9967773b2a0d3b92e1bd000)/linux-256d6b4bc33527fae9967773b2a0d3b92e1bd000.tar.gz"'
 require_config 'BR2_ROOTFS_POST_IMAGE_SCRIPT="$(BR2_EXTERNAL_ARDOR_PEDAL_PATH)/board/ardor-pedal/post-image.sh"'
+
+# Buildroot stamps its patch step. Invalidate the cached kernel tree when
+# the Ardor kernel patches or configuration fragment change.
+kernel_dir=output/build/linux-custom
+kernel_inputs=$(sha256sum "$external"/board/ardor-pedal/patches/linux/*.patch \
+  "$external/configs/linux-ardor.fragment")
+kernel_stamp="$kernel_dir/.ardor-kernel-inputs"
+if [ ! -f "$kernel_stamp" ] || [ "$(cat "$kernel_stamp")" != "$kernel_inputs" ]; then
+  make linux-dirclean BR2_EXTERNAL="$external"
+  make linux-patch BR2_EXTERNAL="$external"
+  printf '%s\n' "$kernel_inputs" > "$kernel_stamp"
+fi
 
 if [ "$base_only" = "1" ]; then
   base_targets=$(
@@ -333,6 +346,7 @@ if [ "${ARDOR_USE_CCACHE:-0}" = "1" ]; then
 fi
 
 require_executable output/target/usr/bin/ardor-pedal
+require_executable output/target/usr/sbin/i2ctransfer
 require_executable output/target/usr/bin/ardor-managerd
 require_executable output/target/usr/bin/ardor-updater
 require_executable output/target/etc/init.d/S97ardor-update-recovery
@@ -342,6 +356,12 @@ require_file output/target/etc/ardor-managerd.env
 require_file output/target/etc/ardor-release.json
 require_file output/images/Image
 require_file output/images/bcm2711-rpi-4-b.dtb
+for overlay in ardor-tac5212 rpi-codeczero; do
+  require_file "output/target/usr/share/ardor-pedal/overlays/$overlay.dtbo"
+  require_file "output/images/boot-staging/overlays/$overlay.dtbo"
+done
+find output/target/lib/modules -name 'snd-soc-tac5212.ko*' -print -quit | grep -q . ||
+  die "TAC5212 module is missing from the target filesystem"
 require_file output/images/boot.vfat
 require_file output/images/rootfs.ext4
 require_file output/images/data.ext4

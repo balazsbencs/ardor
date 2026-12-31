@@ -1,0 +1,10 @@
+--- a/buildroot/external/package/ardor-pedal/S99ardor-pedal
++++ b/buildroot/external/package/ardor-pedal/S99ardor-pedal
+@@ -217,2 +217,7 @@
+     fi
++    # X1 shares GPIO10 with the optional THT headphone relay. Its output
++    # capacitors need five seconds to settle before the contacts close.
++    if [ "${ARDOR_THT_HEADPHONES:-0}" = 1 ] && [ "$audio_ready" = 1 ]; then
++      sleep 5 || audio_ready=0
++    fi
+     if [ "$audio_ready" = "1" ] && kill -0 "$APP" 2>/dev/null; then

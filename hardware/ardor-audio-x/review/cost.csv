@@ -1,0 +1,5 @@
+Revision,Boards,SMT per board,Pads per board,Extended types,Parts,Feeders,Setup stencil and joints,Assumed X-ray,Model USD
+X1,2,101,265,12,31.7563,36.84,10.5580,3.28,82.4343
+X1 hand finish,2,93,249,9,29.4787,27.63,10.5068,3.28,70.8955
+X1,5,101,265,12,67.8350,36.84,11.8300,8.20,124.7050
+X1 hand finish,5,93,249,9,63.7322,27.63,11.7020,8.20,111.2642

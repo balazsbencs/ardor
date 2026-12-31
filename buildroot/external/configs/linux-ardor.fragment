@@ -12,3 +12,11 @@ CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE=y
 # (nohz_full=2,3 / rcu_nocbs=2,3 in cmdline.txt) on the realtime audio cores.
 CONFIG_PREEMPT=y
 CONFIG_NO_HZ_FULL=y
+
+# Optional Ardor Audio A0 card on the Pi I2S and I2C buses.
+CONFIG_SND_SIMPLE_CARD=m
+CONFIG_SND_SOC_TAC5212=m
+
+# Detect the audio board on I2C1 and apply its overlay before opening ALSA.
+CONFIG_I2C_CHARDEV=m
+CONFIG_OF_CONFIGFS=y

@@ -1,0 +1,52 @@
+schema: electronic-product-brief-v1
+project_id: ardor-audio
+revision: A0
+status: USER_REVIEW
+purpose:
+  user_problem: High-gain NAM can make hiss from the Codec Zero audio path audible. The passive guitar also needs a high-impedance buffer.
+  success_behavior:
+    - One board provides a buffered mono guitar input and stereo analog output for Ardor.
+    - The Pi 4 exposes one 48 kHz full-duplex ALSA card and runs the existing 64-frame setting under a representative preset.
+    - Prototype target is at least 10 dB lower raw capture noise than buffered Codec Zero at equal instrument sensitivity, integrated over 20 Hz to 20 kHz with the gate off.
+    - Preserve passive-pickup loading, hot-input headroom, and audio output levels suitable for the existing pedal wiring.
+  prohibited_behavior:
+    - Audible startup or shutdown pops at normal output gain.
+    - Back-powering the Pi or codec through shared signal lines.
+environment:
+  operating_conditions:
+    - Inside an Ardor pedal enclosure with the Pi, DSI display and stage wiring.
+functions:
+  - Protected approximately 1 megohm instrument input, fixed-gain buffer, ADC, DAC, stereo line conditioning and hardware mute.
+operating_states: [off, boot-muted, stream-muted, playing, fault-muted]
+interfaces:
+  - pi_header: 3.3 V I2S and I2C, with nominal 5 V power from the Pi.
+  - instrument: Shielded mono TS harness from an enclosure-mounted guitar jack.
+  - stereo_line: Ground-referenced L/R harness to panel jacks or an existing companion board.
+power:
+  sources:
+    - Pi 5 V header for the prototype. The host keeps ownership of system power.
+  rails: [filtered_5V_analog, local_3V3_codec_analog, pi_3V3_logic]
+  budget_by_mode:
+    - See the architecture for provisional rail allocations and the power-state test.
+mechanics:
+  envelope: 65 × 30 mm, two-layer GPIO stack board with two 58 mm-spaced mounting holes. Stack height and cable exit pending a dry fit.
+  connectors_and_controls: [40-pin stacking header, guitar harness, stereo output harness]
+  keepouts: [DSI flex, Pi connectors, mounting hardware, antenna and shielded input harness]
+production:
+  prototype_quantity: null
+  target_quantity: null
+  assembled_cost_target: null
+verification:
+  - Pi duplex, controls, calibrated raw and high-gain noise, round-trip latency, clipping and boot/shutdown transients.
+unknowns:
+  - Owner to confirm packaging and build quantity before routing or sourcing.
+  - Firmware to verify codec driver and shared clock mode before committing to the production part.
+  - Hardware to measure passive and active pickup headroom, rail margins, noise and output load limits.
+assumptions:
+  - Pi 4 first. Pi 5 compatibility is a separate qualification.
+  - Compact replacement for the Codec Zero and standalone buffer. The larger Pi I/O carrier continues as its own project.
+  - Preserve the existing controls and stereo line wiring. Additional features are outside this prototype brief.
+sources:
+  - https://github.com/balazsbencs/ardor/issues/185
+  - ../../../docs/codec-zero-noise.md
+  - ../../../docs/hardware-assembly.md

@@ -1,0 +1,321 @@
+{
+  "schema": "pcba-program-state-v1",
+  "project_id": "Ardor_X",
+  "updated_at": "2026-12-21T20:26:23.140215+00:00",
+  "stages": {
+    "product_definition": {
+      "status": "USER_REVIEW",
+      "evidence": [
+        ".pcba-workflow/product-brief.yaml",
+        ".pcba-workflow/architecture.md"
+      ]
+    },
+    "sourcing": {
+      "status": "BLOCKED",
+      "evidence": [
+        ".pcba-workflow/sourcing-lock.csv",
+        ".pcba-workflow/cost.md"
+      ]
+    },
+    "circuit": {
+      "status": "BLOCKED",
+      "evidence": [
+        ".pcba-workflow/circuit-review.md"
+      ]
+    },
+    "schematic_visual": {
+      "status": "BLOCKED",
+      "evidence": []
+    },
+    "placement": {
+      "status": "BLOCKED",
+      "evidence": [
+        ".pcba-workflow/layout-review.json"
+      ]
+    },
+    "routing": {
+      "status": "BLOCKED",
+      "evidence": [
+        ".pcba-workflow/layout-review.json"
+      ]
+    },
+    "manufacturing_release": {
+      "status": "BLOCKED",
+      "evidence": []
+    },
+    "assembly_placement": {
+      "status": "BLOCKED",
+      "evidence": []
+    },
+    "order": {
+      "status": "BLOCKED",
+      "evidence": []
+    }
+  },
+  "artifacts": {
+    ".pcba-workflow/architecture.md": {
+      "revision": "X1",
+      "sha256": "0262a8900e454a62b32fb7e1b76165c56349831da27bb69394bfc9e9366fc3f4"
+    },
+    ".pcba-workflow/circuit-review.md": {
+      "revision": "X1",
+      "sha256": "c201008e913ed9884c6f202d842cbe74823b164b68d4645cb45a2a33f3127d1f"
+    },
+    ".pcba-workflow/cost.md": {
+      "revision": "X1",
+      "sha256": "2107f636617a79c87d335bbf0c5de5e512a4d6609ee1237242365f37e5d9251e"
+    },
+    ".pcba-workflow/layout-review.json": {
+      "revision": "X1",
+      "sha256": "8de3c615414526e6af2228571a917e2b7b8e5a1fb1b2323fc3dd08b0c066b3a7"
+    },
+    ".pcba-workflow/product-brief.yaml": {
+      "revision": "X1",
+      "sha256": "d43ffe637b445c72e4665ec356d96d0bbcfb8fccb8e477cddee0b7dfa8170be8"
+    },
+    ".pcba-workflow/sourcing-lock.csv": {
+      "revision": "X1",
+      "sha256": "939f2de351c3cae2a854157c62e353a48c8b4c9108afd571beb6d659a53a11c9"
+    },
+    "Ardor.kicad_sym": {
+      "revision": "X1",
+      "sha256": "c8bcf94e0f4b044ca9c910cc1b2f6032c725c145ed8d516ce5b5d43bd9ff5891"
+    },
+    "ArdorAudio.kicad_sym": {
+      "revision": "X1",
+      "sha256": "66f3f7d6c1c2e362b84e8fd0e7a8ad7264c829bb9c90fb3ecd141dae0ae89366"
+    },
+    "ArdorAudio.pretty/TI_RGE0024R.kicad_mod": {
+      "revision": "X1",
+      "sha256": "b82e02ccc5129d254f0696c24c6ccb56d61c47414bc759e6788cddb060b6a71c"
+    },
+    "Ardor_X.kicad_dru": {
+      "revision": "X1",
+      "sha256": "6a4429f66cebf5738eadf5fb829212fcf8798269b7a4dff15c3c748a5c45e41a"
+    },
+    "Ardor_X.kicad_pcb": {
+      "revision": "X1",
+      "sha256": "b11bebdc92f0e5201c8d1e460a82113dbe02fced75f22d1c30efdefc6e8777a0"
+    },
+    "Ardor_X.kicad_pro": {
+      "revision": "X1",
+      "sha256": "51b746fd37955bf3327e672f5ce6c8bc599b9141e6d4c52ad140919f1e08250d"
+    },
+    "Ardor_X.kicad_sch": {
+      "revision": "X1",
+      "sha256": "43d41c912f387520d8144d29ef2dbeb966bf6ee8eed3208ed45b6d6fc89e129c"
+    },
+    "JLCPCB_BOM.csv": {
+      "revision": "X1",
+      "sha256": "19eb803b1b3cc696f62a9e4b2a03d52e82ac257db746e24b6f61d7bce10069ac"
+    },
+    "JLCPCB_CPL.csv": {
+      "revision": "X1",
+      "sha256": "6c587e095a5b01c8f7af944a0b021eac55522d66c2223f1f4e29478d5e4b1669"
+    },
+    "Module.pretty/C_0603_1608Metric.kicad_mod": {
+      "revision": "X1",
+      "sha256": "ae983e4858c2e17f5be7e4d2e93ac28a20c4ad0eb913b019c2994402e271548a"
+    },
+    "Module.pretty/C_0805_2012Metric.kicad_mod": {
+      "revision": "X1",
+      "sha256": "f24bc974b1b2fc6c0f4f131884b66c2adce79d17b5364a432e40367d7659dfdf"
+    },
+    "Module.pretty/C_1206_3216Metric.kicad_mod": {
+      "revision": "X1",
+      "sha256": "f40c410dbece73503df0740fe14bd64a6580a30e69adfeb8732833c114db1d15"
+    },
+    "Module.pretty/DIP-6_W7.62mm.kicad_mod": {
+      "revision": "X1",
+      "sha256": "79b1d8921f51f714e2217623e0119b1bccf1075baa23b95ff41f6813367c7a8a"
+    },
+    "Module.pretty/D_SOD-123.kicad_mod": {
+      "revision": "X1",
+      "sha256": "23d55ed5e481577bb2e95cb2f6f502e7064ebfdfdeda59a532f02790987e72da"
+    },
+    "Module.pretty/D_SOD-123F.kicad_mod": {
+      "revision": "X1",
+      "sha256": "d1679352a9b6238bd377b8e7a92c48fa08e03d1c311c0977344ffe886240690c"
+    },
+    "Module.pretty/D_SOD-323.kicad_mod": {
+      "revision": "X1",
+      "sha256": "06be6fd82c02a7a450374c1eb3a023d7b4349c79951447a5e7821c6f1a9f8c9c"
+    },
+    "Module.pretty/PinHeader_1x02_P2.54mm_Vertical.kicad_mod": {
+      "revision": "X1",
+      "sha256": "66602167ad7061f94a166de4b24ef04a59fd4dd2344dba4e5c2469f003e5ba87"
+    },
+    "Module.pretty/PinHeader_1x03_P2.54mm_Vertical.kicad_mod": {
+      "revision": "X1",
+      "sha256": "d5d5131bbb880cf69cd263d024da17ff6aed67a330bc4af5e575c609cc83efbc"
+    },
+    "Module.pretty/PinHeader_1x04_P2.54mm_Vertical.kicad_mod": {
+      "revision": "X1",
+      "sha256": "3e7c608ea50cfe32d2c6112d1d9669e4ca45c6a15c944c03981c33e6393fd7ec"
+    },
+    "Module.pretty/PinHeader_2x03_P2.54mm_Vertical.kicad_mod": {
+      "revision": "X1",
+      "sha256": "88e451462b63227f8ad1fcc88115b8967a32693b3a125921c346d7eb3ff74cc3"
+    },
+    "Module.pretty/R_0603_1608Metric.kicad_mod": {
+      "revision": "X1",
+      "sha256": "dc8831ff095777badd66bb7853bd2091d04ba9ecaa5282b76fe980673973e269"
+    },
+    "Module.pretty/R_1206_3216Metric.kicad_mod": {
+      "revision": "X1",
+      "sha256": "0880f86aeed579d12b0a4bba3f20cbcb070fb901b39f84fefb40a3f13d2a7698"
+    },
+    "Module.pretty/VSSOP-10_3x3mm_P0.5mm.kicad_mod": {
+      "revision": "X1",
+      "sha256": "6eb9af1f6924b9f51c193e701ed25eed66ac53ba999dea772d050933753aed93"
+    },
+    "README.md": {
+      "revision": "X1",
+      "sha256": "098c6d77bca41f5e1ec3c4acfb1c5fb10564f908a3ef93fb4f8301debaae89af"
+    },
+    "check-assembly.py": {
+      "revision": "X1",
+      "sha256": "4a6221685cc2c37818893bcf851d98b48698256f86022294202093b6a3d2e1c6"
+    },
+    "fp-lib-table": {
+      "revision": "X1",
+      "sha256": "c6ebd7d9387688b1127110d90a90497de8a52f24076008839abbbadb79a56c39"
+    },
+    "hand-assembly.csv": {
+      "revision": "X1",
+      "sha256": "55f6b10a1f4e5f8d9c8ffb211b8e8caff7fde78ab5e8f03fe2cf8a41e5cb220f"
+    },
+    "hand-finish/JLCPCB_BOM.csv": {
+      "revision": "X1",
+      "sha256": "7b5b3f400e502b5c61df059b0137b68136b8d642e461c659fd75de58667c4912"
+    },
+    "hand-finish/JLCPCB_CPL.csv": {
+      "revision": "X1",
+      "sha256": "a6ca8ebab2bf1136828f60252447c7c39c5c6f16978c9f253c0fce5f04e99290"
+    },
+    "hand-finish/fit-by-hand.csv": {
+      "revision": "X1",
+      "sha256": "c18b4806740be49b1c72bbfab481b61a515cda950c3220623220d6506d1cdd5f"
+    },
+    "headphone-delay.patch": {
+      "revision": "X1",
+      "sha256": "897870d1e2abccf6f9a1547ecd80d0c1485e0a0b4d78614692dc4b9766e8734b"
+    },
+    "review/Ardor_Audio-drc.rpt": {
+      "revision": "X1",
+      "sha256": "1472a116f1d9449b7811f18783b770951de81a15d1f5db147a4570e274f41444"
+    },
+    "review/Ardor_Audio-erc.rpt": {
+      "revision": "X1",
+      "sha256": "ff2191da4e8af7d30b2ffd4f5fb86c46b459419387cfa69f6b45d4aff86e0efc"
+    },
+    "review/Ardor_Expression-drc.rpt": {
+      "revision": "X1",
+      "sha256": "cff5a40d0e2c7c9289552236f2f579960a862025746f89e7964fa774aebe22b3"
+    },
+    "review/Ardor_Expression-erc.rpt": {
+      "revision": "X1",
+      "sha256": "4b373ab406b177de230b88f197ad39673271fb0d0621778dfa74eb314ad45399"
+    },
+    "review/Ardor_Expression_THT-drc.rpt": {
+      "revision": "X1",
+      "sha256": "f8db4c44a3e7e3a4e40f2b830f7f71bdf9b7c4ed39e0b263728b939804cc5ceb"
+    },
+    "review/Ardor_Expression_THT-erc.rpt": {
+      "revision": "X1",
+      "sha256": "30eca97f75a1179f645ebf082d0fa135eb3fd2ba7d17f687980d4cd0b6e18cb3"
+    },
+    "review/Ardor_Headphones-drc.rpt": {
+      "revision": "X1",
+      "sha256": "15e81f8626c5d4a60f22cdf56f47cc67e1c595652402cbe90170da6846fd7fb1"
+    },
+    "review/Ardor_Headphones-erc.rpt": {
+      "revision": "X1",
+      "sha256": "0643171954024b4a172b11b0f0a9613bd5d36666cd7434b32cea7b5407206174"
+    },
+    "review/Ardor_Headphones_THT-drc.rpt": {
+      "revision": "X1",
+      "sha256": "e53ad302d47ca537703af987167f6e8873fdb5158dabe74b887e62de8057b7e3"
+    },
+    "review/Ardor_Headphones_THT-erc.rpt": {
+      "revision": "X1",
+      "sha256": "9f039945ff9844746efe0a96fb00a1757259f89f3475069d35707b63994137ce"
+    },
+    "review/Ardor_MIDI-drc.rpt": {
+      "revision": "X1",
+      "sha256": "f1ff611011bbe83686492164393536c73a7471eb40a80dbefd6d113ac7f20be3"
+    },
+    "review/Ardor_MIDI-erc.rpt": {
+      "revision": "X1",
+      "sha256": "f7f22bed5acffc0c63c7954271ff1ab8f9300291a942f58884de41de7ea3c507"
+    },
+    "review/Ardor_MIDI_THT-drc.rpt": {
+      "revision": "X1",
+      "sha256": "3c2a952bb656158140dc97412439a690ca6d3ce37bcf4975814501513896fbbd"
+    },
+    "review/Ardor_MIDI_THT-erc.rpt": {
+      "revision": "X1",
+      "sha256": "d848fa58709d255e1063a4f4b52cabbc87bfb73e80f2148f053877bcb14223c3"
+    },
+    "review/Ardor_X.pdf": {
+      "revision": "X1",
+      "sha256": "1e8486401fcc51206f3db310c99c32ca0cd8d9c00e069798aea1d7e800416d87"
+    },
+    "review/assembly.svg": {
+      "revision": "X1",
+      "sha256": "6f0da923a283920b337ef40ef49906ff77035d7130720267d2f269961afbe6b9"
+    },
+    "review/bottom.png": {
+      "revision": "X1",
+      "sha256": "9cf50b7b13d612cadf96ba7f2833300d1fe4722232323b55500b40a9360a28c1"
+    },
+    "review/catalogue.csv": {
+      "revision": "X1",
+      "sha256": "f709d8c0647f4cc5f58ba6dd145a0c188487fcdfd48ec0a2a9f5e7d9d12d37b9"
+    },
+    "review/cost.csv": {
+      "revision": "X1",
+      "sha256": "a61a7b8363daafbd8e2c3b712f5782f35e7826242d14b435e2c892ad46d9f653"
+    },
+    "review/drc.rpt": {
+      "revision": "X1",
+      "sha256": "37095c0f606763061bb7edea9d7202ce15268eeb0fcf1d98c95b72d413b72716"
+    },
+    "review/erc.rpt": {
+      "revision": "X1",
+      "sha256": "2f54e81211e3f32f1064bed6b39cfffec3bb2d8d47c95bb5edb16fd2fda76215"
+    },
+    "review/positions.csv": {
+      "revision": "X1",
+      "sha256": "8b1bf1d7bcd18ca8f7c8493e5b2ba6682a212ea07fe201cf4d7d70adc8240811"
+    },
+    "review/top.png": {
+      "revision": "X1",
+      "sha256": "3ac77a15bc5112dc6b2020521459e7f3edc932333acd8abb5c8685d661058a3b"
+    },
+    "sym-lib-table": {
+      "revision": "X1",
+      "sha256": "c0899a6f0f614e744efb6265f13c19d1bef16b7cc253465a9f631043e1010596"
+    }
+  },
+  "risks": [
+    "Pi stack and enclosure fit",
+    "Near-field coupling and return path measurements under ADC and UART activity",
+    "Supplier footprint rotation and exposed pad process",
+    "Component lifecycle and 3D model qualification"
+  ],
+  "approvals": {
+    "design_critical_substitution": "PENDING",
+    "assembly_placement": "PENDING",
+    "final_price": "PENDING",
+    "payment": "PENDING"
+  },
+  "approval_evidence": {
+    "design_critical_substitution": [],
+    "assembly_placement": [],
+    "final_price": [],
+    "payment": []
+  },
+  "manual_browser_edits_present": false,
+  "invalidation_log": []
+}

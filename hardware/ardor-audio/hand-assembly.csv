@@ -1,0 +1,4 @@
+Designator,Value,MPN,Footprint,Qty per board,Assembly,Notes
+J1,2 x 20 GPIO socket,PPPC202LFBN-RC,Connector_PinSocket_2.54mm:PinSocket_2x20_P2.54mm_Vertical,1,Hand solder,Fit from underside (B.Cu); tall stacking socket if stacking another board above
+J2,GUITAR IN,B2B-PH-K-S,Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical,1,Hand solder,Top side (F.Cu); 2-pin JST-PH vertical guitar input header
+J3,STEREO LINE,B3B-PH-K-S,Connector_JST:JST_PH_B3B-PH-K_1x03_P2.00mm_Vertical,1,Hand solder,Top side (F.Cu); 3-pin JST-PH vertical stereo line output header

@@ -219,6 +219,19 @@ IIO `name` attribute reports `ads1015` even when configured as an ADS1115).
 
 ## Audio Wiring
 
+### High-gain NAM and Codec Zero hiss
+
+High-gain NAM captures can make steady input noise audible even when the guitar
+volume is all the way down. The guitar buffer provides the high input impedance
+a passive pickup needs. Hiss can still come from the audio path after the buffer.
+A noise gate before NAM can quiet pauses. A USB audio interface with an
+instrument input is another option. Check that the interface exposes 48 kHz
+capture and playback on your build, and select its guitar input channel in Ardor.
+
+A builder reported less hiss with a USB interface on the same Pi 5 and preset.
+See the [Codec Zero noise investigation](codec-zero-noise.md) for what the test
+established, Pi 4 bench checks, and ADC/DAC alternatives.
+
 ```mermaid
 flowchart LR
   InJack["1/4 inch input jack"] --> Protection["Input protection"]
