@@ -2,6 +2,17 @@
 
 All notable changes are generated from Conventional Commit messages.
 
+## [0.1.64066298](https://github.com/balazsbencs/ardor/compare/v0.1.64047452...v0.1.64066298) (2026-12-31)
+
+### Bug Fixes
+
+* **release:** preserve CLAP staging and Pi voltage monitoring ([9c3c098](https://github.com/balazsbencs/ardor/commit/9c3c098fbef1eb5a7a29b0fdb7d1a36f4818b6c2))
+
+### Performance Improvements
+
+* **release:** prewarm Buildroot and reuse firmware toolchains ([be7c009](https://github.com/balazsbencs/ardor/commit/be7c009d8abd0e9dabcd9410a5084aa4230617f9))
+* **release:** trim Pi kernel, expand pre-kernel layer, and cache CMake/ccache ([59aa5d5](https://github.com/balazsbencs/ardor/commit/59aa5d58704c341b85a65f8e2ed32b3ffd851418))
+
 ## [0.1.64047452](https://github.com/balazsbencs/ardor/compare/v0.1.150...v0.1.64047452) (2026-12-31)
 
 ### Features
