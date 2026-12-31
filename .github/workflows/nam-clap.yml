@@ -62,11 +62,12 @@ jobs:
         env:
           CCACHE_DIR: ${{ github.workspace }}/.cache/ccache-nam-clap
         run: |
+          fetchcontent_args=$(python3 scripts/cmake-fetchcontent-args.py .cache/fetchcontent-nam plugins/nam-clap/CMakeLists.txt)
           fc_args=()
           while IFS= read -r line; do
             line=${line%$'\r'}
             [[ -n "$line" ]] && fc_args+=("$line")
-          done < <(python3 scripts/cmake-fetchcontent-args.py .cache/fetchcontent-nam plugins/nam-clap/CMakeLists.txt)
+          done <<< "$fetchcontent_args"
           launcher_args=()
           if [[ "$RUNNER_OS" == 'Linux' ]]; then
             if ! command -v ccache >/dev/null 2>&1; then
@@ -103,7 +104,6 @@ jobs:
           if [[ "$RUNNER_OS" == 'Linux' ]]; then
             ccache -s || true
           fi
-          python3 scripts/cmake-fetchcontent-args.py --clean-only .cache/fetchcontent-nam
       - name: Check models, automation, project recall, audio and native editor
         env:
           ARDOR_NAM_SCREENSHOTS: ${{ runner.temp }}/nam-clap-checks
@@ -172,6 +172,7 @@ jobs:
         run: |
           cmake --install build-nam-clap --prefix "$RUNNER_TEMP/ArdorNAM"
           printf '\nBuild: %s\nCommit: %s\n' "$ARDOR_NAM_VERSION" "$GITHUB_SHA" >> "$RUNNER_TEMP/ArdorNAM/README.md"
+          python3 scripts/cmake-fetchcontent-args.py --clean-only .cache/fetchcontent-nam
       - name: Verify and package Apple Silicon plugin
         if: runner.os == 'macOS'
         run: |
