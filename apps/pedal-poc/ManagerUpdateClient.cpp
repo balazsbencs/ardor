@@ -68,6 +68,8 @@ bool managerUpdateRequest(const std::string& method, const std::string& path,
     const auto json = nlohmann::json::parse(response.substr(headerEnd + 4));
     result.state = json.value("state", "idle");
     result.enabled = json.value("enabled", false);
+    result.betaEnabled = json.value("betaEnabled", false);
+    result.availablePrerelease = false;
     result.installedVersion = json.value("installedVersion", std::string{});
     result.baseVersion = json.value("baseVersion", std::string{});
     result.errorMessage = json.value("errorMessage", std::string{});
@@ -81,6 +83,7 @@ bool managerUpdateRequest(const std::string& method, const std::string& path,
     if (json.contains("available") && json["available"].is_object()) {
       const auto& available = json["available"];
       result.availableVersion = available.value("version", std::string{});
+      result.availablePrerelease = available.value("prerelease", false);
       result.bundleSize = available.value("bundleSize", std::uint64_t{0});
       result.reflashRequired = available.value("reflashRequired", false);
       result.incompatibility = available.value("incompatibility", std::string{});

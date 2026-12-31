@@ -1065,6 +1065,13 @@ int main(int argc, char** argv)
             return managerUpdateRequest("POST", "/api/system/update/install",
               nlohmann::json{{"version", version}}.dump(), status, error);
           },
+          [](bool enabled, ardor::DeviceUpdateStatus& status, std::string& error) {
+            return managerUpdateRequest("PUT", "/api/system/update/beta",
+              nlohmann::json{{"enabled", enabled}}.dump(), status, error);
+          },
+          [](ardor::DeviceUpdateStatus& status, std::string& error) {
+            return managerUpdateRequest("POST", "/api/system/reboot", "{}", status, error);
+          },
         });
         if (sceneLayerActive && activePreset.sceneSet) ardor::enterScenesMode(uiState);
         ui->build(lv_screen_active(), uiState);

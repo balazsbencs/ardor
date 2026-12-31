@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -40,6 +41,14 @@ func main() {
 	cfg.BuildCommit = info.BuildCommit
 	cfg.BaseSystemVersion = info.BaseVersion
 	cfg.UpdaterVersion = info.UpdaterVersion
+	// Enable the power control on the appliance image.
+	if runtime.GOOS == "linux" && runtime.GOARCH == "arm64" {
+		if _, err := os.Stat(cfg.BaseReleaseMetadata); err == nil {
+			if _, err := os.Stat("/sbin/reboot"); err == nil {
+				cfg.RebootExecutable = "/sbin/reboot"
+			}
+		}
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	go timesync.Run(ctx, log.Default())

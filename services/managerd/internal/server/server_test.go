@@ -666,3 +666,80 @@ func TestNestedNAMLibraryRoutes(t *testing.T) {
 		}
 	}
 }
+
+func TestPedalAdvancedSettings(t *testing.T) {
+	root := t.TempDir()
+	rebootPath := filepath.Join(root, "reboot")
+	marker := filepath.Join(root, "reboot-called")
+	if err := os.WriteFile(rebootPath, []byte(`#!/bin/sh
+> "$0-called"
+`), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	publicKey, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyPath := filepath.Join(root, "update.pub")
+	if err := os.WriteFile(keyPath, []byte(base64.StdEncoding.EncodeToString(publicKey)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	handler := New(config.Config{DataRoot: root, UpdatePublicKey: keyPath, RebootExecutable: rebootPath})
+	call := func(method, path, body, remote, origin string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, "http://127.0.0.1"+path, strings.NewReader(body))
+		req.RemoteAddr = remote
+		req.Header.Set("X-Ardor-Device-UI", "1")
+		req.Header.Set("Content-Type", "application/json")
+		if origin != "" {
+			req.Header.Set("Origin", origin)
+		}
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		return res
+	}
+	betaPath := "/api/system/update/beta"
+	if res := call(http.MethodPut, betaPath, `{"enabled":true}`, "192.0.2.4:1234", ""); res.Code != http.StatusForbidden {
+		t.Fatalf("LAN beta preference request was accepted: %d", res.Code)
+	}
+	if res := call(http.MethodPut, betaPath, `{}`, "127.0.0.1:1234", ""); res.Code != http.StatusBadRequest {
+		t.Fatalf("missing beta preference: %d %s", res.Code, res.Body)
+	}
+	if res := call(http.MethodPut, betaPath, `{"enabled":true}`, "127.0.0.1:1234", ""); res.Code != http.StatusOK ||
+		!strings.Contains(res.Body.String(), `"betaEnabled":true`) {
+		t.Fatalf("set beta preference: %d %s", res.Code, res.Body)
+	}
+	reboot := func(remote, origin string) *httptest.ResponseRecorder {
+		return call(http.MethodPost, "/api/system/reboot", "", remote, origin)
+	}
+	for _, res := range []*httptest.ResponseRecorder{
+		reboot("192.0.2.4:1234", ""), reboot("127.0.0.1:1234", "http://127.0.0.1"),
+	} {
+		if res.Code != http.StatusForbidden {
+			t.Fatalf("reboot request outside the pedal UI: %d", res.Code)
+		}
+	}
+	operationDir := filepath.Join(root, "system", "update")
+	if err := os.MkdirAll(operationDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	operationPath := filepath.Join(operationDir, "operation.json")
+	if err := os.WriteFile(operationPath, []byte(`{"state":"validating"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if res := reboot("127.0.0.1:1234", ""); res.Code != http.StatusConflict {
+		t.Fatalf("reboot during OTA: %d %s", res.Code, res.Body)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("reboot command ran during a rejected request: %v", err)
+	}
+	if err := os.WriteFile(operationPath, []byte(`{"state":"idle"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res := reboot("127.0.0.1:1234", "")
+	if res.Code != http.StatusAccepted || !strings.Contains(res.Body.String(), `"state":"rebooting"`) {
+		t.Fatalf("pedal reboot request: %d %s", res.Code, res.Body)
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Fatalf("reboot command did not run: %v", err)
+	}
+}

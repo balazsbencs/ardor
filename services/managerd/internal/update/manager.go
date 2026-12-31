@@ -15,6 +15,7 @@ import (
 type Status struct {
 	State            string     `json:"state"`
 	Enabled          bool       `json:"enabled"`
+	BetaEnabled      bool       `json:"-"`
 	InstalledVersion string     `json:"installedVersion"`
 	BaseVersion      string     `json:"baseVersion"`
 	UpdaterVersion   string     `json:"updaterVersion"`
@@ -27,6 +28,7 @@ type Status struct {
 type StatusResponse struct {
 	State            string             `json:"state"`
 	Enabled          bool               `json:"enabled"`
+	BetaEnabled      bool               `json:"betaEnabled"`
 	InstalledVersion string             `json:"installedVersion"`
 	BaseVersion      string             `json:"baseVersion"`
 	UpdaterVersion   string             `json:"updaterVersion"`
@@ -41,6 +43,7 @@ type SelectionResponse struct {
 	Tag             string `json:"tag"`
 	ReleaseURL      string `json:"releaseUrl"`
 	ReleaseNotes    string `json:"releaseNotes,omitempty"`
+	Prerelease      bool   `json:"prerelease"`
 	BundleSize      int64  `json:"bundleSize"`
 	ReflashRequired bool   `json:"reflashRequired"`
 	Incompatibility string `json:"incompatibility,omitempty"`
@@ -50,13 +53,16 @@ func PublicStatus(status Status) StatusResponse {
 	response := StatusResponse{
 		State: status.State, Enabled: status.Enabled, InstalledVersion: status.InstalledVersion,
 		BaseVersion: status.BaseVersion, UpdaterVersion: status.UpdaterVersion,
-		CheckedAt: status.CheckedAt, ErrorCode: status.ErrorCode, ErrorMessage: status.ErrorMessage,
+		BetaEnabled: status.BetaEnabled, CheckedAt: status.CheckedAt,
+		ErrorCode: status.ErrorCode, ErrorMessage: status.ErrorMessage,
 	}
 	if status.Available != nil {
+		version, _ := ParseVersion(status.Available.Version)
 		response.Available = &SelectionResponse{
 			Version: status.Available.Version, Tag: status.Available.Tag,
 			ReleaseURL: status.Available.ReleaseURL, ReleaseNotes: status.Available.ReleaseNotes,
-			BundleSize: status.Available.BundleSize, ReflashRequired: status.Available.ReflashRequired,
+			Prerelease: version.isBeta(), BundleSize: status.Available.BundleSize,
+			ReflashRequired: status.Available.ReflashRequired,
 			Incompatibility: status.Available.Incompatibility,
 		}
 	}
@@ -78,6 +84,7 @@ type Manager struct {
 	status            Status
 	publicKey         ed25519.PublicKey
 	statePath         string
+	preferencesPath   string
 	client            ReleaseClient
 	checking          bool
 	systemRoot        string
@@ -89,6 +96,7 @@ func NewManager(config ManagerConfig) *Manager {
 	systemRoot := stringDefault(config.SystemRoot, filepath.Join(config.DataRoot, "system"))
 	manager := &Manager{
 		statePath:         filepath.Join(systemRoot, "update", "operation.json"),
+		preferencesPath:   filepath.Join(systemRoot, "update", "beta-enabled.json"),
 		client:            config.ReleaseClient,
 		systemRoot:        systemRoot,
 		publicKeyPath:     config.PublicKeyPath,
@@ -97,6 +105,10 @@ func NewManager(config ManagerConfig) *Manager {
 			State: "idle", InstalledVersion: config.InstalledVersion,
 			BaseVersion: config.BaseVersion, UpdaterVersion: UpdaterVersion,
 		},
+	}
+	var betaEnabled bool
+	if readJSONFile(manager.preferencesPath, 1024, &betaEnabled) == nil {
+		manager.status.BetaEnabled = betaEnabled
 	}
 	publicKey, err := LoadPublicKey(config.PublicKeyPath)
 	if err != nil {
@@ -110,10 +122,61 @@ func NewManager(config ManagerConfig) *Manager {
 	return manager
 }
 
+func (manager *Manager) SetBetaEnabled(enabled bool) (Status, error) {
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	if !manager.checking {
+		manager.restoreStatus()
+	}
+	if !manager.status.Enabled || manager.busyLocked() {
+		return cloneStatus(manager.status), errors.New("update settings are unavailable during this operation")
+	}
+	if enabled != manager.status.BetaEnabled {
+		// Invalidate checked results before recording the new preference.
+		manager.status.State = "idle"
+		manager.status.Available = nil
+		manager.status.CheckedAt = nil
+		manager.status.ErrorCode = ""
+		manager.status.ErrorMessage = ""
+		if err := manager.persistLocked(); err != nil {
+			return cloneStatus(manager.status), err
+		}
+		if err := writeJSONAtomic(manager.preferencesPath, enabled, 0o600); err != nil {
+			return cloneStatus(manager.status), err
+		}
+		manager.status.BetaEnabled = enabled
+	}
+	return cloneStatus(manager.status), nil
+}
+
+func (manager *Manager) Reboot(reboot func() error) (Status, error) {
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	if !manager.checking {
+		manager.restoreStatus()
+	}
+	if manager.busyLocked() {
+		return cloneStatus(manager.status), errors.New("wait for the current operation before rebooting")
+	}
+	if err := reboot(); err != nil {
+		return cloneStatus(manager.status), err
+	}
+	manager.status.State = "rebooting"
+	return cloneStatus(manager.status), nil
+}
+
+func (manager *Manager) busyLocked() bool {
+	switch manager.status.State {
+	case "downloading", "verifying", "staged", "restarting", "validating", "rebooting":
+		return true
+	}
+	return manager.checking
+}
+
 func (manager *Manager) PrepareInstall(version string) (Status, func() error, error) {
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
-	if manager.status.State != "available" || manager.status.Available == nil {
+	if manager.busyLocked() || manager.status.State != "available" || manager.status.Available == nil {
 		return cloneStatus(manager.status), nil, errors.New("no checked update is available")
 	}
 	if version != manager.status.Available.Version {
@@ -168,16 +231,10 @@ func (manager *Manager) Check(ctx context.Context) (Status, error) {
 	if !manager.checking {
 		manager.restoreStatus()
 	}
-	switch manager.status.State {
-	case "downloading", "verifying", "staged", "restarting", "validating":
+	if manager.busyLocked() {
 		status := cloneStatus(manager.status)
 		manager.mu.Unlock()
-		return status, errors.New("an update installation is already running")
-	}
-	if manager.checking {
-		status := cloneStatus(manager.status)
-		manager.mu.Unlock()
-		return status, errors.New("an update check is already running")
+		return status, errors.New("another device operation is already running")
 	}
 	manager.checking = true
 	manager.status.State = "checking"
@@ -187,9 +244,10 @@ func (manager *Manager) Check(ctx context.Context) (Status, error) {
 	_ = manager.persistLocked()
 	installedVersion := manager.status.InstalledVersion
 	baseVersion := manager.status.BaseVersion
+	betaEnabled := manager.status.BetaEnabled
 	manager.mu.Unlock()
 
-	selection, err := manager.client.Discover(ctx, manager.publicKey, installedVersion, baseVersion)
+	selection, err := manager.client.discover(ctx, manager.publicKey, installedVersion, baseVersion, betaEnabled)
 	now := time.Now().UTC()
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
@@ -210,40 +268,13 @@ func (manager *Manager) Check(ctx context.Context) (Status, error) {
 }
 
 func (manager *Manager) persistLocked() error {
-	data, err := json.MarshalIndent(manager.status, "", "  ")
-	if err != nil {
-		return err
-	}
-	data = append(data, '\n')
-	directory := filepath.Dir(manager.statePath)
-	if err := os.MkdirAll(directory, 0o700); err != nil {
-		return err
-	}
-	temporary, err := os.CreateTemp(directory, ".operation-*.tmp")
-	if err != nil {
-		return err
-	}
-	temporaryPath := temporary.Name()
-	defer func() {
-		_ = temporary.Close()
-		_ = os.Remove(temporaryPath)
-	}()
-	if err := temporary.Chmod(0o600); err != nil {
-		return err
-	}
-	if _, err := temporary.Write(data); err != nil {
-		return err
-	}
-	if err := temporary.Sync(); err != nil {
-		return err
-	}
-	if err := temporary.Close(); err != nil {
-		return err
-	}
-	return os.Rename(temporaryPath, manager.statePath)
+	return writeJSONAtomic(manager.statePath, manager.status, 0o600)
 }
 
 func (manager *Manager) restoreStatus() {
+	if !manager.status.Enabled || manager.status.State == "rebooting" {
+		return
+	}
 	data, err := os.ReadFile(manager.statePath)
 	if err != nil || len(data) > 256<<10 {
 		return
@@ -258,6 +289,7 @@ func (manager *Manager) restoreStatus() {
 	stored.BaseVersion = manager.status.BaseVersion
 	stored.UpdaterVersion = manager.status.UpdaterVersion
 	stored.Enabled = true
+	stored.BetaEnabled = manager.status.BetaEnabled
 	if stored.State == "checking" {
 		stored.State = "idle"
 		stored.ErrorCode = "update_check_interrupted"

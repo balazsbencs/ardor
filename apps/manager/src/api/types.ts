@@ -54,6 +54,7 @@ export type UpdateSelection = {
   tag: string;
   releaseUrl: string;
   releaseNotes?: string;
+  prerelease?: boolean;
   bundleSize: number;
   reflashRequired: boolean;
   incompatibility?: string;

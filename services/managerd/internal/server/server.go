@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"slices"
@@ -382,6 +383,55 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 				log.Printf("start OTA updater: %v", err)
 			}
 		}()
+	})
+
+	mux.HandleFunc("PUT /api/system/update/beta", func(w http.ResponseWriter, r *http.Request) {
+		if !requireDeviceUI(w, r) {
+			return
+		}
+		var body struct {
+			Enabled *bool `json:"enabled"`
+		}
+		if !decodeLocalJSON(w, r, &body, 4<<10) {
+			return
+		}
+		if body.Enabled == nil {
+			writeError(w, http.StatusBadRequest, "invalid_beta_preference", "The enabled field is required")
+			return
+		}
+		status, err := updateManager.SetBetaEnabled(*body.Enabled)
+		if err != nil {
+			writeError(w, http.StatusConflict, "beta_preference_failed", err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, update.PublicStatus(status))
+	})
+
+	mux.HandleFunc("POST /api/system/reboot", func(w http.ResponseWriter, r *http.Request) {
+		if !requireDeviceUI(w, r) {
+			return
+		}
+		if cfg.RebootExecutable == "" {
+			writeError(w, http.StatusServiceUnavailable, "reboot_unavailable", "Reboot is unavailable on this system")
+			return
+		}
+		var commandErr error
+		status, err := updateManager.Reboot(func() error {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			commandErr = exec.CommandContext(ctx, cfg.RebootExecutable).Run()
+			return commandErr
+		})
+		if commandErr != nil {
+			log.Printf("reboot device: %v", commandErr)
+			writeError(w, http.StatusInternalServerError, "reboot_failed", "Could not reboot the pedal")
+			return
+		}
+		if err != nil {
+			writeError(w, http.StatusConflict, "reboot_rejected", err.Error())
+			return
+		}
+		writeJSON(w, http.StatusAccepted, update.PublicStatus(status))
 	})
 
 	mux.HandleFunc("GET /api/settings/wifi", func(w http.ResponseWriter, r *http.Request) {
@@ -963,6 +1013,16 @@ func authorizedUpdateClient(w http.ResponseWriter, r *http.Request, cfg config.C
 		return true
 	}
 	return authorized(w, r, cfg, authStore)
+}
+
+func requireDeviceUI(w http.ResponseWriter, r *http.Request) bool {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err == nil && net.ParseIP(host).IsLoopback() && r.Host == "127.0.0.1" &&
+		r.Header.Get("X-Ardor-Device-UI") == "1" && r.Header.Get("Origin") == "" {
+		return true
+	}
+	writeError(w, http.StatusForbidden, "device_ui_required", "Use the settings on the pedal")
+	return false
 }
 
 func authenticateRequest(r *http.Request, authStore *localauth.Store) (localauth.Account, bool) {

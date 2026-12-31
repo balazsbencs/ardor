@@ -29,6 +29,7 @@ type Config struct {
 	UpdatePublicKey             string
 	SystemRoot                  string
 	UpdaterExecutable           string
+	RebootExecutable            string
 	SoftwareVersion             string
 	BuildCommit                 string
 	BaseSystemVersion           string

@@ -12,7 +12,6 @@ concurrency:
 
 env:
   NODE_VERSION: '24'
-  OTA_MINIMUM_BASE_VERSION: '0.1.24'
 
 jobs:
   validate:
@@ -35,6 +34,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: read
     outputs:
       tag: ${{ steps.metadata.outputs.tag }}
       version: ${{ steps.metadata.outputs.version }}
@@ -51,12 +51,18 @@ jobs:
 
       - name: Calculate release metadata
         id: metadata
+        uses: ./.github/actions/device-release-version
+        with:
+          channel: stable
+
+      - name: Exclude device beta tags from the stable changelog
         shell: bash
         run: |
-          version="0.1.${GITHUB_RUN_NUMBER}"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=v$version" >> "$GITHUB_OUTPUT"
-          echo "short_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          while IFS= read -r tag; do
+            if [[ "$tag" =~ ^v0\.1\.([1-9][0-9]{6,})$ ]] && (( BASH_REMATCH[1] % 2 == 1 )); then
+              git tag -d "$tag"
+            fi
+          done < <(git tag --list 'v0.1.*')
 
       - name: Generate the conventional changelog
         env:
@@ -112,7 +118,12 @@ jobs:
           RELEASE_VERSION: ${{ steps.metadata.outputs.version }}
         shell: bash
         run: |
-          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+          if existing_commit=$(gh release view "$RELEASE_TAG" --json targetCommitish --jq .targetCommitish); then
+            if [[ "$existing_commit" != "$GITHUB_SHA" ]]; then
+              echo '::error::This release tag belongs to a different commit. Start a new run.'
+              exit 1
+            fi
+          else
             gh release create "$RELEASE_TAG" \
               --target "$GITHUB_SHA" \
               --title "Ardor $RELEASE_VERSION" \
@@ -212,264 +223,17 @@ jobs:
       runners: '["ubuntu-24.04"]'
 
   firmware:
-    name: Build Raspberry Pi image
-    needs:
-      - prepare
-    runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    name: Build signed device firmware
+    needs: prepare
+    uses: ./.github/workflows/release-firmware.yml
     permissions:
       contents: write
       packages: write
-    env:
-      ARDOR_BUILDROOT_DL_DIR: ${{ github.workspace }}/.cache/buildroot-dl
-      ARDOR_OUTPUT_IMAGE: ${{ github.workspace }}/.cache/firmware/ardor-pedal.img
-      ARDOR_CACHED_IMAGE: ${{ github.workspace }}/.cache/firmware/ardor-pedal.img.gz
-      ARDOR_RELEASE_IMAGE: ${{ github.workspace }}/artifacts/ardor-pedal-${{ needs.prepare.outputs.version }}.img.gz
-      ARDOR_OUTPUT_PAYLOAD_DIR: ${{ github.workspace }}/.cache/firmware/payload
-      ARDOR_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
-      ARDOR_RELEASE_COMMIT: ${{ github.sha }}
-      ARDOR_UPDATE_PUBLIC_KEY_BASE64: ${{ vars.ARDOR_OTA_PUBLIC_KEY_BASE64 }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: apps/manager/package-lock.json
-
-      - name: Build the device-hosted Manager
-        working-directory: apps/manager
-        run: |
-          npm ci
-          npm run build:device
-
-      - name: Require OTA signing configuration
-        env:
-          OTA_PRIVATE_KEY: ${{ secrets.ARDOR_OTA_PRIVATE_KEY_BASE64 }}
-        shell: bash
-        run: |
-          test -n "$ARDOR_UPDATE_PUBLIC_KEY_BASE64" || {
-            echo '::error::Repository variable ARDOR_OTA_PUBLIC_KEY_BASE64 is required.'
-            exit 1
-          }
-          test -n "$OTA_PRIVATE_KEY" || {
-            echo '::error::Repository secret ARDOR_OTA_PRIVATE_KEY_BASE64 is required.'
-            exit 1
-          }
-
-      - name: Calculate firmware input hash
-        id: firmware-inputs
-        shell: bash
-        run: |
-          firmware_hash=$(
-            git ls-files -z -- \
-              CMakeLists.txt \
-              lv_conf.h \
-              cmake \
-              rust \
-              src \
-              third_party \
-              apps/ardor-splash \
-              apps/audio-probe \
-              apps/pedal-poc \
-              apps/manager \
-              services/managerd \
-              ':(glob,exclude)services/managerd/**/*_test.go' \
-              ':(glob,exclude)services/managerd/internal/webui/dist/**' \
-              buildroot \
-              scripts/build-buildroot-base.sh \
-              scripts/build-image.sh \
-              scripts/build-image-in-container.sh \
-              | sort -z \
-              | xargs -0 sha256sum \
-              | sha256sum \
-              | cut -d ' ' -f 1
-          )
-          generated_ui_hash=$(find services/managerd/internal/webui/dist -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d ' ' -f 1)
-          firmware_hash=$(printf '%s%s' "$firmware_hash" "$generated_ui_hash" | sha256sum | cut -d ' ' -f 1)
-          firmware_hash=$(printf '%s%s' "$firmware_hash" "$ARDOR_UPDATE_PUBLIC_KEY_BASE64" | sha256sum | cut -d ' ' -f 1)
-          echo "hash=$firmware_hash" >> "$GITHUB_OUTPUT"
-
-      - name: Calculate Buildroot base image hash
-        id: base-inputs
-        shell: bash
-        run: |
-          base_files_hash=$(
-            git ls-files -z -- \
-              buildroot/buildroot-version.env \
-              buildroot/external/configs \
-              buildroot/external/board/ardor-pedal/patches \
-              buildroot/external/board/ardor-pedal/setup-defconfig.sh \
-              buildroot/external/external.mk \
-              buildroot/external/package/ardor-pedal/Config.in \
-              buildroot/external/package/ardor-managerd/Config.in \
-              scripts/build-buildroot-base.sh \
-              scripts/build-image-in-container.sh \
-              | sort -z \
-              | xargs -0 sha256sum \
-              | sha256sum \
-              | cut -d ' ' -f 1
-          )
-          pkg_deps=$(grep -h '_DEPENDENCIES' buildroot/external/package/*/*.mk | LC_ALL=C sort)
-          rust_msrv=$(grep -E '^rust-version[[:space:]]*=' rust/nam-bridge/Cargo.toml || true)
-          base_hash=$(printf '%s\n%s\n%s\n' "$base_files_hash" "$pkg_deps" "$rust_msrv" | sha256sum | cut -d ' ' -f 1)
-          owner=$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
-          base_image="ghcr.io/${owner}/ardor-buildroot-base:amd64-${base_hash::16}"
-          echo "hash=$base_hash" >> "$GITHUB_OUTPUT"
-          echo "image=$base_image" >> "$GITHUB_OUTPUT"
-
-      - name: Restore completed firmware image
-        id: firmware-image-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .cache/firmware/ardor-pedal.img.gz
-            .cache/firmware/payload
-          key: firmware-image-v2-${{ needs.prepare.outputs.version }}-${{ steps.firmware-inputs.outputs.hash }}
-
-      - name: Check GHCR Buildroot base image
-        id: base-image
-        if: steps.firmware-image-cache.outputs.cache-hit != 'true'
-        env:
-          BASE_IMAGE: ${{ steps.base-inputs.outputs.image }}
-          GHCR_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          if docker manifest inspect "$BASE_IMAGE" >/dev/null 2>&1; then
-            echo "hit=true" >> "$GITHUB_OUTPUT"
-            echo "Reusing Buildroot base image: $BASE_IMAGE"
-          else
-            echo "hit=false" >> "$GITHUB_OUTPUT"
-            echo "Buildroot base image not found; will build: $BASE_IMAGE"
-          fi
-
-      - name: Cache Buildroot downloads
-        if: steps.firmware-image-cache.outputs.cache-hit != 'true' && steps.base-image.outputs.hit != 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/buildroot-dl
-          key: buildroot-dl-${{ hashFiles('buildroot/buildroot-version.env', 'buildroot/external/configs/raspberrypi4_ardor_pedal_defconfig') }}
-          restore-keys: |
-            buildroot-dl-
-
-      - name: Build and publish Buildroot base image
-        if: steps.firmware-image-cache.outputs.cache-hit != 'true' && steps.base-image.outputs.hit != 'true'
-        env:
-          BASE_IMAGE: ${{ steps.base-inputs.outputs.image }}
-        shell: bash
-        run: |
-          ./scripts/build-buildroot-base.sh "$BASE_IMAGE"
-          if ! docker push "$BASE_IMAGE"; then
-            echo "::warning::Could not push $BASE_IMAGE to GHCR; continuing with the local base image."
-          fi
-
-      - name: Cache CMake FetchContent sources
-        if: steps.firmware-image-cache.outputs.cache-hit != 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/fetchcontent
-          key: fetchcontent-v1-${{ hashFiles('CMakeLists.txt') }}
-          restore-keys: |
-            fetchcontent-v1-
-
-      - name: Cache Rust NAM build
-        if: steps.firmware-image-cache.outputs.cache-hit != 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/rust
-          key: rust-nam-v1-${{ steps.base-inputs.outputs.hash }}-${{ hashFiles('rust/nam-bridge/Cargo.lock') }}
-          restore-keys: |
-            rust-nam-v1-${{ steps.base-inputs.outputs.hash }}-
-
-      - name: Cache ardor-pedal compiler objects
-        if: steps.firmware-image-cache.outputs.cache-hit != 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/ccache
-          key: ardor-pedal-ccache-v1-${{ steps.base-inputs.outputs.hash }}-${{ github.sha }}
-          restore-keys: |
-            ardor-pedal-ccache-v1-${{ steps.base-inputs.outputs.hash }}-
-
-      - name: Build the SD-card image
-        if: steps.firmware-image-cache.outputs.cache-hit != 'true'
-        env:
-          ARDOR_DOCKER_IMAGE: ${{ steps.base-inputs.outputs.image }}
-          ARDOR_BUILDROOT_VOLUME: none
-          ARDOR_FETCHCONTENT_DIR: ${{ github.workspace }}/.cache/fetchcontent
-          ARDOR_RUST_CACHE_DIR: ${{ github.workspace }}/.cache/rust
-          ARDOR_CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
-        run: ./scripts/build-image.sh
-
-      - name: Compress the image
-        if: steps.firmware-image-cache.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          if command -v pigz >/dev/null 2>&1; then
-            pigz -9 "$ARDOR_OUTPUT_IMAGE"
-          else
-            gzip -9 "$ARDOR_OUTPUT_IMAGE"
-          fi
-
-      - name: Stage the release firmware
-        shell: bash
-        run: |
-          mkdir -p "$(dirname "$ARDOR_RELEASE_IMAGE")"
-          cp "$ARDOR_CACHED_IMAGE" "$ARDOR_RELEASE_IMAGE"
-          sha256sum "$ARDOR_RELEASE_IMAGE" > "$ARDOR_RELEASE_IMAGE.sha256"
-
-      - name: Set up Go for OTA packaging
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: services/managerd/go.mod
-          cache: false
-
-      - name: Build and sign the device OTA bundle
-        working-directory: services/managerd
-        env:
-          ARDOR_OTA_PRIVATE_KEY_BASE64: ${{ secrets.ARDOR_OTA_PRIVATE_KEY_BASE64 }}
-        run: |
-          go run ./cmd/ardor-ota-tool bundle \
-            -version '${{ needs.prepare.outputs.version }}' \
-            -commit '${{ github.sha }}' \
-            -minimum-base '${{ env.OTA_MINIMUM_BASE_VERSION }}' \
-            -pedal '${{ env.ARDOR_OUTPUT_PAYLOAD_DIR }}/ardor-pedal' \
-            -managerd '${{ env.ARDOR_OUTPUT_PAYLOAD_DIR }}/ardor-managerd' \
-            -output '${{ github.workspace }}/artifacts'
-
-      - name: Validate OTA release artifacts
-        shell: bash
-        run: |
-          prefix="artifacts/ardor-device-${{ needs.prepare.outputs.version }}-linux-aarch64"
-          test -s "$prefix.tar.gz"
-          test -s "$prefix.manifest.json"
-          test -s "$prefix.manifest.sig"
-          (
-            cd services/managerd
-            go run ./cmd/ardor-ota-tool verify \
-              -bundle "../../$prefix.tar.gz" \
-              -manifest "../../$prefix.manifest.json" \
-              -signature "../../$prefix.manifest.sig"
-          )
-          file "$ARDOR_OUTPUT_PAYLOAD_DIR/ardor-pedal" | grep -q 'ELF 64-bit.*ARM aarch64'
-          file "$ARDOR_OUTPUT_PAYLOAD_DIR/ardor-managerd" | grep -q 'ELF 64-bit.*ARM aarch64'
-          file "$ARDOR_OUTPUT_PAYLOAD_DIR/ardor-updater" | grep -q 'ELF 64-bit.*ARM aarch64'
-
-      - name: Upload firmware to the draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
-        shell: bash
-        run: |
-          gh release upload "$RELEASE_TAG" \
-            "$ARDOR_RELEASE_IMAGE" \
-            "$ARDOR_RELEASE_IMAGE.sha256" \
-            artifacts/ardor-device-${{ needs.prepare.outputs.version }}-linux-aarch64.tar.gz \
-            artifacts/ardor-device-${{ needs.prepare.outputs.version }}-linux-aarch64.manifest.json \
-            artifacts/ardor-device-${{ needs.prepare.outputs.version }}-linux-aarch64.manifest.sig \
-            --clobber
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      tag: ${{ needs.prepare.outputs.tag }}
+    secrets:
+      ARDOR_OTA_PRIVATE_KEY_BASE64: ${{ secrets.ARDOR_OTA_PRIVATE_KEY_BASE64 }}
 
   publish:
     name: Publish release

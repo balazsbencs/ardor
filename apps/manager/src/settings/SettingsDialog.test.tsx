@@ -58,7 +58,7 @@ describe("global settings", () => {
       baseVersion: "0.1.54", updaterVersion: "0.1.54",
       available: {
         version: "0.1.131", tag: "v0.1.131", releaseUrl: "https://example.com/release",
-        bundleSize: 1024, reflashRequired: false,
+        bundleSize: 1024, reflashRequired: false, prerelease: true,
       },
     };
     const getUpdateStatus = vi.fn<() => Promise<UpdateStatus>>()
@@ -75,6 +75,7 @@ describe("global settings", () => {
     renderWithProviders(<SettingsDialog open onOpenChange={onOpenChange} palette="slate" onPaletteChange={() => {}} />);
 
     await user.click(screen.getByRole("button", { name: "Updates" }));
+    expect(await screen.findByText("Ardor 0.1.131 Beta")).toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Install & restart" }));
 
     expect(installUpdate).toHaveBeenCalledWith("0.1.131");

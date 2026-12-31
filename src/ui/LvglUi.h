@@ -48,6 +48,8 @@ struct UiEventContext {
 struct DeviceUpdateStatus {
   std::string state = "idle";
   bool enabled = false;
+  bool betaEnabled = false;
+  bool availablePrerelease = false;
   std::string installedVersion;
   std::string baseVersion;
   std::string availableVersion;
@@ -101,6 +103,8 @@ struct UiActions {
   std::function<bool(DeviceUpdateStatus&, std::string&)> readUpdateStatus;
   std::function<bool(DeviceUpdateStatus&, std::string&)> checkForUpdate;
   std::function<bool(const std::string&, DeviceUpdateStatus&, std::string&)> installUpdate;
+  std::function<bool(bool, DeviceUpdateStatus&, std::string&)> setBetaEnabled;
+  std::function<bool(DeviceUpdateStatus&, std::string&)> rebootDevice;
   std::function<void(std::size_t)> selectScene;
   std::function<void(bool)> setSceneLayer;
   std::function<bool(std::size_t, float)> updateSceneTarget;
@@ -247,6 +251,8 @@ public:
   void captureExpressionEndpoint(UiState& state, bool heel);
   void checkForUpdate(UiState& state);
   void installUpdate(UiState& state);
+  void toggleBetaBuilds();
+  void rebootDevice();
   void openPresetNameEditor(UiState& state);
   void openSceneNameEditor(UiState& state);
   void savePresetName(UiState& state);
@@ -362,6 +368,7 @@ private:
   lv_obj_t* updatePhaseLabel_ = nullptr;
   DeviceUpdateStatus updateStatus_;
   bool updateInstallArmed_ = false;
+  bool rebootArmed_ = false;
   lv_obj_t* masterVolumeLabel_ = nullptr;
   lv_obj_t* masterVolumeScaleFill_ = nullptr;
   lv_obj_t* bankDownButton_ = nullptr;
