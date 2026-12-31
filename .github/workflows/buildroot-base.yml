@@ -1,0 +1,38 @@
+name: Warm Buildroot base image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'buildroot/**'
+      - 'scripts/build-buildroot-base.sh'
+      - 'scripts/build-image-in-container.sh'
+      - 'rust/nam-bridge/Cargo.toml'
+      - '.github/actions/buildroot-base/action.yml'
+      - '.github/workflows/buildroot-base.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: buildroot-base-main
+  cancel-in-progress: false
+
+jobs:
+  warm:
+    name: Warm Buildroot base cache
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/buildroot-base
+        id: base
+      - name: Verify the base image is available for releases
+        env:
+          BASE_IMAGE: ${{ steps.base.outputs.image }}
+        run: docker manifest inspect "$BASE_IMAGE" > /dev/null

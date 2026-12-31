@@ -158,9 +158,12 @@ gh workflow run release-macos.yml --ref v0.1.123
 The Buildroot base system (cross-toolchain, Linux 6.18 kernel, and base rootfs
 packages) is published to GHCR (`ghcr.io/<owner>/ardor-buildroot-base`) keyed by
 a content hash of the Buildroot version, defconfig/kernel fragments, patches,
-package dependencies, and container scripts. Releases whose base inputs have not
-changed pull this pre-built base image and rebuild only `ardor-pedal`,
-`ardor-managerd`, and the final SD-card image.
+package dependencies, and container scripts. **Warm Buildroot base image** runs
+after relevant pushes to `main` and can also be started manually on `main`.
+Stable and beta releases pull the prepared base and rebuild `ardor-pedal`,
+`ardor-managerd`, and the final SD-card image. Releases build the base themselves
+if it is missing. A separate GHCR layer supplies the C/C++, Go, and Rust
+toolchains, so changing only the Linux configuration fragment reuses them.
 
 The compressed Raspberry Pi image is cached by a content hash of its Buildroot
 configuration, build scripts, pedal sources, third-party headers, embedded app
