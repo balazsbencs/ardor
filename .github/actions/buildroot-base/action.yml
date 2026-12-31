@@ -1,0 +1,103 @@
+name: Ensure Buildroot base image
+description: Reuse or build the Raspberry Pi base image and its toolchain layer
+
+outputs:
+  image:
+    description: Buildroot base image reference
+    value: ${{ steps.inputs.outputs.image }}
+  toolchain-hash:
+    description: Cache key for binaries compiled with the Buildroot toolchain
+    value: ${{ steps.inputs.outputs.toolchain-hash }}
+
+runs:
+  using: composite
+  steps:
+    - name: Calculate Buildroot image hashes
+      id: inputs
+      shell: bash
+      run: |
+        # The toolchain is built with the selected kernel headers. Only the
+        # Linux runtime configuration fragment can change between layers.
+        kernel_fragment=buildroot/external/configs/linux-ardor.fragment
+        toolchain_files_hash=$(
+          git ls-files -z -- \
+            buildroot/buildroot-version.env \
+            buildroot/external/Config.in \
+            buildroot/external/external.desc \
+            buildroot/external/external.mk \
+            buildroot/external/configs \
+            buildroot/external/board/ardor-pedal/config.txt \
+            buildroot/external/board/ardor-pedal/patches \
+            buildroot/external/board/ardor-pedal/setup-defconfig.sh \
+            ':(glob)buildroot/external/package/*/Config.in' \
+            scripts/build-buildroot-base.sh \
+            scripts/build-image-in-container.sh \
+            ":(exclude)$kernel_fragment" \
+            | sort -z \
+            | xargs -0 sha256sum \
+            | sha256sum \
+            | cut -d ' ' -f 1
+        )
+        pkg_deps=$(grep -h '_DEPENDENCIES' buildroot/external/package/*/*.mk | LC_ALL=C sort)
+        rust_msrv=$(grep -E '^rust-version[[:space:]]*=' rust/nam-bridge/Cargo.toml || true)
+        toolchain_hash=$(printf '%s\n%s\n%s\n' "$toolchain_files_hash" "$pkg_deps" "$rust_msrv" | sha256sum | cut -d ' ' -f 1)
+        kernel_hash=$(sha256sum "$kernel_fragment" | cut -d ' ' -f 1)
+        base_hash=$(printf '%s\n%s\n' "$toolchain_hash" "$kernel_hash" | sha256sum | cut -d ' ' -f 1)
+        registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ardor-buildroot-base"
+        echo "image=$registry:amd64-${base_hash::16}" >> "$GITHUB_OUTPUT"
+        echo "toolchain-image=$registry:toolchain-amd64-${toolchain_hash::16}" >> "$GITHUB_OUTPUT"
+        echo "toolchain-hash=$toolchain_hash" >> "$GITHUB_OUTPUT"
+
+    - name: Check GHCR for the Buildroot base image
+      id: registry
+      env:
+        BASE_IMAGE: ${{ steps.inputs.outputs.image }}
+        GHCR_TOKEN: ${{ github.token }}
+      shell: bash
+      run: |
+        printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        if docker manifest inspect "$BASE_IMAGE" >/dev/null 2>&1; then
+          echo "hit=true" >> "$GITHUB_OUTPUT"
+          echo "Reusing Buildroot base image: $BASE_IMAGE"
+        else
+          echo "hit=false" >> "$GITHUB_OUTPUT"
+          echo "Buildroot base image cache miss: $BASE_IMAGE"
+        fi
+
+    - name: Cache Buildroot downloads
+      if: steps.registry.outputs.hit != 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .cache/buildroot-dl
+        key: buildroot-dl-${{ hashFiles('buildroot/buildroot-version.env', 'buildroot/external/configs/raspberrypi4_ardor_pedal_defconfig') }}
+        restore-keys: |
+          buildroot-dl-
+
+    - name: Ensure the Buildroot toolchain image
+      if: steps.registry.outputs.hit != 'true'
+      env:
+        TOOLCHAIN_IMAGE: ${{ steps.inputs.outputs.toolchain-image }}
+        ARDOR_BUILDROOT_DL_DIR: ${{ github.workspace }}/.cache/buildroot-dl
+      shell: bash
+      run: |
+        if docker pull "$TOOLCHAIN_IMAGE"; then
+          echo "Reusing Buildroot toolchain image: $TOOLCHAIN_IMAGE"
+        else
+          ./scripts/build-buildroot-base.sh --toolchain-only "$TOOLCHAIN_IMAGE"
+          if ! docker push "$TOOLCHAIN_IMAGE"; then
+            echo "::warning::Could not publish $TOOLCHAIN_IMAGE to GHCR. Using the local image."
+          fi
+        fi
+
+    - name: Build and publish the Buildroot base image
+      if: steps.registry.outputs.hit != 'true'
+      env:
+        BASE_IMAGE: ${{ steps.inputs.outputs.image }}
+        ARDOR_BASE_DOCKER_IMAGE: ${{ steps.inputs.outputs.toolchain-image }}
+        ARDOR_BUILDROOT_DL_DIR: ${{ github.workspace }}/.cache/buildroot-dl
+      shell: bash
+      run: |
+        ./scripts/build-buildroot-base.sh "$BASE_IMAGE"
+        if ! docker push "$BASE_IMAGE"; then
+          echo "::warning::Could not publish $BASE_IMAGE to GHCR. Using the local image."
+        fi

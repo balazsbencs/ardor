@@ -97,34 +97,6 @@ jobs:
           firmware_hash=$(printf '%s%s' "$firmware_hash" "$ARDOR_UPDATE_PUBLIC_KEY_BASE64" | sha256sum | cut -d ' ' -f 1)
           echo "hash=$firmware_hash" >> "$GITHUB_OUTPUT"
 
-      - name: Calculate Buildroot base image hash
-        id: base-inputs
-        shell: bash
-        run: |
-          base_files_hash=$(
-            git ls-files -z -- \
-              buildroot/buildroot-version.env \
-              buildroot/external/configs \
-              buildroot/external/board/ardor-pedal/patches \
-              buildroot/external/board/ardor-pedal/setup-defconfig.sh \
-              buildroot/external/external.mk \
-              buildroot/external/package/ardor-pedal/Config.in \
-              buildroot/external/package/ardor-managerd/Config.in \
-              scripts/build-buildroot-base.sh \
-              scripts/build-image-in-container.sh \
-              | sort -z \
-              | xargs -0 sha256sum \
-              | sha256sum \
-              | cut -d ' ' -f 1
-          )
-          pkg_deps=$(grep -h '_DEPENDENCIES' buildroot/external/package/*/*.mk | LC_ALL=C sort)
-          rust_msrv=$(grep -E '^rust-version[[:space:]]*=' rust/nam-bridge/Cargo.toml || true)
-          base_hash=$(printf '%s\n%s\n%s\n' "$base_files_hash" "$pkg_deps" "$rust_msrv" | sha256sum | cut -d ' ' -f 1)
-          owner=$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
-          base_image="ghcr.io/${owner}/ardor-buildroot-base:amd64-${base_hash::16}"
-          echo "hash=$base_hash" >> "$GITHUB_OUTPUT"
-          echo "image=$base_image" >> "$GITHUB_OUTPUT"
-
       - name: Restore completed firmware image
         id: firmware-image-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -134,42 +106,10 @@ jobs:
             .cache/firmware/payload
           key: firmware-image-v2-${{ inputs.version }}-${{ steps.firmware-inputs.outputs.hash }}
 
-      - name: Check GHCR Buildroot base image
-        id: base-image
+      - name: Ensure the Buildroot base image
+        id: buildroot
         if: steps.firmware-image-cache.outputs.cache-hit != 'true'
-        env:
-          BASE_IMAGE: ${{ steps.base-inputs.outputs.image }}
-          GHCR_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          if docker manifest inspect "$BASE_IMAGE" >/dev/null 2>&1; then
-            echo "hit=true" >> "$GITHUB_OUTPUT"
-            echo "Reusing Buildroot base image: $BASE_IMAGE"
-          else
-            echo "hit=false" >> "$GITHUB_OUTPUT"
-            echo "Buildroot base image not found; will build: $BASE_IMAGE"
-          fi
-
-      - name: Cache Buildroot downloads
-        if: steps.firmware-image-cache.outputs.cache-hit != 'true' && steps.base-image.outputs.hit != 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/buildroot-dl
-          key: buildroot-dl-${{ hashFiles('buildroot/buildroot-version.env', 'buildroot/external/configs/raspberrypi4_ardor_pedal_defconfig') }}
-          restore-keys: |
-            buildroot-dl-
-
-      - name: Build and publish Buildroot base image
-        if: steps.firmware-image-cache.outputs.cache-hit != 'true' && steps.base-image.outputs.hit != 'true'
-        env:
-          BASE_IMAGE: ${{ steps.base-inputs.outputs.image }}
-        shell: bash
-        run: |
-          ./scripts/build-buildroot-base.sh "$BASE_IMAGE"
-          if ! docker push "$BASE_IMAGE"; then
-            echo "::warning::Could not push $BASE_IMAGE to GHCR; continuing with the local base image."
-          fi
+        uses: ./.github/actions/buildroot-base
 
       - name: Cache CMake FetchContent sources
         if: steps.firmware-image-cache.outputs.cache-hit != 'true'
@@ -185,23 +125,23 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/rust
-          key: rust-nam-v1-${{ steps.base-inputs.outputs.hash }}-${{ hashFiles('rust/nam-bridge/Cargo.lock') }}
+          key: rust-nam-v1-${{ steps.buildroot.outputs.toolchain-hash }}-${{ hashFiles('rust/nam-bridge/Cargo.lock') }}
           restore-keys: |
-            rust-nam-v1-${{ steps.base-inputs.outputs.hash }}-
+            rust-nam-v1-${{ steps.buildroot.outputs.toolchain-hash }}-
 
       - name: Cache ardor-pedal compiler objects
         if: steps.firmware-image-cache.outputs.cache-hit != 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/ccache
-          key: ardor-pedal-ccache-v1-${{ steps.base-inputs.outputs.hash }}-${{ github.sha }}
+          key: ardor-pedal-ccache-v1-${{ steps.buildroot.outputs.toolchain-hash }}-${{ github.sha }}
           restore-keys: |
-            ardor-pedal-ccache-v1-${{ steps.base-inputs.outputs.hash }}-
+            ardor-pedal-ccache-v1-${{ steps.buildroot.outputs.toolchain-hash }}-
 
       - name: Build the SD-card image
         if: steps.firmware-image-cache.outputs.cache-hit != 'true'
         env:
-          ARDOR_DOCKER_IMAGE: ${{ steps.base-inputs.outputs.image }}
+          ARDOR_DOCKER_IMAGE: ${{ steps.buildroot.outputs.image }}
           ARDOR_BUILDROOT_VOLUME: none
           ARDOR_FETCHCONTENT_DIR: ${{ github.workspace }}/.cache/fetchcontent
           ARDOR_RUST_CACHE_DIR: ${{ github.workspace }}/.cache/rust

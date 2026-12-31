@@ -28,11 +28,15 @@ version_file=/ardor/buildroot/buildroot-version.env
 : "${ARDOR_BUILD_JOBS:?ARDOR_BUILD_JOBS is required}"
 
 base_only=${ARDOR_BUILD_BASE_ONLY:-0}
-if [ "$base_only" != "1" ]; then
-  : "${ARDOR_HOST_UID:?ARDOR_HOST_UID is required}"
-  : "${ARDOR_HOST_GID:?ARDOR_HOST_GID is required}"
-  : "${ARDOR_STAGING_IMAGE:?ARDOR_STAGING_IMAGE is required}"
-fi
+case "$base_only" in
+  0)
+    : "${ARDOR_HOST_UID:?ARDOR_HOST_UID is required}"
+    : "${ARDOR_HOST_GID:?ARDOR_HOST_GID is required}"
+    : "${ARDOR_STAGING_IMAGE:?ARDOR_STAGING_IMAGE is required}"
+    ;;
+  1|toolchain) ;;
+  *) die "unknown Buildroot build mode: $base_only" ;;
+esac
 
 cleanup_cache_ownership() {
   if [ -n "${ARDOR_FETCHCONTENT_BASE_DIR:-}" ] && [ -d "$ARDOR_FETCHCONTENT_BASE_DIR" ]; then
@@ -58,7 +62,7 @@ if [ ! -f "$deps_marker" ] || [ "$(cat "$deps_marker")" != "$builder_packages" ]
   apt-get update -qq
   # shellcheck disable=SC2086
   apt-get install -y -qq $builder_packages > /dev/null
-  if [ "$base_only" = "1" ]; then
+  if [ "$base_only" != "0" ]; then
     rm -rf /var/lib/apt/lists/*
   fi
   printf '%s\n' "$builder_packages" > "$deps_marker"
@@ -144,34 +148,40 @@ require_config '# BR2_TARGET_GENERIC_REMOUNT_ROOTFS_RW is not set'
 require_config 'BR2_LINUX_KERNEL_CUSTOM_TARBALL_LOCATION="$(call github,raspberrypi,linux,256d6b4bc33527fae9967773b2a0d3b92e1bd000)/linux-256d6b4bc33527fae9967773b2a0d3b92e1bd000.tar.gz"'
 require_config 'BR2_ROOTFS_POST_IMAGE_SCRIPT="$(BR2_EXTERNAL_ARDOR_PEDAL_PATH)/board/ardor-pedal/post-image.sh"'
 
-# Buildroot stamps its patch step. Invalidate the cached kernel tree when
-# the Ardor kernel patches or configuration fragment change.
-kernel_dir=output/build/linux-custom
-kernel_inputs=$(sha256sum "$external"/board/ardor-pedal/patches/linux/*.patch \
-  "$external/configs/linux-ardor.fragment")
-kernel_stamp="$kernel_dir/.ardor-kernel-inputs"
-if [ ! -f "$kernel_stamp" ] || [ "$(cat "$kernel_stamp")" != "$kernel_inputs" ]; then
-  make linux-dirclean BR2_EXTERNAL="$external"
-  make linux-patch BR2_EXTERNAL="$external"
-  printf '%s\n' "$kernel_inputs" > "$kernel_stamp"
+if [ "$base_only" != "toolchain" ]; then
+  # Buildroot stamps its patch step. Invalidate the cached kernel tree when
+  # the Ardor kernel patches or configuration fragment change.
+  kernel_dir=output/build/linux-custom
+  kernel_inputs=$(sha256sum "$external"/board/ardor-pedal/patches/linux/*.patch \
+    "$external/configs/linux-ardor.fragment")
+  kernel_stamp="$kernel_dir/.ardor-kernel-inputs"
+  if [ ! -f "$kernel_stamp" ] || [ "$(cat "$kernel_stamp")" != "$kernel_inputs" ]; then
+    make linux-dirclean BR2_EXTERNAL="$external"
+    make linux-patch BR2_EXTERNAL="$external"
+    printf '%s\n' "$kernel_inputs" > "$kernel_stamp"
+  fi
 fi
 
-if [ "$base_only" = "1" ]; then
-  base_targets=$(
-    make -s --no-print-directory show-build-order BR2_EXTERNAL="$external" \
-      | tr ' ' '\n' \
-      | awk '/^[a-zA-Z0-9._+-]+$/ && $0 != "ardor-pedal" && $0 != "ardor-managerd" && $0 !~ /^rootfs-/ && $0 != "target-finalize"'
-  )
-  printf '%s\n' "$base_targets" | grep -qx 'linux' ||
-    die "show-build-order did not include linux"
-  printf '%s\n' "$base_targets" | grep -qx 'host-go' ||
-    die "show-build-order did not include host-go"
+if [ "$base_only" != "0" ]; then
+  if [ "$base_only" = "toolchain" ]; then
+    # This layer can be reused with a different Linux configuration fragment.
+    set -- toolchain host-go
+  else
+    base_targets=$(
+      make -s --no-print-directory show-build-order BR2_EXTERNAL="$external" \
+        | tr ' ' '\n' \
+        | awk '/^[a-zA-Z0-9._+-]+$/ && $0 != "ardor-pedal" && $0 != "ardor-managerd" && $0 !~ /^rootfs-/ && $0 != "target-finalize"'
+    )
+    printf '%s\n' "$base_targets" | grep -qx 'linux' ||
+      die "show-build-order did not include linux"
+    printf '%s\n' "$base_targets" | grep -qx 'host-go' ||
+      die "show-build-order did not include host-go"
+    # shellcheck disable=SC2086
+    set -- $base_targets
+  fi
 
-  # shellcheck disable=SC2086
-  make -j"$ARDOR_BUILD_JOBS" BR2_EXTERNAL="$external" $base_targets
+  make -j"$ARDOR_BUILD_JOBS" BR2_EXTERNAL="$external" "$@"
 
-  require_file output/images/Image
-  require_file output/images/bcm2711-rpi-4-b.dtb
   require_executable output/host/bin/aarch64-buildroot-linux-gnu-gcc
   require_executable output/host/bin/go
 
@@ -227,6 +237,14 @@ if [ "$base_only" = "1" ]; then
     esac
   done
 
+  if [ "$base_only" = "toolchain" ]; then
+    [ ! -d output/build/linux-custom ] ||
+      die "toolchain image unexpectedly built the Linux kernel"
+    exit 0
+  fi
+
+  require_file output/images/Image
+  require_file output/images/bcm2711-rpi-4-b.dtb
   kernel_release=$(
     make -C output/build/linux-custom ARCH=arm64 --no-print-directory -s kernelrelease
   )

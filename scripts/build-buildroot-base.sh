@@ -14,8 +14,15 @@ normalize_arch() {
   esac
 }
 
-target_image=${1:-}
-[ -n "$target_image" ] || die "usage: $0 <target-docker-image>"
+build_mode=1
+if [ "${1:-}" = "--toolchain-only" ]; then
+  build_mode=toolchain
+  shift
+fi
+
+[ "$#" -eq 1 ] && [ -n "$1" ] ||
+  die "usage: $0 [--toolchain-only] <target-docker-image>"
+target_image=$1
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 repo_dir=$(CDPATH= cd -- "$script_dir/.." && pwd -P)
@@ -89,12 +96,12 @@ if [ -n "$download_dir" ]; then
 fi
 
 # Pass build-time settings via env(1) instead of `docker run -e` so
-# `docker commit` does not bake ARDOR_BUILD_BASE_ONLY=1 or host mount paths
+# `docker commit` does not bake the build mode or host mount paths
 # into the published image's default environment.
 "$@" "$base_image" \
   env \
     FORCE_UNSAFE_CONFIGURE=1 \
-    ARDOR_BUILD_BASE_ONLY=1 \
+    ARDOR_BUILD_BASE_ONLY="$build_mode" \
     ARDOR_BUILD_JOBS="$jobs" \
     ARDOR_ENABLE_RUST_NAM="$enable_rust_nam" \
     ARDOR_BUILDROOT_DL_DIR="${download_dir:+/buildroot-dl}" \
