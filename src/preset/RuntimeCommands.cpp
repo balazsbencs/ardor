@@ -1,11 +1,18 @@
 #include "preset/RuntimeCommands.h"
 
 #include <algorithm>
+#include <array>
+#include <cerrno>
 #include <fstream>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <vector>
+
+#if defined(__linux__)
+#include <sys/inotify.h>
+#include <unistd.h>
+#endif
 
 #include <nlohmann/json.hpp>
 
@@ -222,5 +229,98 @@ bool clearRuntimeActivePreset(const std::filesystem::path& dataRoot,
 {
   return clearRuntimeActivePresetAt(defaultRuntimeDir(dataRoot), error);
 }
+
+#if defined(__linux__)
+RuntimeCommandWatcher::RuntimeCommandWatcher(const std::filesystem::path& runtimeDir)
+  : runtimeDir_(runtimeDir),
+    commandsDir_(runtimeDir / "commands"),
+    liveCommandsDir_(runtimeDir / "live-commands")
+{
+  fd_ = ::inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+  attachWatches();
+}
+
+RuntimeCommandWatcher::~RuntimeCommandWatcher()
+{
+  if (fd_ >= 0) ::close(fd_);
+}
+
+bool RuntimeCommandWatcher::shouldConsume()
+{
+  if (fd_ < 0) return true;
+  bool triggered = initialScan_;
+  initialScan_ = false;
+  alignas(struct inotify_event) std::array<char, 2048> buffer{};
+  for (;;) {
+    const ssize_t bytes = ::read(fd_, buffer.data(), buffer.size());
+    if (bytes <= 0) {
+      if (bytes < 0 && errno == EINTR) continue;
+      break;
+    }
+    triggered = true;
+    ssize_t offset = 0;
+    while (offset < bytes) {
+      const auto* event = reinterpret_cast<const struct inotify_event*>(buffer.data() + offset);
+      if (event->mask & (IN_IGNORED | IN_DELETE_SELF | IN_MOVE_SELF)) {
+        if (event->wd == runtimeWatch_) runtimeWatch_ = -1;
+        if (event->wd == commandsWatch_) commandsWatch_ = -1;
+        if (event->wd == liveCommandsWatch_) liveCommandsWatch_ = -1;
+      }
+      offset += static_cast<ssize_t>(sizeof(struct inotify_event) + event->len);
+    }
+  }
+  if (triggered && attachWatches()) {
+    triggered = true;
+  }
+  return triggered;
+}
+
+bool RuntimeCommandWatcher::retryWatches()
+{
+  return attachWatches();
+}
+
+bool RuntimeCommandWatcher::fullyWatched() const noexcept
+{
+  return fd_ >= 0
+    && !watchAttachmentFailed_
+    && (runtimeWatch_ >= 0 || (commandsWatch_ >= 0 && liveCommandsWatch_ >= 0));
+}
+
+bool RuntimeCommandWatcher::attachWatches()
+{
+  if (fd_ < 0) return false;
+  bool newlyAttached = false;
+  bool attachmentFailed = false;
+  constexpr uint32_t kMask =
+    IN_CREATE | IN_MOVED_TO | IN_CLOSE_WRITE | IN_DELETE_SELF | IN_MOVE_SELF;
+  const auto attach = [&](int& wd, const std::filesystem::path& path) {
+    if (wd >= 0) return;
+    std::error_code ec;
+    const auto status = std::filesystem::status(path, ec);
+    if (status.type() == std::filesystem::file_type::not_found) {
+      return;
+    }
+    if (ec) {
+      attachmentFailed = true;
+      return;
+    }
+    if (status.type() != std::filesystem::file_type::directory) {
+      return;
+    }
+    wd = ::inotify_add_watch(fd_, path.c_str(), kMask);
+    if (wd >= 0) {
+      newlyAttached = true;
+    } else {
+      attachmentFailed = true;
+    }
+  };
+  attach(runtimeWatch_, runtimeDir_);
+  attach(commandsWatch_, commandsDir_);
+  attach(liveCommandsWatch_, liveCommandsDir_);
+  watchAttachmentFailed_ = attachmentFailed;
+  return newlyAttached;
+}
+#endif
 
 } // namespace ardor

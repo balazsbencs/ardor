@@ -88,4 +88,31 @@ bool clearRuntimeActivePresetAt(const std::filesystem::path& runtimeDir,
 bool clearRuntimeActivePreset(const std::filesystem::path& dataRoot,
                               std::string& error);
 
+#if defined(__linux__)
+class RuntimeCommandWatcher {
+public:
+  explicit RuntimeCommandWatcher(const std::filesystem::path& runtimeDir);
+  ~RuntimeCommandWatcher();
+  RuntimeCommandWatcher(const RuntimeCommandWatcher&) = delete;
+  RuntimeCommandWatcher& operator=(const RuntimeCommandWatcher&) = delete;
+
+  bool shouldConsume();
+  bool retryWatches();
+  bool fullyWatched() const noexcept;
+
+private:
+  bool attachWatches();
+
+  std::filesystem::path runtimeDir_;
+  std::filesystem::path commandsDir_;
+  std::filesystem::path liveCommandsDir_;
+  int fd_ = -1;
+  int runtimeWatch_ = -1;
+  int commandsWatch_ = -1;
+  int liveCommandsWatch_ = -1;
+  bool initialScan_ = true;
+  bool watchAttachmentFailed_ = false;
+};
+#endif
+
 } // namespace ardor

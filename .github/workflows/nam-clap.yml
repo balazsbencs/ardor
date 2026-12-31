@@ -78,15 +78,29 @@ jobs:
           executable = next(p for p in root.rglob('*') if p.name in ('clap-validator', 'clap-validator.exe') and p.is_file())
           executable.chmod(0o755)
           plugin = pathlib.Path('build-nam-clap/ArdorNAM.clap')
-          run = subprocess.run([str(executable), 'validate', '--json', str(plugin.resolve())], capture_output=True, text=True, encoding='utf-8', errors='replace')
           output = pathlib.Path(os.environ['RUNNER_TEMP']) / 'nam-clap-checks'
           output.mkdir(exist_ok=True)
-          (output / 'validator.json').write_text(run.stdout, encoding='utf-8')
-          (output / 'validator.log').write_text(run.stderr, encoding='utf-8')
-          print(run.stderr)
-          assert run.returncode == 0, 'Full CLAP validation failed'
-          results = json.loads(run.stdout)['results']
-          assert all(r['status']['code'] in ('success', 'skipped') for r in results), 'Validator failure or warning'
+          # process-audio-denormals compares short wall-clock runs (~25 ms each), which can
+          # briefly trip its 2.5x warning threshold on noisy shared runners; retry only when
+          # that timing check is the sole warning.
+          for attempt in range(1, 4):
+              run = subprocess.run([str(executable), 'validate', '--json', str(plugin.resolve())], capture_output=True, text=True, encoding='utf-8', errors='replace')
+              (output / 'validator.json').write_text(run.stdout, encoding='utf-8')
+              (output / 'validator.log').write_text(run.stderr, encoding='utf-8')
+              print(run.stderr)
+              assert run.returncode == 0, 'Full CLAP validation failed'
+              results = json.loads(run.stdout)['results']
+              issues = [r for r in results if r['status']['code'] not in ('success', 'skipped')]
+              if not issues:
+                  break
+              denormal_warnings_only = all(
+                  r['status']['code'] == 'warning'
+                  and r.get('test', {}).get('plugin-instance', {}).get('test') == 'process-audio-denormals'
+                  for r in issues
+              )
+              if not denormal_warnings_only or attempt == 3:
+                  raise AssertionError(f'Validator failure or warning: {issues}')
+              print(f'Retrying CLAP validator after transient denormal timing warning (attempt {attempt}/3)')
           print('Validator:', sum(r['status']['code'] == 'success' for r in results), 'passed;', sum(r['status']['code'] == 'skipped' for r in results), 'skipped')
           PYTHON
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

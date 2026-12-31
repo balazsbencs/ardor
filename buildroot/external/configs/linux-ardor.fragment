@@ -8,6 +8,11 @@ CONFIG_LEDS_GPIO=y
 # switch cpufreq governors after kernel init and coldplug have already run.
 CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE=y
 
+# Keep kernel preemption deterministic and allow adaptive tickless isolation
+# (nohz_full=2,3 / rcu_nocbs=2,3 in cmdline.txt) on the realtime audio cores.
+CONFIG_PREEMPT=y
+CONFIG_NO_HZ_FULL=y
+
 # Optional Ardor Audio A0 card on the Pi I2S and I2C buses.
 CONFIG_SND_SIMPLE_CARD=m
 CONFIG_SND_SOC_TAC5212=m

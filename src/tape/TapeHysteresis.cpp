@@ -5,23 +5,42 @@
 
 namespace ardor {
 
+namespace {
+
+struct LangevinPair {
+  float value;
+  float derivative;
+};
+
+// Computes L(x) = coth(x) - 1/x and L'(x) = 1/x^2 - 1/sinh^2(x) together from
+// a single decaying exponential e^(-2|x|) so RK4 pays half the transcendentals
+// and never overflows sinh(x) at large drive.
+inline LangevinPair langevinAndPrime(float x) noexcept
+{
+  const float ax = std::fabs(x);
+  if (ax < kLangevinTaylorLimit) {
+    const float x2 = x * x;
+    return {x / 3.0f - (x * x2) / 45.0f, 1.0f / 3.0f - x2 / 15.0f};
+  }
+  const float e = std::exp(-2.0f * ax);
+  const float invOneMinusE = 1.0f / (1.0f - e);
+  const float cothAbs = (1.0f + e) * invOneMinusE;
+  const float invAbs = 1.0f / ax;
+  const float valueAbs = cothAbs - invAbs;
+  const float invSinhSq = 4.0f * e * invOneMinusE * invOneMinusE;
+  return {x < 0.0f ? -valueAbs : valueAbs, invAbs * invAbs - invSinhSq};
+}
+
+} // namespace
+
 float langevin(float x)
 {
-  if (std::fabs(x) < kLangevinTaylorLimit) {
-    return x / 3.0f - (x * x * x) / 45.0f;
-  }
-  return 1.0f / std::tanh(x) - 1.0f / x;
+  return langevinAndPrime(x).value;
 }
 
 float langevinPrime(float x)
 {
-  if (std::fabs(x) < kLangevinTaylorLimit) {
-    return 1.0f / 3.0f - (x * x) / 15.0f;
-  }
-  // For large |x| sinh overflows to infinity and the second term becomes zero,
-  // which is the correct limit — L'(x) tends to 1/x^2 — so no guard is needed.
-  const float sinhX = std::sinh(x);
-  return 1.0f / (x * x) - 1.0f / (sinhX * sinhX);
+  return langevinAndPrime(x).derivative;
 }
 
 void TapeHysteresis::configure(const Parameters& parameters, float oversampledRate)
@@ -77,10 +96,12 @@ float TapeHysteresis::derivative(float magnetisation, float field, float fieldRa
                                  float direction) const
 {
   const float effectiveField = field + parameters_.interdomainCoupling * magnetisation;
-  const float normalised = effectiveField / parameters_.anhystereticShape;
-  const float anhysteretic = parameters_.saturationMagnetisation * langevin(normalised);
+  const float invShape = 1.0f / parameters_.anhystereticShape;
+  const float normalised = effectiveField * invShape;
+  const auto lp = langevinAndPrime(normalised);
+  const float anhysteretic = parameters_.saturationMagnetisation * lp.value;
   const float anhystereticSlope =
-    (parameters_.saturationMagnetisation / parameters_.anhystereticShape) * langevinPrime(normalised);
+    (parameters_.saturationMagnetisation * invShape) * lp.derivative;
 
   const float difference = anhysteretic - magnetisation;
 

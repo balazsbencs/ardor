@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 
 namespace pedal {
@@ -53,6 +54,16 @@ public:
 
     void Reset() { history_.fill(0.0f); write_ = 0; phase_ = 0; }
 
+    bool StateNear(const HalfbandDecimator2x& other, float eps) const noexcept {
+        if (phase_ != other.phase_) return false;
+        for (std::size_t i = 0; i < halfband::kHistory; ++i) {
+            const float a = history_[(write_ + i) & halfband::kHistoryMask];
+            const float b = other.history_[(other.write_ + i) & halfband::kHistoryMask];
+            if (std::fabs(a - b) > eps) return false;
+        }
+        return true;
+    }
+
     // Returns true every second host-rate sample and stores the 24 kHz output.
     bool Push(float input, float& output) {
         push(input);
@@ -78,6 +89,15 @@ public:
     static constexpr std::size_t kTaps = halfband::kTaps;
 
     void Reset() { history_.fill(0.0f); write_ = 0; }
+
+    bool StateNear(const HalfbandInterpolator2x& other, float eps) const noexcept {
+        for (std::size_t i = 0; i < kHistory; ++i) {
+            const float a = history_[(write_ + i) & kHistoryMask];
+            const float b = other.history_[(other.write_ + i) & kHistoryMask];
+            if (std::fabs(a - b) > eps) return false;
+        }
+        return true;
+    }
 
     std::array<float, 2> Process(float input) {
         // Polyphase form of the same zero-stuffed FIR. On the input phase the

@@ -34,27 +34,52 @@ std::string parameterViewSignature(const UiState& state, std::size_t page, bool 
 {
   const auto* selected = selectedUiBlock(state);
   const auto& scenes = state.bank.presets[state.activePreset].sceneSet;
-  std::string signature = editingEq ? "eq:parametric"
-    : state.paramTarget == UiParamTarget::Globals ? "globals:" + std::to_string(page)
-    : selected ? "block:" + selected->type + ":"
-        + selected->params.value("mode", std::string{}) + ":" + std::to_string(page)
-    : "none";
-  signature += scenes ? ":scenes:" + std::to_string(scenes->scenes[state.editingScene].targets.size())
-                      : ":shared";
+  std::string signature;
+  signature.reserve(256);
+  if (editingEq) {
+    signature = "eq:parametric";
+  } else if (state.paramTarget == UiParamTarget::Globals) {
+    signature = "globals:" + std::to_string(page);
+  } else if (selected) {
+    signature = "block:" + selected->type + ":"
+      + selected->params.value("mode", std::string{}) + ":" + std::to_string(page);
+  } else {
+    signature = "none";
+  }
+  if (scenes) {
+    signature += ":scenes:";
+    signature += std::to_string(scenes->scenes[state.editingScene].targets.size());
+  } else {
+    signature += ":shared";
+  }
   if (!editingEq) {
-    // Models of the same block type can expose different controls. Reusing a
-    // stock NAM panel for a learned model used to recurse between rebuild and
-    // sync forever on a count mismatch. Equal counts can also hide incompatible
-    // widget kinds or switch choices. Key the panel by its complete layout,
-    // excluding current values so live edits still retain their widgets.
-    auto layout = nlohmann::json::array();
+    // Models of the same block type can expose different controls. Key the
+    // panel by its complete layout directly without allocating a JSON tree.
+    signature += ":layout:";
     for (const auto& control : parameterPage(state, page)) {
-      layout.push_back({{"key", control.key}, {"label", control.label},
-        {"kind", static_cast<int>(control.kind)}, {"min", control.minimum},
-        {"max", control.maximum}, {"step", control.step},
-        {"choices", control.choices}, {"choiceValues", control.choiceValues}});
+      signature += control.key;
+      signature.push_back('\x1f');
+      signature += control.label;
+      signature.push_back('\x1f');
+      signature += std::to_string(static_cast<int>(control.kind));
+      signature.push_back('\x1f');
+      signature += std::to_string(control.minimum);
+      signature.push_back('\x1f');
+      signature += std::to_string(control.maximum);
+      signature.push_back('\x1f');
+      signature += std::to_string(control.step);
+      signature.push_back('\x1f');
+      for (const auto& choice : control.choices) {
+        signature += choice;
+        signature.push_back('\x1e');
+      }
+      signature.push_back('\x1f');
+      for (const float value : control.choiceValues) {
+        signature += std::to_string(value);
+        signature.push_back('\x1e');
+      }
+      signature.push_back('\x1d');
     }
-    signature += ":layout:" + layout.dump();
   }
   return signature;
 }

@@ -249,23 +249,30 @@ void LvglUi::syncHeaderView(const UiState& state)
   if (!viewsInitialized_) return;
   if (masterVolumeLabel_) {
     const auto value = "Master " + std::to_string(state.masterVolume) + "%";
-    lv_label_set_text(masterVolumeLabel_, value.c_str());
+    setLabelTextIfChanged(masterVolumeLabel_, value);
   }
   if (masterVolumeScaleFill_) {
-    lv_obj_set_width(masterVolumeScaleFill_, std::clamp(state.masterVolume, 0, 100) * 120 / 100);
+    const int32_t width = std::clamp(state.masterVolume, 0, 100) * 120 / 100;
+    if (lv_obj_get_style_width(masterVolumeScaleFill_, LV_PART_MAIN) != width) {
+      lv_obj_set_width(masterVolumeScaleFill_, width);
+    }
   }
   if (presetTelemetryLabel_) {
-    lv_label_set_text(presetTelemetryLabel_, lb::headerTelemetryText(state).c_str());
-    placeRightAligned(presetTelemetryLabel_, lb::type::headerRight, kDesignWidth - 28);
+    if (setLabelTextIfChanged(presetTelemetryLabel_, lb::headerTelemetryText(state))) {
+      placeRightAligned(presetTelemetryLabel_, lb::type::headerRight, kDesignWidth - 28);
+    }
   }
   lb::syncMasterReadout(presetMasterValueLabel_, state.masterVolume);
   if (presetBankLabel_) {
-    lv_label_set_text(presetBankLabel_, actions_.allowBankNavigation ? bankNumberText(state).c_str() : "BANK 1");
-  }
-  if (presetBankTitleLabel_ && presetBankLabel_) {
-    lv_label_set_text(presetBankTitleLabel_, bankTitleText(state).c_str());
-    lv_obj_set_x(presetBankTitleLabel_,
-                 28 + lb::textWidth(lb::type::bank, lv_label_get_text(presetBankLabel_)) + 20);
+    const std::string bankText = actions_.allowBankNavigation ? bankNumberText(state) : "BANK 1";
+    const bool bankChanged = setLabelTextIfChanged(presetBankLabel_, bankText);
+    if (presetBankTitleLabel_) {
+      const bool titleChanged = setLabelTextIfChanged(presetBankTitleLabel_, bankTitleText(state));
+      if (bankChanged || titleChanged) {
+        lv_obj_set_x(presetBankTitleLabel_,
+                     28 + lb::textWidth(lb::type::bank, lv_label_get_text(presetBankLabel_)) + 20);
+      }
+    }
   }
   if (presetLooperLabel_) {
     lv_obj_t* looper = lv_obj_get_parent(presetLooperLabel_);
@@ -278,33 +285,38 @@ void LvglUi::syncHeaderView(const UiState& state)
     }
   }
   if (bankDownButton_) {
-    lb::styleButton(bankDownButton_,
-                    state.activeBank == kMinBank ? lb::ButtonKind::Off : lb::ButtonKind::Normal);
-    if (state.activeBank == kMinBank) lv_obj_add_state(bankDownButton_, LV_STATE_DISABLED);
-    else lv_obj_remove_state(bankDownButton_, LV_STATE_DISABLED);
+    const bool disabledDown = state.activeBank == kMinBank;
+    if (lv_obj_has_state(bankDownButton_, LV_STATE_DISABLED) != disabledDown) {
+      lb::styleButton(bankDownButton_,
+                      disabledDown ? lb::ButtonKind::Off : lb::ButtonKind::Normal);
+      if (disabledDown) lv_obj_add_state(bankDownButton_, LV_STATE_DISABLED);
+      else lv_obj_remove_state(bankDownButton_, LV_STATE_DISABLED);
+    }
   }
   if (bankUpButton_) {
-    lb::styleButton(bankUpButton_,
-                    state.activeBank == kMaxBank ? lb::ButtonKind::Off : lb::ButtonKind::Normal);
-    if (state.activeBank == kMaxBank) lv_obj_add_state(bankUpButton_, LV_STATE_DISABLED);
-    else lv_obj_remove_state(bankUpButton_, LV_STATE_DISABLED);
+    const bool disabledUp = state.activeBank == kMaxBank;
+    if (lv_obj_has_state(bankUpButton_, LV_STATE_DISABLED) != disabledUp) {
+      lb::styleButton(bankUpButton_,
+                      disabledUp ? lb::ButtonKind::Off : lb::ButtonKind::Normal);
+      if (disabledUp) lv_obj_add_state(bankUpButton_, LV_STATE_DISABLED);
+      else lv_obj_remove_state(bankUpButton_, LV_STATE_DISABLED);
+    }
   }
   if (editPresetLabel_) {
-    lv_label_set_text(editPresetLabel_, lb::editIdentityText(state).c_str());
-    lb::placeModifiedTag(editPresetLabel_, editModifiedLabel_);
+    if (setLabelTextIfChanged(editPresetLabel_, lb::editIdentityText(state))) {
+      lb::placeModifiedTag(editPresetLabel_, editModifiedLabel_);
+    }
   }
-  if (editModifiedLabel_) {
-    if (state.dirty) lv_obj_remove_flag(editModifiedLabel_, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(editModifiedLabel_, LV_OBJ_FLAG_HIDDEN);
-  }
+  setHiddenIfChanged(editModifiedLabel_, !state.dirty);
   if (editTelemetryLabel_) {
-    lv_label_set_text(editTelemetryLabel_, lb::headerTelemetryText(state).c_str());
-    placeRightAligned(editTelemetryLabel_, lb::type::headerRight, kDesignWidth - 28);
+    if (setLabelTextIfChanged(editTelemetryLabel_, lb::headerTelemetryText(state))) {
+      placeRightAligned(editTelemetryLabel_, lb::type::headerRight, kDesignWidth - 28);
+    }
   }
   if (editModuleCountLabel_) {
-    const auto count = lb::editCountText(state);
-    lv_label_set_text(editModuleCountLabel_, count.c_str());
-    placeRightAligned(editModuleCountLabel_, lb::type::headerRight, editHeaderDetailRight_);
+    if (setLabelTextIfChanged(editModuleCountLabel_, lb::editCountText(state))) {
+      placeRightAligned(editModuleCountLabel_, lb::type::headerRight, editHeaderDetailRight_);
+    }
   }
 }
 

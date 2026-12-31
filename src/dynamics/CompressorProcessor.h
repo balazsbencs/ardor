@@ -25,6 +25,9 @@ public:
   bool setParameterTarget(std::string_view key, float value);
   void reset();
   StereoSample process(StereoSample input);
+  void processBlock(const float* inputLeft, const float* inputRight,
+                    float* outputLeft, float* outputRight, std::size_t frames,
+                    bool stereo = true);
   // Current gain reduction in dB (<= 0), published from the audio thread on
   // every process() call. Safe to read from another thread: it is stored in
   // the same LiveParameters block already used for cross-thread parameter
@@ -43,6 +46,7 @@ private:
   float thresholdDb_ = -24.0f;
   float ratio_ = 4.0f;
   float kneeDb_ = 6.0f;
+  float kneeStartLinear_ = 0.0f;
   float attackCoefficient_ = 0.0f;
   float releaseCoefficient_ = 0.0f;
   float inputGain_ = 1.0f;
@@ -57,13 +61,15 @@ private:
   float envelopeLeft_ = 0.0f;
   float envelopeRight_ = 0.0f;
   float gain_ = 1.0f;
+  float lastGainReductionDb_ = 0.0f;
+  bool lastBlockStereo_ = true;
   float sampleRate_ = 48000.0f;
   std::shared_ptr<LiveParameters> liveParameters_;
   uint64_t liveRevision_ = 0;
 
   void refreshLiveParameters();
   float detectorLevel(float input, float& previousInput, float& previousOutput, float& envelope) const;
-  float gainForLevel(float level) const;
+  float gainForLevel(float level, float& outGainDb) const;
 };
 
 } // namespace ardor

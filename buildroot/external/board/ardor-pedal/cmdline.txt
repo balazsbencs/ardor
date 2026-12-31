@@ -1,1 +1,1 @@
-root=/dev/mmcblk0p2 rootwait console=ttyAMA0,115200 quiet loglevel=3 vt.global_cursor_default=0
+root=/dev/mmcblk0p2 rootwait console=ttyAMA0,115200 quiet loglevel=3 vt.global_cursor_default=0 isolcpus=2,3 nohz_full=2,3 rcu_nocbs=2,3 irqaffinity=0

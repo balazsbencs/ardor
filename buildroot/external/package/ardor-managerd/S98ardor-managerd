@@ -51,8 +51,13 @@ case "$1" in
     ardor_boot_mark managerd-start
     echo "Starting ardor-managerd"
     [ -n "$ARDOR_RUNTIME_DIR" ] && mkdir -p "$ARDOR_RUNTIME_DIR"
-    # Yield CPU to ardor-pedal during boot and live audio processing.
-    nice -n 10 start-stop-daemon -S -b -m -p "$PID" --exec "$MANAGERD_BIN"
+    # Yield CPU to ardor-pedal during boot and live audio processing, and pin
+    # Go runtime threads away from the audio/worker cores when taskset exists.
+    if command -v taskset >/dev/null 2>&1; then
+      taskset -c 0 nice -n 10 start-stop-daemon -S -b -m -p "$PID" --exec "$MANAGERD_BIN"
+    else
+      nice -n 10 start-stop-daemon -S -b -m -p "$PID" --exec "$MANAGERD_BIN"
+    fi
     ardor_boot_mark managerd-launched
     ;;
   stop)

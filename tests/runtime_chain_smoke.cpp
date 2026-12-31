@@ -687,4 +687,86 @@ int main()
     require(std::fabs(current - previous) < 0.2f, "bypass transition avoids a hard discontinuity");
     previous = current;
   }
+
+  // A stereo effect fading out over mono input must keep stereo processing
+  // active through the entire block where the fade finishes (480 samples ends
+  // halfway through block 7 at 64 frames/block), then switch to mono on the
+  // next fully mono block.
+  {
+    const auto makeFadeChain = [&]() {
+      ardor::RuntimeChain chain;
+      chain.prepareBlockSize(64);
+      auto leftLane = std::make_unique<ardor::RuntimeChain>();
+      leftLane->prepareBlockSize(64);
+      leftLane->addCab({0.5f}, 1.0f, 1.0f, "fade-left-cab");
+      auto rightLane = std::make_unique<ardor::RuntimeChain>();
+      rightLane->prepareBlockSize(64);
+      rightLane->addCab({30.0f}, 1.0f, 1.0f, "fade-right-cab");
+      std::string rigErr;
+      require(chain.addDualRig(
+                "fade-stereo-rig",
+                {std::move(leftLane), 1.0f, false},
+                {std::move(rightLane), 1.0f, false},
+                ardor::NamInputMode::Sum, 48000.0, 64, false, -1, rigErr),
+              rigErr);
+      auto downstreamEq = ardor::defaultParametricEqParams();
+      downstreamEq.bands[2].gainDb = 3.0f;
+      require(chain.addParametricEq("fade-downstream-eq", downstreamEq, 48000.0f, rigErr), rigErr);
+      chain.reset();
+      return chain;
+    };
+
+    auto blockChain = makeFadeChain();
+    auto scalarChain = makeFadeChain();
+
+    std::array<float, 64> monoIn{};
+    std::array<float, 64> blockL{};
+    std::array<float, 64> blockR{};
+    monoIn.fill(0.5f);
+
+    // Warm up one block enabled so stereo state and EQ are settled.
+    blockChain.processBlock(monoIn.data(), blockL.data(), blockR.data(), monoIn.size());
+    for (float s : monoIn) (void)scalarChain.process({s, s});
+    require(std::fabs(blockL[0] - blockR[0]) > 0.5f,
+            "enabled stereo block must produce distinct channels");
+
+    require(blockChain.setBlockEnabled("fade-stereo-rig", false), "bypass stereo rig (block)");
+    require(scalarChain.setBlockEnabled("fade-stereo-rig", false), "bypass stereo rig (scalar)");
+
+    // Fade lasts 480 samples = 7.5 blocks of 64 frames.
+    // Block 7 (samples 448..511) finishes the fade halfway through at sample 32;
+    // subsequent blocks let downstream EQ IIR state settle and return to mono.
+    for (int blk = 0; blk < 16; ++blk) {
+      (void)blockChain.takeClipDiagnostics();
+      blockChain.processBlock(monoIn.data(), blockL.data(), blockR.data(), monoIn.size());
+      const auto diag = blockChain.takeClipDiagnostics();
+
+      float maxChannelDiffBlock7 = 0.0f;
+      for (std::size_t i = 0; i < monoIn.size(); ++i) {
+        const auto ref = scalarChain.process({monoIn[i], monoIn[i]});
+        require(std::fabs(blockL[i] - ref.left) < 1.0e-4f
+                  && std::fabs(blockR[i] - ref.right) < 1.0e-4f,
+                "block stereo bypass fade must match scalar processing on block "
+                  + std::to_string(blk));
+        if (blk == 7 && i < 31) {
+          maxChannelDiffBlock7 = std::max(maxChannelDiffBlock7, std::fabs(blockL[i] - blockR[i]));
+        }
+      }
+      if (blk == 7) {
+        require(maxChannelDiffBlock7 > 0.5f,
+                "final stereo fade-out block must preserve right-channel audio through downstream EQ");
+        // At sample 0 of block 7, mix = 31/480: left ≈ 0.484 (< 1.0) while
+        // right ≈ 1.436 (> 1.0), so overload detection proves the right channel
+        // is still scanned on the final stereo fade-out block.
+        require(diag.size() == 2 && diag[0].peak > 1.3f && diag[0].overloadFrames > 0,
+                "clip diagnostics must catch right-channel overload on final fade-out block");
+      }
+      if (blk == 15) {
+        for (std::size_t i = 0; i < monoIn.size(); ++i) {
+          require(std::fabs(blockL[i] - blockR[i]) < 1.0e-5f,
+                  "chain after stereo fade and EQ settle must converge cleanly to mono");
+        }
+      }
+    }
+  }
 }

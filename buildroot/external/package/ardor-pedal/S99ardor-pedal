@@ -156,9 +156,11 @@ if [ "$CONTROL_DEVICES" != "auto" ]; then
 fi
 ui_arg=""
 [ "$UI" = "1" ] && ui_arg="--ui"
+audio_cpu_args=""
+[ -n "$AUDIO_CPU" ] && [ "$AUDIO_CPU" != "-1" ] && audio_cpu_args="--audio-cpu $AUDIO_CPU"
 parallel_rig_args=""
 [ "$PARALLEL_RIGS" = "1" ] && \
-  parallel_rig_args="--parallel-rigs --audio-cpu $AUDIO_CPU --rig-worker-cpu $RIG_WORKER_CPU --wdw-dry-worker-cpu $WDW_DRY_WORKER_CPU --wdw-wet-worker-cpu $WDW_WET_WORKER_CPU"
+  parallel_rig_args="--parallel-rigs --rig-worker-cpu $RIG_WORKER_CPU --wdw-dry-worker-cpu $WDW_DRY_WORKER_CPU --wdw-wet-worker-cpu $WDW_WET_WORKER_CPU"
 telemetry_args=""
 [ -n "$TELEMETRY_FILE" ] && telemetry_args="--telemetry-file $TELEMETRY_FILE"
 runtime_dir_args=""
@@ -179,25 +181,54 @@ expression_args=""
 seed_missing_tree() {
   src_dir="$1"
   dst_dir="$2"
+  status=0
   [ -d "$src_dir" ] || return 0
   for item in "$src_dir"/*; do
     [ -e "$item" ] || continue
     name="${item##*/}"
     if [ -d "$item" ]; then
-      seed_missing_tree "$item" "$dst_dir/$name"
+      ( seed_missing_tree "$item" "$dst_dir/$name" ) || status=1
     elif [ -f "$item" ]; then
       target="$dst_dir/$name"
       if [ ! -f "$target" ]; then
-        mkdir -p "$dst_dir"
-        cp "$item" "$target"
+        tmp_target="${target}.tmp.$$"
+        if mkdir -p "$dst_dir" && cp "$item" "$tmp_target" && mv -f "$tmp_target" "$target"; then
+          :
+        else
+          rm -f "$tmp_target" 2>/dev/null || true
+          status=1
+        fi
       fi
     fi
   done
+  return "$status"
 }
 
 seed_missing_assets() {
-  seed_missing_tree /usr/share/ardor-pedal/assets "$DATA_ROOT/assets"
-  seed_missing_tree /usr/share/ardor-pedal/models "$DATA_ROOT/models"
+  stamp="$DATA_ROOT/.assets-seeded-release"
+  if [ -r /etc/ardor-release.json ] && [ -r "$stamp" ] \
+     && cmp -s /etc/ardor-release.json "$stamp" \
+     && [ -d "$DATA_ROOT/assets" ] && [ -d "$DATA_ROOT/models" ]; then
+    return 0
+  fi
+  assets_ok=0
+  models_ok=0
+  seed_missing_tree /usr/share/ardor-pedal/assets "$DATA_ROOT/assets" && assets_ok=1
+  seed_missing_tree /usr/share/ardor-pedal/models "$DATA_ROOT/models" && models_ok=1
+  if [ "$assets_ok" = "1" ] && [ "$models_ok" = "1" ]; then
+    if [ -r /etc/ardor-release.json ]; then
+      tmp_stamp="${stamp}.tmp.$$"
+      if cp /etc/ardor-release.json "$tmp_stamp" 2>/dev/null \
+         && mv -f "$tmp_stamp" "$stamp" 2>/dev/null; then
+        :
+      else
+        rm -f "$tmp_stamp" 2>/dev/null || true
+      fi
+    fi
+    return 0
+  fi
+  rm -f "$stamp" 2>/dev/null || true
+  return 1
 }
 
 touchscreen_ready() {
@@ -302,6 +333,7 @@ run_supervised() {
       --input-channel "$INPUT_CHANNEL" \
       --output-channel "$OUTPUT_CHANNEL" \
       "$@" \
+      $audio_cpu_args \
       $parallel_rig_args \
       $telemetry_args \
       $runtime_dir_args \

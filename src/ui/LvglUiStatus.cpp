@@ -114,27 +114,40 @@ void LvglUi::syncStatusView(const UiState& state)
   if (!viewsInitialized_) return;
   if (telemetryLabel_) {
     const auto telemetry = makeTelemetryPresentation(state);
-    lv_label_set_text(telemetryLabel_, telemetry.text.c_str());
-    lv_obj_set_style_text_color(telemetryLabel_, lv_color_hex(telemetry.color), 0);
+    if (setLabelTextIfChanged(telemetryLabel_, telemetry.text)) {
+      lv_obj_set_style_text_color(telemetryLabel_, lv_color_hex(telemetry.color), 0);
+    } else {
+      const auto color = lv_color_hex(telemetry.color);
+      if (!lv_color_eq(lv_obj_get_style_text_color(telemetryLabel_, LV_PART_MAIN), color)) {
+        lv_obj_set_style_text_color(telemetryLabel_, color, 0);
+      }
+    }
   }
   if (masterVolumeScaleFill_) {
-    lv_obj_set_width(masterVolumeScaleFill_, std::clamp(state.masterVolume, 0, 100) * 120 / 100);
+    const int32_t width = std::clamp(state.masterVolume, 0, 100) * 120 / 100;
+    if (lv_obj_get_style_width(masterVolumeScaleFill_, LV_PART_MAIN) != width) {
+      lv_obj_set_width(masterVolumeScaleFill_, width);
+    }
   }
   const bool live = state.mode == UiMode::Preset;
   if (expressionStatusLabel_) {
     const auto status = expressionStatus(state);
-    lv_label_set_text(expressionStatusLabel_, status.c_str());
-    lv_obj_set_style_text_color(expressionStatusLabel_,
-      lv_color_hex(state.controlInputs.expressionConnected ? palette().family[3] : muted), 0);
-    if (actions_.showDeviceStatus && live && !status.empty()) lv_obj_remove_flag(expressionStatusLabel_, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(expressionStatusLabel_, LV_OBJ_FLAG_HIDDEN);
+    setLabelTextIfChanged(expressionStatusLabel_, status);
+    const auto color = lv_color_hex(
+      state.controlInputs.expressionConnected ? palette().family[3] : muted);
+    if (!lv_color_eq(lv_obj_get_style_text_color(expressionStatusLabel_, LV_PART_MAIN), color)) {
+      lv_obj_set_style_text_color(expressionStatusLabel_, color, 0);
+    }
+    setHiddenIfChanged(expressionStatusLabel_, !(actions_.showDeviceStatus && live && !status.empty()));
   }
   if (midiStatusLabel_) {
-    lv_label_set_text(midiStatusLabel_, state.controlInputs.midiConnected ? "MIDI ON" : "MIDI");
-    lv_obj_set_style_text_color(midiStatusLabel_,
-      lv_color_hex(state.controlInputs.midiConnected ? palette().family[3] : muted), 0);
-    if (actions_.showDeviceStatus && live) lv_obj_remove_flag(midiStatusLabel_, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(midiStatusLabel_, LV_OBJ_FLAG_HIDDEN);
+    setLabelTextIfChanged(midiStatusLabel_, state.controlInputs.midiConnected ? "MIDI ON" : "MIDI");
+    const auto color = lv_color_hex(
+      state.controlInputs.midiConnected ? palette().family[3] : muted);
+    if (!lv_color_eq(lv_obj_get_style_text_color(midiStatusLabel_, LV_PART_MAIN), color)) {
+      lv_obj_set_style_text_color(midiStatusLabel_, color, 0);
+    }
+    setHiddenIfChanged(midiStatusLabel_, !(actions_.showDeviceStatus && live));
   }
   if (statusMessageLabel_) {
     if (statusToastState_ != &state || state.revisions.status != statusToastRevision_) {
@@ -150,12 +163,7 @@ void LvglUi::syncStatusView(const UiState& state)
       else animateToast(statusMessageLabel_);
     }
   }
-  if (undoButton_) {
-    if (state.mode == UiMode::Edit && state.blockEditUndo.has_value()) {
-      lv_obj_remove_flag(undoButton_, LV_OBJ_FLAG_HIDDEN);
-    }
-    else lv_obj_add_flag(undoButton_, LV_OBJ_FLAG_HIDDEN);
-  }
+  setHiddenIfChanged(undoButton_, !(state.mode == UiMode::Edit && state.blockEditUndo.has_value()));
 }
 
 void renderStatusBar(LvglUi* ui, lv_obj_t* root, UiState& state,

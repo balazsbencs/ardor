@@ -299,6 +299,7 @@ void TapeProcessor::reset()
   output_ = outputTarget_;
   driveGain_ = std::pow(10.0f, driveDb_ / 20.0f);
   makeup_ = driveMakeup(driveDb_);
+  lastBlockStereo_ = false;
 }
 
 float TapeProcessor::processLane(Lane& lane, float input)
@@ -356,14 +357,29 @@ float TapeProcessor::readDry(const std::array<float, kDryBufferSize>& buffer) co
   return buffer[(dryWrite_ + kDryBufferSize - 1U - kBlockLatency) & kDryBufferMask];
 }
 
+void TapeProcessor::advanceDriveSmoothing()
+{
+  if (driveDb_ == driveDbTarget_) return;
+  const float next = driveDb_ + smoothing_ * (driveDbTarget_ - driveDb_);
+  if (next == driveDb_ || std::fabs(driveDbTarget_ - next) < 1.0e-5f) {
+    driveDb_ = driveDbTarget_;
+  } else {
+    driveDb_ = next;
+  }
+  driveGain_ = std::pow(10.0f, driveDb_ / 20.0f);
+  makeup_ = driveMakeup(driveDb_);
+}
+
 StereoSample TapeProcessor::process(StereoSample input)
 {
   refreshLiveParameters();
-  driveDb_ += smoothing_ * (driveDbTarget_ - driveDb_);
+  if (!lastBlockStereo_) {
+    right_ = left_;
+    lastBlockStereo_ = true;
+  }
+  advanceDriveSmoothing();
   mix_ += smoothing_ * (mixTarget_ - mix_);
   output_ += smoothing_ * (outputTarget_ - output_);
-  driveGain_ = std::pow(10.0f, driveDb_ / 20.0f);
-  makeup_ = driveMakeup(driveDb_);
 
   dryLeft_[dryWrite_] = input.left;
   dryRight_[dryWrite_] = input.right;
@@ -379,6 +395,70 @@ StereoSample TapeProcessor::process(StereoSample input)
     output_ * (dryLeft + mix_ * (wet.left - dryLeft)),
     output_ * (dryRight + mix_ * (wet.right - dryRight)),
   };
+}
+
+bool TapeProcessor::lanesConverged() const noexcept
+{
+  constexpr float kEps = 1.0e-6f;
+  constexpr float kFieldEps = kEps * kFieldPerSample;
+  return left_.preEmphasis.stateNear(right_.preEmphasis, kEps)
+      && left_.up2x.StateNear(right_.up2x, kFieldEps)
+      && left_.up4x.StateNear(right_.up4x, kFieldEps)
+      && left_.up8x.StateNear(right_.up8x, kFieldEps)
+      && left_.core.stateNear(right_.core, kEps)
+      && left_.down4x.StateNear(right_.down4x, kEps)
+      && left_.down2x.StateNear(right_.down2x, kEps)
+      && left_.down1x.StateNear(right_.down1x, kEps)
+      && left_.deEmphasis.stateNear(right_.deEmphasis, kEps)
+      && left_.biasLoss.stateNear(right_.biasLoss, kEps)
+      && left_.bumpPeak.stateNear(right_.bumpPeak, kEps)
+      && left_.bumpDip.stateNear(right_.bumpDip, kEps)
+      && left_.trim.stateNear(right_.trim, kEps)
+      && left_.dc.StateNear(right_.dc, kEps);
+}
+
+void TapeProcessor::processBlock(const float* inputLeft, const float* inputRight,
+                                 float* outputLeft, float* outputRight, std::size_t frames,
+                                 bool stereo)
+{
+  if (frames == 0) return;
+  refreshLiveParameters();
+  if (stereo && !lastBlockStereo_) {
+    right_ = left_;
+    lastBlockStereo_ = true;
+  }
+
+  const bool runDualLanes = stereo || lastBlockStereo_;
+  for (std::size_t i = 0; i < frames; ++i) {
+    advanceDriveSmoothing();
+    mix_ += smoothing_ * (mixTarget_ - mix_);
+    output_ += smoothing_ * (outputTarget_ - output_);
+
+    const float inL = inputLeft[i];
+    const float inR = stereo ? inputRight[i] : inL;
+    dryLeft_[dryWrite_] = inL;
+    dryRight_[dryWrite_] = inR;
+    dryWrite_ = (dryWrite_ + 1U) & kDryBufferMask;
+
+    StereoSample wet;
+    if (runDualLanes) {
+      wet = {processLane(left_, inL), processLane(right_, inR)};
+    } else {
+      const float wetMono = processLane(left_, inL);
+      wet = {wetMono, wetMono};
+    }
+    wet = transport_.process(wet);
+
+    const float dryLeft = readDry(dryLeft_);
+    const float dryRight = readDry(dryRight_);
+    outputLeft[i] = output_ * (dryLeft + mix_ * (wet.left - dryLeft));
+    outputRight[i] = output_ * (dryRight + mix_ * (wet.right - dryRight));
+  }
+
+  if (!stereo && lastBlockStereo_ && lanesConverged()) {
+    right_ = left_;
+    lastBlockStereo_ = false;
+  }
 }
 
 } // namespace ardor

@@ -40,7 +40,9 @@
 #if defined(__linux__)
 #include <cerrno>
 #include <cstring>
+#include <sys/inotify.h>
 #include <sys/mman.h>
+#include <unistd.h>
 #endif
 #include <chrono>
 #include <csignal>
@@ -270,6 +272,11 @@ int printDevices(bool alsaExclusive)
   ma_context_uninit(&context);
   return 0;
 }
+
+#if defined(__linux__)
+// RuntimeCommandWatcher lives in preset/RuntimeCommands.h so tests can verify
+// on-demand directory creation and watch-failure fallback directly.
+#endif
 
 } // namespace
 
@@ -1193,6 +1200,9 @@ int main(int argc, char** argv)
       }
 #endif
       auto nextRuntimeCommandPoll = std::chrono::steady_clock::now();
+#if defined(__linux__)
+      ardor::RuntimeCommandWatcher runtimeCommandWatcher(runtimeDir);
+#endif
       std::string requestedApplyId;
       std::string requestedApplySceneId;
       std::string requestedApplyRevision;
@@ -2132,8 +2142,19 @@ int main(int argc, char** argv)
           }
 #endif
         }
+#if defined(__linux__)
+        bool commandReady = runtimeCommandWatcher.shouldConsume();
+        if (!commandReady && !runtimeCommandWatcher.fullyWatched()
+            && now >= nextRuntimeCommandPoll) {
+          runtimeCommandWatcher.retryWatches();
+          commandReady = true;
+        }
+        if (commandReady) {
+          nextRuntimeCommandPoll = now + std::chrono::milliseconds(100);
+#else
         if (now >= nextRuntimeCommandPoll) {
           nextRuntimeCommandPoll = now + std::chrono::milliseconds(25);
+#endif
           bool reloadAssets = false;
           for (const auto& command : ardor::consumeRuntimeCommandsAt(runtimeDir)) {
             if (command.type == ardor::RuntimeCommandType::ReloadAssets) {

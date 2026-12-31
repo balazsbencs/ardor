@@ -1,5 +1,8 @@
 #pragma once
 
+#include <algorithm>
+#include <cmath>
+
 namespace ardor {
 
 // The Langevin function L(x) = coth(x) - 1/x and its derivative, which set the
@@ -76,6 +79,18 @@ public:
 
   // Takes the applied field H in A/m, returns M / M_s, nominally within +/-1.
   float process(float field);
+
+  bool stateNear(const TapeHysteresis& other, float eps) const noexcept
+  {
+    const float magTol = eps * std::max(1.0f, parameters_.saturationMagnetisation);
+    const float fieldTol = eps * std::max(1.0f, parameters_.coercivity);
+    if (std::fabs(magnetisation_ - other.magnetisation_) > magTol) return false;
+    if (std::fabs(previousField_ - other.previousField_) > fieldTol) return false;
+    if (std::fabs(extremeField_ - other.extremeField_) > fieldTol) return false;
+    if (std::fabs(fieldEnvelope_ - other.fieldEnvelope_) > fieldTol) return false;
+    return direction_ == other.direction_
+        || (fieldEnvelope_ <= fieldTol && other.fieldEnvelope_ <= fieldTol);
+  }
 
 private:
   float derivative(float magnetisation, float field, float fieldRate, float direction) const;

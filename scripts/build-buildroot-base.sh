@@ -82,22 +82,27 @@ trap cleanup EXIT HUP INT TERM
 set -- docker run \
   --name "$container" \
   -v "$repo_dir:/ardor:ro" \
-  -w /buildroot \
-  -e FORCE_UNSAFE_CONFIGURE=1 \
-  -e ARDOR_BUILD_BASE_ONLY=1 \
-  -e ARDOR_BUILD_JOBS="$jobs" \
-  -e ARDOR_ENABLE_RUST_NAM="$enable_rust_nam"
+  -w /buildroot
 
 if [ -n "$download_dir" ]; then
-  set -- "$@" \
-    -v "$download_dir:/buildroot-dl" \
-    -e ARDOR_BUILDROOT_DL_DIR=/buildroot-dl
+  set -- "$@" -v "$download_dir:/buildroot-dl"
 fi
 
-"$@" "$base_image" /ardor/scripts/build-image-in-container.sh
+# Pass build-time settings via env(1) instead of `docker run -e` so
+# `docker commit` does not bake ARDOR_BUILD_BASE_ONLY=1 or host mount paths
+# into the published image's default environment.
+"$@" "$base_image" \
+  env \
+    FORCE_UNSAFE_CONFIGURE=1 \
+    ARDOR_BUILD_BASE_ONLY=1 \
+    ARDOR_BUILD_JOBS="$jobs" \
+    ARDOR_ENABLE_RUST_NAM="$enable_rust_nam" \
+    ARDOR_BUILDROOT_DL_DIR="${download_dir:+/buildroot-dl}" \
+    /ardor/scripts/build-image-in-container.sh
 
 docker commit \
   --change 'WORKDIR /buildroot' \
+  --change 'CMD ["/bin/bash"]' \
   --message "Buildroot $BUILDROOT_VERSION base image for Ardor ($docker_host_arch)" \
   "$container" "$target_image" >/dev/null
 

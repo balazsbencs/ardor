@@ -33,7 +33,7 @@ public:
 #if defined(__aarch64__)
     asm volatile("mrs %0, fpcr" : "=r"(saved_));
     const uint64_t configured = saved_ | (uint64_t{1} << 24); // FPCR.FZ
-    asm volatile("msr fpcr, %0" : : "r"(configured));
+    asm volatile("msr fpcr, %0" : : "r"(configured) : "memory");
 #elif defined(__x86_64__) || defined(_M_X64)
     saved_ = _mm_getcsr();
     _mm_setcsr(saved_ | _MM_FLUSH_ZERO_MASK | _MM_DENORMALS_ZERO_MASK);
@@ -43,7 +43,7 @@ public:
   ~ScopedDenormalGuard()
   {
 #if defined(__aarch64__)
-    asm volatile("msr fpcr, %0" : : "r"(saved_));
+    asm volatile("msr fpcr, %0" : : "r"(saved_) : "memory");
 #elif defined(__x86_64__) || defined(_M_X64)
     _mm_setcsr(saved_);
 #endif

@@ -11,6 +11,7 @@
 #include <functional>
 #include <future>
 #include <list>
+#include <memory>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -123,6 +124,7 @@ struct UiLaneDropTarget {
 class LvglUi {
 public:
   explicit LvglUi(UiActions actions = {});
+  ~LvglUi();
 
   void build(lv_obj_t* root, UiState& state);
   void refresh(lv_obj_t* root, UiState& state);
@@ -264,6 +266,7 @@ private:
   void rebuildEditView(UiState& state);
   void rebuildParameterView(UiState& state);
   void rebuildDrawerView(UiState& state);
+  void rebuildSettingsView(UiState& state);
   void syncChainCards(UiState& state);
   void syncDrawerAssets(UiState& state);
   void syncDrawerView(UiState& state);
@@ -332,6 +335,7 @@ private:
   lv_obj_t* presetNameKeyboard_ = nullptr;
   lv_obj_t* presetNameMessageLabel_ = nullptr;
   bool settingsOpen_ = false;
+  bool settingsDirty_ = false;
   bool presetNameEditorOpen_ = false;
   bool editingSceneName_ = false;
   std::size_t sceneNameTarget_ = 0;
@@ -341,8 +345,10 @@ private:
   std::string settingsMessage_;
   bool settingsMessageIsError_ = false;
   struct UpdateResult { DeviceUpdateStatus status; std::string error; bool success = false; };
+  struct UpdateWorker;
   using UpdateAction = std::function<bool(DeviceUpdateStatus&, std::string&)>;
-  std::future<UpdateResult> requestUpdate(UpdateAction action) const;
+  std::future<UpdateResult> requestUpdate(UpdateAction action);
+  std::unique_ptr<UpdateWorker> updateWorker_;
   std::future<UpdateResult> updateRequest_;
   std::future<UpdateResult> updateStatusPoll_;
   bool updateStatusPollSuperseded_ = false;

@@ -15,9 +15,9 @@ alongside the device firmware. Each release includes Mac, Windows and Linux pack
 named `Ardor-CLAP-<version>-<platform>`, with a SHA-256 checksum for each archive.
 The plugin version matches the containing Ardor release.
 
-The main **Continuous integration** workflow uploads Apple Silicon/macOS 15+,
-Windows 10/11 x64, and Linux/x64 artifacts for PR builds. The **Ardor CLAP**
-workflow can also be run manually. Releases publish Windows and Linux packages
+The main **Continuous integration** workflow uploads Windows 10/11 x64 and
+Linux/x64 artifacts for PR builds. Run the **Ardor CLAP** workflow manually to
+get an Apple Silicon/macOS 15+ artifact. Releases publish Windows and Linux packages
 first. The Apple Silicon package is added after its build, smoke tests, and
 validator pass. Unpack the download and copy
 `Ardor.clap` to `~/Library/Audio/Plug-Ins/CLAP/` on Mac or `~/.clap/` on Linux.

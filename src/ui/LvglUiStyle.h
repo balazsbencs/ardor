@@ -6,10 +6,9 @@
 #include "ui/fonts/SairaCondSemibold22.h"
 #include "ui/fonts/SairaCondSemibold28.h"
 #include "ui/fonts/SairaCondSemiboldTuner110.h"
-#include "ui/fonts/SairaLight12.h"
-#include "ui/fonts/SairaLight44.h"
 
 #include <cstdint>
+#include <cstring>
 #include <string>
 
 #include <lvgl.h>
@@ -62,5 +61,30 @@ int categoryColor(const std::string& key);
 // convention); LVGL has no CSS text-transform equivalent, so callers
 // uppercase the text itself before handing it to label()/lv_label_set_text().
 std::string uppercase(std::string value);
+
+// Avoids LVGL's unconditional label invalidation (and full-frame fbdev
+// software rotation on the Pi) when periodic sync ticks write unchanged text.
+inline bool setLabelTextIfChanged(lv_obj_t* object, const char* value)
+{
+  if (!object || !value) return false;
+  const char* current = lv_label_get_text(object);
+  if (current && std::strcmp(current, value) == 0) return false;
+  lv_label_set_text(object, value);
+  return true;
+}
+
+inline bool setLabelTextIfChanged(lv_obj_t* object, const std::string& value)
+{
+  return setLabelTextIfChanged(object, value.c_str());
+}
+
+inline void setHiddenIfChanged(lv_obj_t* object, bool hidden)
+{
+  if (!object) return;
+  const bool currentlyHidden = lv_obj_has_flag(object, LV_OBJ_FLAG_HIDDEN);
+  if (currentlyHidden == hidden) return;
+  if (hidden) lv_obj_add_flag(object, LV_OBJ_FLAG_HIDDEN);
+  else lv_obj_remove_flag(object, LV_OBJ_FLAG_HIDDEN);
+}
 
 } // namespace ardor::lvgl_ui

@@ -16,8 +16,9 @@ public:
   bool setBandTarget(std::size_t index, const EqBandParams& params);
   bool setPassFilterTarget(EqPassFilterKind kind, const EqPassFilterParams& params);
   void process(float& left, float& right);
-  void processBlock(const float* inputLeft, const float* inputRight,
-                    float* outputLeft, float* outputRight, std::size_t frames);
+  bool processBlock(const float* inputLeft, const float* inputRight,
+                    float* outputLeft, float* outputRight, std::size_t frames,
+                    bool stereo = true);
   void reset();
 
 private:
@@ -44,10 +45,14 @@ private:
 
   void updateCoefficients(std::size_t frames);
   void processPrepared(float& left, float& right);
+  void processPreparedMono(float& sample);
+  void syncRightFromLeft() noexcept;
+  bool stereoStatesConverged() const noexcept;
 
   std::array<AtomicBand, kParametricEqBandCount> targets_{};
   std::array<EqBandParams, kParametricEqBandCount> current_{};
   std::array<BiquadCoefficients, kParametricEqBandCount> coefficients_{};
+  std::array<bool, kParametricEqBandCount> bandActive_{};
   std::array<std::array<FilterState, 2>, kParametricEqBandCount> states_{};
   AtomicPassFilter highPassTarget_{};
   AtomicPassFilter lowPassTarget_{};
@@ -59,6 +64,10 @@ private:
   std::array<std::array<FilterState, 2>, 2> lowPassStates_{};
   float highPassMix_ = 0.0f;
   float lowPassMix_ = 0.0f;
+  std::atomic<std::uint64_t> targetRevision_{0};
+  std::uint64_t appliedRevision_ = 0;
+  bool smoothingActive_ = false;
+  bool lastBlockStereo_ = false;
   float sampleRate_ = 48000.0f;
   std::size_t scalarSamplesUntilUpdate_ = 0;
   bool configured_ = false;

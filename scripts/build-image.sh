@@ -157,6 +157,7 @@ set -- "$@" \
   -v "$repo_dir:/ardor" \
   -w /buildroot \
   -e FORCE_UNSAFE_CONFIGURE=1 \
+  -e ARDOR_BUILD_BASE_ONLY=0 \
   -e ARDOR_BUILD_JOBS="$jobs" \
   -e ARDOR_HOST_UID="$(id -u)" \
   -e ARDOR_HOST_GID="$(id -g)" \
@@ -183,6 +184,8 @@ if [ -n "$download_dir" ]; then
   set -- "$@" \
     -v "$download_dir:/buildroot-dl" \
     -e ARDOR_BUILDROOT_DL_DIR=/buildroot-dl
+else
+  set -- "$@" -e ARDOR_BUILDROOT_DL_DIR=
 fi
 
 if [ -n "$fetchcontent_dir" ]; then

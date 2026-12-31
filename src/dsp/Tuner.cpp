@@ -165,13 +165,22 @@ void TunerAnalyzer::analyze()
 
 void TunerAnalyzer::publishNoSignal()
 {
+  const bool alreadyNoSignal = !reading_.signalDetected
+    && reading_.frequencyHz == 0.0f
+    && reading_.cents == 0.0f
+    && reading_.confidence == 0.0f
+    && reading_.note == "--"
+    && reading_.octave == 0
+    && reading_.revision > 0;
   reading_.signalDetected = false;
   reading_.frequencyHz = 0.0f;
   reading_.cents = 0.0f;
   reading_.confidence = 0.0f;
   reading_.note = "--";
   reading_.octave = 0;
-  ++reading_.revision;
+  if (!alreadyNoSignal) {
+    ++reading_.revision;
+  }
 }
 
 } // namespace ardor

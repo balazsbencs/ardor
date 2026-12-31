@@ -26,6 +26,13 @@ private:
     std::vector<float> im;
   };
 
+  struct FlatSpectra {
+    std::vector<float> re;
+    std::vector<float> im;
+    size_t partitionCount = 0;
+    size_t stride = 0;
+  };
+
   void preparePartitions(size_t frames, bool cacheable);
 
   std::vector<float> impulse_;
@@ -36,13 +43,14 @@ private:
   uint64_t blockSizeMismatchCount_ = 0;
   size_t fftSize_ = 0;
   size_t frequencyBins_ = 0;
+  size_t binStride_ = 0;
   size_t writeIndex_ = 0;
   std::vector<float> overlap_;
   std::vector<float> timeScratch_;
   std::vector<std::complex<float>> freqScratch_;
   SplitSpectrum sum_;
-  std::shared_ptr<const std::vector<SplitSpectrum>> impulsePartitions_;
-  std::vector<SplitSpectrum> inputPartitions_;
+  std::shared_ptr<const FlatSpectra> impulsePartitions_;
+  FlatSpectra inputPartitions_;
   RealtimeFft fft_;
 };
 
