@@ -169,14 +169,16 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: services/managerd/go.mod
-          cache: false
+          cache: true
+          cache-dependency-path: services/managerd/go.sum
 
       - name: Build and sign the device OTA bundle
         working-directory: services/managerd
         env:
           ARDOR_OTA_PRIVATE_KEY_BASE64: ${{ secrets.ARDOR_OTA_PRIVATE_KEY_BASE64 }}
         run: |
-          go run ./cmd/ardor-ota-tool bundle \
+          go build -o "$RUNNER_TEMP/ardor-ota-tool" ./cmd/ardor-ota-tool
+          "$RUNNER_TEMP/ardor-ota-tool" bundle \
             -version '${{ inputs.version }}' \
             -commit '${{ github.sha }}' \
             -minimum-base '${{ env.OTA_MINIMUM_BASE_VERSION }}' \
@@ -191,13 +193,10 @@ jobs:
           test -s "$prefix.tar.gz"
           test -s "$prefix.manifest.json"
           test -s "$prefix.manifest.sig"
-          (
-            cd services/managerd
-            go run ./cmd/ardor-ota-tool verify \
-              -bundle "../../$prefix.tar.gz" \
-              -manifest "../../$prefix.manifest.json" \
-              -signature "../../$prefix.manifest.sig"
-          )
+          "$RUNNER_TEMP/ardor-ota-tool" verify \
+            -bundle "$prefix.tar.gz" \
+            -manifest "$prefix.manifest.json" \
+            -signature "$prefix.manifest.sig"
           file "$ARDOR_OUTPUT_PAYLOAD_DIR/ardor-pedal" | grep -q 'ELF 64-bit.*ARM aarch64'
           file "$ARDOR_OUTPUT_PAYLOAD_DIR/ardor-managerd" | grep -q 'ELF 64-bit.*ARM aarch64'
           file "$ARDOR_OUTPUT_PAYLOAD_DIR/ardor-updater" | grep -q 'ELF 64-bit.*ARM aarch64'

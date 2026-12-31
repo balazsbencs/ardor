@@ -148,6 +148,43 @@ require_config '# BR2_TARGET_GENERIC_REMOUNT_ROOTFS_RW is not set'
 require_config 'BR2_LINUX_KERNEL_CUSTOM_TARBALL_LOCATION="$(call github,raspberrypi,linux,256d6b4bc33527fae9967773b2a0d3b92e1bd000)/linux-256d6b4bc33527fae9967773b2a0d3b92e1bd000.tar.gz"'
 require_config 'BR2_ROOTFS_POST_IMAGE_SCRIPT="$(BR2_EXTERNAL_ARDOR_PEDAL_PATH)/board/ardor-pedal/post-image.sh"'
 
+refresh_pruned_kconfig_stamps() {
+  for kconfig_stamp in output/build/*/.stamp_dotconfig; do
+    [ -f "$kconfig_stamp" ] || continue
+    pkg_dir=$(dirname -- "$kconfig_stamp")
+    [ -f "$pkg_dir/.stamp_installed" ] || continue
+    base_name=$(basename -- "$pkg_dir")
+    pruned=0
+    case "$base_name" in
+      linux-custom)
+        [ ! -d "$pkg_dir/drivers" ] && pruned=1
+        ;;
+      *)
+        [ ! -f "$pkg_dir/Makefile" ] && pruned=1
+        ;;
+    esac
+    if [ "$pruned" = "1" ]; then
+      for stamp in \
+        .stamp_dotconfig \
+        .stamp_kconfig_fixup_done \
+        .stamp_configured \
+        .stamp_built \
+        .stamp_staging_installed \
+        .stamp_images_installed \
+        .stamp_target_installed \
+        .stamp_installed; do
+        [ -f "$pkg_dir/$stamp" ] && touch "$pkg_dir/$stamp"
+      done
+    fi
+  done
+}
+
+if [ "$base_only" = "1" ] && [ -f /buildroot/.ardor-toolchain-kconfig.sha256 ]; then
+  sha256sum -c /buildroot/.ardor-toolchain-kconfig.sha256 >/dev/null ||
+    die "non-kernel kconfig fragments changed since toolchain image was built; rebuild the Buildroot toolchain image"
+  refresh_pruned_kconfig_stamps
+fi
+
 if [ "$base_only" != "toolchain" ]; then
   # Buildroot stamps its patch step. Invalidate the cached kernel tree when
   # the Ardor kernel patches or configuration fragment change.
@@ -164,8 +201,17 @@ fi
 
 if [ "$base_only" != "0" ]; then
   if [ "$base_only" = "toolchain" ]; then
-    # This layer can be reused with a different Linux configuration fragment.
-    set -- toolchain host-go
+    # Build the cross-toolchain, Go, and all non-Linux base packages so that
+    # changing linux-ardor.fragment only rebuilds the Linux kernel.
+    base_targets=$(
+      make -s --no-print-directory show-build-order BR2_EXTERNAL="$external" \
+        | tr ' ' '\n' \
+        | awk '/^[a-zA-Z0-9._+-]+$/ && $0 != "linux" && $0 != "ardor-pedal" && $0 != "ardor-managerd" && $0 !~ /^rootfs-/ && $0 != "target-finalize"'
+    )
+    printf '%s\n' "$base_targets" | grep -qx 'host-go' ||
+      die "show-build-order did not include host-go"
+    # shellcheck disable=SC2086
+    set -- $base_targets
   else
     base_targets=$(
       make -s --no-print-directory show-build-order BR2_EXTERNAL="$external" \
@@ -197,8 +243,10 @@ if [ "$base_only" != "0" ]; then
       linux-custom)
         for drop in \
           Documentation block certs crypto drivers fs io_uring ipc kernel lib mm \
-          net rust samples security sound tools usr virt \
-          vmlinux vmlinux.o vmlinux.a vmlinux.symvers System.map Module.symvers \
+          net rust samples security sound tools usr virt init \
+          MAINTAINERS LICENSES CREDITS \
+          vmlinux vmlinux.unstripped vmlinux.o vmlinux.a vmlinux.symvers \
+          System.map Module.symvers \
           modules.order modules.builtin modules.builtin.modinfo; do
           rm -rf "$pkg_dir/$drop"
         done
@@ -240,6 +288,9 @@ if [ "$base_only" != "0" ]; then
   if [ "$base_only" = "toolchain" ]; then
     [ ! -d output/build/linux-custom ] ||
       die "toolchain image unexpectedly built the Linux kernel"
+    sha256sum \
+      "$external/configs/busybox-ntpd.fragment" \
+      > /buildroot/.ardor-toolchain-kconfig.sha256
     exit 0
   fi
 
@@ -326,34 +377,7 @@ if [ -f /buildroot/.ardor-base-kconfig.sha256 ]; then
   sha256sum -c /buildroot/.ardor-base-kconfig.sha256 >/dev/null ||
     die "kconfig fragments changed since base image was built; rebuild the Buildroot base image"
 fi
-for kconfig_stamp in output/build/*/.stamp_dotconfig; do
-  [ -f "$kconfig_stamp" ] || continue
-  pkg_dir=$(dirname -- "$kconfig_stamp")
-  [ -f "$pkg_dir/.stamp_installed" ] || continue
-  base_name=$(basename -- "$pkg_dir")
-  pruned=0
-  case "$base_name" in
-    linux-custom)
-      [ ! -d "$pkg_dir/drivers" ] && pruned=1
-      ;;
-    *)
-      [ ! -f "$pkg_dir/Makefile" ] && pruned=1
-      ;;
-  esac
-  if [ "$pruned" = "1" ]; then
-    for stamp in \
-      .stamp_dotconfig \
-      .stamp_kconfig_fixup_done \
-      .stamp_configured \
-      .stamp_built \
-      .stamp_staging_installed \
-      .stamp_images_installed \
-      .stamp_target_installed \
-      .stamp_installed; do
-      [ -f "$pkg_dir/$stamp" ] && touch "$pkg_dir/$stamp"
-    done
-  fi
-done
+refresh_pruned_kconfig_stamps
 
 make ardor-managerd-dirclean BR2_EXTERNAL="$external"
 make ardor-pedal-dirclean BR2_EXTERNAL="$external"

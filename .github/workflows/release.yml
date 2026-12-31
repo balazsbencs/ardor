@@ -198,13 +198,53 @@ jobs:
       - name: Use GitHub mirror for Eigen
         run: git config --global url."https://github.com/eigen-mirror/eigen.git".insteadOf https://gitlab.com/libeigen/eigen
 
+      - name: Cache CMake FetchContent sources
+        id: fetchcontent-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/fetchcontent
+          key: fetchcontent-headless-v1-${{ hashFiles('CMakeLists.txt') }}
+          restore-keys: |
+            fetchcontent-headless-v1-
+
+      - name: Cache headless C++ compiler objects
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/ccache-headless
+          key: ccache-headless-v1-${{ github.sha }}
+          restore-keys: |
+            ccache-headless-v1-
+
       - name: Configure headless engine
-        run: cmake -S . -B build-release-check -DARDOR_UI_BACKEND=none -DCMAKE_BUILD_TYPE=Release
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.cache/ccache-headless
+        run: |
+          if ! command -v ccache >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ccache >/dev/null
+          fi
+          mkdir -p .cache/ccache-headless
+          mapfile -t fc_args < <(python3 scripts/cmake-fetchcontent-args.py .cache/fetchcontent CMakeLists.txt)
+          cmake -S . -B build-release-check \
+            -DARDOR_UI_BACKEND=none \
+            -DCMAKE_BUILD_TYPE=Release \
+            "${fc_args[@]}" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Build and test headless engine
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.cache/ccache-headless
+          CCACHE_MAXSIZE: 500M
+          CCACHE_COMPILERCHECK: content
+          CCACHE_BASEDIR: ${{ github.workspace }}
+          CCACHE_NOHASHDIR: '1'
+          CCACHE_SLOPPINESS: time_macros
         run: |
           cmake --build build-release-check --parallel "$(nproc)"
-          ctest --test-dir build-release-check --output-on-failure
+          ccache -s || true
+          ctest --test-dir build-release-check --output-on-failure --parallel "$(nproc)"
+          python3 scripts/cmake-fetchcontent-args.py --clean-only .cache/fetchcontent
 
   clap:
     name: Build CLAP release packages

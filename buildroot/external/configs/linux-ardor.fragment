@@ -20,3 +20,100 @@ CONFIG_SND_SOC_TAC5212=m
 # Detect the audio board on I2C1 and apply its overlay before opening ALSA.
 CONFIG_I2C_CHARDEV=m
 CONFIG_OF_CONFIGFS=y
+
+# Trim unused bcm2711_defconfig subsystems to cut kernel build time and rootfs
+# module bloat while keeping every Pi 4 peripheral used by Ardor:
+#   - VC4/V3D KMS + DSI Touch Display 2 (ILI9881 + Goodix touch + vc04_services)
+#   - Codec Zero (da7213), Ardor TAC5212, BCM2835 I2S, USB audio/MIDI
+#   - Onboard Ethernet (bcmgenet) and Wi-Fi (cfg80211 + brcmfmac)
+#   - I2C1/IIO ADS1015 expression ADC, GPIO controls/rotary/relay, PL011 UART0/4
+#   - ext4, vfat, tmpfs, configfs, USB host/storage/HID
+
+# Media, TV tuners, webcams, IR remotes, and HDMI CEC
+# CONFIG_MEDIA_SUPPORT is not set
+# CONFIG_RC_CORE is not set
+# CONFIG_STAGING_MEDIA is not set
+# CONFIG_DRM_VC4_HDMI_CEC is not set
+
+# Unused network protocols, packet filtering, Bluetooth (disabled in config.txt),
+# and non-Broadcom wireless/Ethernet drivers (brcmfmac uses cfg80211, not mac80211)
+# CONFIG_NETFILTER is not set
+# CONFIG_BRIDGE is not set
+# CONFIG_NET_SCHED is not set
+# CONFIG_BT is not set
+# CONFIG_CAN is not set
+# CONFIG_HAMRADIO is not set
+# CONFIG_NFC is not set
+# CONFIG_BATMAN_ADV is not set
+# CONFIG_OPENVSWITCH is not set
+# CONFIG_L2TP is not set
+# CONFIG_PPP is not set
+# CONFIG_SLIP is not set
+# CONFIG_WIREGUARD is not set
+# CONFIG_ATM is not set
+# CONFIG_6LOWPAN is not set
+# CONFIG_IEEE802154 is not set
+# CONFIG_IP_SCTP is not set
+# CONFIG_NET_DSA is not set
+# CONFIG_MAC80211 is not set
+# CONFIG_WLAN_VENDOR_ADMTEK is not set
+# CONFIG_WLAN_VENDOR_ATH is not set
+# CONFIG_WLAN_VENDOR_ATMEL is not set
+# CONFIG_WLAN_VENDOR_CISCO is not set
+# CONFIG_WLAN_VENDOR_INTEL is not set
+# CONFIG_WLAN_VENDOR_INTERSIL is not set
+# CONFIG_WLAN_VENDOR_MARVELL is not set
+# CONFIG_WLAN_VENDOR_MEDIATEK is not set
+# CONFIG_WLAN_VENDOR_MICROCHIP is not set
+# CONFIG_WLAN_VENDOR_PURELIFI is not set
+# CONFIG_WLAN_VENDOR_QUANTENNA is not set
+# CONFIG_WLAN_VENDOR_RALINK is not set
+# CONFIG_WLAN_VENDOR_REALTEK is not set
+# CONFIG_WLAN_VENDOR_RSI is not set
+# CONFIG_WLAN_VENDOR_SILABS is not set
+# CONFIG_WLAN_VENDOR_ST is not set
+# CONFIG_WLAN_VENDOR_TI is not set
+# CONFIG_WLAN_VENDOR_ZYDAS is not set
+# CONFIG_WLAN_VENDOR_VIRTUAL is not set
+# CONFIG_NET_VENDOR_INTEL is not set
+
+# Unused filesystems (keep ext4, vfat/msdos, tmpfs, devtmpfs, proc, sysfs, configfs)
+# CONFIG_XFS_FS is not set
+# CONFIG_BTRFS_FS is not set
+# CONFIG_OCFS2_FS is not set
+# CONFIG_CIFS is not set
+# CONFIG_SMB_SERVER is not set
+# CONFIG_NETWORK_FILESYSTEMS is not set
+# CONFIG_F2FS_FS is not set
+# CONFIG_JFS_FS is not set
+# CONFIG_GFS2_FS is not set
+# CONFIG_NILFS2_FS is not set
+# CONFIG_UBIFS_FS is not set
+# CONFIG_ISO9660_FS is not set
+# CONFIG_UDF_FS is not set
+# CONFIG_HFS_FS is not set
+# CONFIG_HFSPLUS_FS is not set
+# CONFIG_NTFS3_FS is not set
+# CONFIG_EXFAT_FS is not set
+# CONFIG_SQUASHFS is not set
+# CONFIG_FUSE_FS is not set
+# CONFIG_EROFS_FS is not set
+# CONFIG_OVERLAY_FS is not set
+# CONFIG_AUTOFS_FS is not set
+# CONFIG_ECRYPT_FS is not set
+# CONFIG_JFFS2_FS is not set
+
+# Unused storage, flash, bus, sensor, SPI TFT, and USB peripheral classes
+# CONFIG_MD is not set
+# CONFIG_MTD is not set
+# CONFIG_W1 is not set
+# CONFIG_FB_TFT is not set
+# CONFIG_HWMON is not set
+# CONFIG_RTC_CLASS is not set
+# CONFIG_USB_SERIAL is not set
+# CONFIG_USB_GADGET is not set
+# CONFIG_USB_PRINTER is not set
+# CONFIG_USB_ATM is not set
+# CONFIG_USBIP_CORE is not set
+# CONFIG_INPUT_JOYSTICK is not set
+# CONFIG_INPUT_TABLET is not set

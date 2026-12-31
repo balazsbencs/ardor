@@ -16,8 +16,11 @@ runs:
       id: inputs
       shell: bash
       run: |
-        # The toolchain is built with the selected kernel headers. Only the
-        # Linux runtime configuration fragment can change between layers.
+        # The pre-kernel layer holds the cross-toolchain, Go, Rust, and all
+        # non-Linux Buildroot packages. Changing linux-ardor.fragment reuses
+        # that layer and rebuilds only the Linux kernel. Board boot files like
+        # config.txt are copied from the live checkout by post-image.sh and do
+        # not need to invalidate the Buildroot base image.
         kernel_fragment=buildroot/external/configs/linux-ardor.fragment
         toolchain_files_hash=$(
           git ls-files -z -- \
@@ -26,7 +29,6 @@ runs:
             buildroot/external/external.desc \
             buildroot/external/external.mk \
             buildroot/external/configs \
-            buildroot/external/board/ardor-pedal/config.txt \
             buildroot/external/board/ardor-pedal/patches \
             buildroot/external/board/ardor-pedal/setup-defconfig.sh \
             ':(glob)buildroot/external/package/*/Config.in' \
