@@ -2,6 +2,12 @@
 
 All notable changes are generated from Conventional Commit messages.
 
+## [0.1.64047452](https://github.com/balazsbencs/ardor/compare/v0.1.150...v0.1.64047452) (2026-12-31)
+
+### Features
+
+* **device:** add beta firmware releases and pedal reboot ([8f60cec](https://github.com/balazsbencs/ardor/commit/8f60cec309b97eea79f801e049dd94be6d89285d))
+
 ## [0.1.150](https://github.com/balazsbencs/ardor/compare/v0.1.149...v0.1.150) (2026-12-22)
 
 ### Bug Fixes
