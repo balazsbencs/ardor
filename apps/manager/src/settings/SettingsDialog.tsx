@@ -511,7 +511,7 @@ export function SettingsDialog({
                     {updateStatus?.available ? (
                       <div className="update-release">
                         <div>
-                          <strong>Ardor {updateStatus.available.version}</strong>
+                          <strong>Ardor {updateStatus.available.version}{updateStatus.available.prerelease ? " Beta" : ""}</strong>
                           <span>{formatBytes(updateStatus.available.bundleSize)}</span>
                         </div>
                         {updateStatus.available.reflashRequired ? (

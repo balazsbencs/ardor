@@ -57,7 +57,7 @@ paths:
   /api/system/update/check:
     post:
       tags: [Device]
-      summary: Check the newest stable signed GitHub Release
+      summary: Check for a newer signed release using the device’s beta preference
       operationId: checkForUpdate
       responses:
         "200":
@@ -99,6 +99,55 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/Conflict"
+
+  /api/system/update/beta:
+    put:
+      tags: [Device]
+      summary: Set the device-wide preference for including beta releases
+      description: Available to the on-pedal UI over loopback.
+      operationId: setBetaBuilds
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled:
+                  type: boolean
+      responses:
+        "200":
+          description: The preference was saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateStatus"
+        "403":
+          description: On-pedal UI required
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/system/reboot:
+    post:
+      tags: [Device]
+      summary: Reboot the pedal
+      description: Available to the on-pedal UI over loopback.
+      operationId: rebootPedal
+      responses:
+        "202":
+          description: Reboot accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateStatus"
+        "403":
+          description: On-pedal UI required
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          description: Reboot is unavailable on this system
 
   /api/assets/models:
     get:
@@ -698,12 +747,14 @@ components:
 
     UpdateStatus:
       type: object
-      required: [state, enabled, installedVersion, baseVersion, updaterVersion]
+      required: [state, enabled, betaEnabled, installedVersion, baseVersion, updaterVersion]
       properties:
         state:
           type: string
-          enum: [idle, checking, available, downloading, verifying, staged, restarting, validating, succeeded, rolled_back, failed]
+          enum: [idle, checking, available, downloading, verifying, staged, restarting, validating, succeeded, rolled_back, failed, rebooting]
         enabled:
+          type: boolean
+        betaEnabled:
           type: boolean
         installedVersion:
           type: string
@@ -723,7 +774,7 @@ components:
 
     UpdateSelection:
       type: object
-      required: [version, tag, releaseUrl, bundleSize, reflashRequired]
+      required: [version, tag, releaseUrl, bundleSize, reflashRequired, prerelease]
       properties:
         version:
           type: string
@@ -734,6 +785,8 @@ components:
           format: uri
         releaseNotes:
           type: string
+        prerelease:
+          type: boolean
         bundleSize:
           type: integer
           minimum: 1

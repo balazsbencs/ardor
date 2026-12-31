@@ -138,9 +138,9 @@ release workflow only accepts `main` and builds the commit selected when the run
 is requested. Later merges are left for the next release. Each manual run builds
 the full release, even if the latest commit only changes documentation.
 
-The workflow creates its own `v0.1.<run-number>` tag and publishes the Raspberry Pi
-image, signed OTA bundle, and Windows and Linux CLAP packages after their required
-checks pass. Releases run one at a time. To retry the same version and commit,
+The workflow derives its numeric `v0.1.<build>` tag from the run creation time
+and publishes the Raspberry Pi image, signed OTA bundle, and Windows and Linux
+CLAP packages after their required checks pass. Releases run one at a time. To retry the same version and commit,
 use **Re-run failed jobs**. Starting a new release run allocates a new version.
 If a build fails before publication, the draft stays hidden from stable updates.
 
@@ -179,6 +179,22 @@ secret and matching `ARDOR_OTA_PUBLIC_KEY_BASE64` repository variable. Both are
 raw Ed25519 keys encoded with standard base64; only the public key is embedded in
 the firmware image. The release workflow fails closed when either is missing or
 the keys do not match.
+
+### Device betas
+
+Once the workflow is on the default branch, open
+**Actions → Build and release device beta**, select the branch containing the
+changes you want to test, and run it. It publishes the Raspberry Pi
+image and signed OTA bundle as a GitHub prerelease after artifact verification.
+Use the same signing configuration as the stable workflow.
+
+Install a stable release that includes **Setup → Advanced**, then enable
+**Beta builds** there. In **Updates**, choose **Check for updates** and install the
+offered build. With beta builds enabled, the device considers both channels and
+offers the newer version. Disabling beta builds makes future checks stable-only.
+The installed build stays active until a newer stable release is installed.
+
+**Setup → Advanced → Reboot pedal** restarts the entire device after confirmation.
 
 Write commit subjects using the Conventional Commits format, for example:
 

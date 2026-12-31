@@ -18,14 +18,16 @@ import (
 )
 
 const (
-	GitHubLatestReleaseURL = "https://api.github.com/repos/balazsbencs/ardor/releases/latest"
-	githubRepository       = "balazsbencs/ardor"
-	maxSignatureBytes      = 1024
+	GitHubLatestReleaseURL  = "https://api.github.com/repos/balazsbencs/ardor/releases/latest"
+	githubRepository        = "balazsbencs/ardor"
+	maxSignatureBytes       = 1024
+	githubRecentReleasesURL = "https://api.github.com/repos/" + githubRepository + "/releases?per_page=100"
 )
 
 type ReleaseClient struct {
 	HTTPClient *http.Client
 	LatestURL  string
+	RecentURL  string
 }
 
 type Selection struct {
@@ -84,6 +86,10 @@ func LoadPublicKey(path string) (ed25519.PublicKey, error) {
 }
 
 func (client ReleaseClient) Discover(ctx context.Context, publicKey ed25519.PublicKey, installedVersion, baseVersion string) (Selection, error) {
+	return client.discover(ctx, publicKey, installedVersion, baseVersion, false)
+}
+
+func (client ReleaseClient) discover(ctx context.Context, publicKey ed25519.PublicKey, installedVersion, baseVersion string, betaEnabled bool) (Selection, error) {
 	latestURL := client.LatestURL
 	if latestURL == "" {
 		latestURL = GitHubLatestReleaseURL
@@ -93,11 +99,33 @@ func (client ReleaseClient) Discover(ctx context.Context, publicKey ed25519.Publ
 		httpClient = &http.Client{Timeout: 30 * time.Second, CheckRedirect: safeReleaseRedirect}
 	}
 	var release githubRelease
-	if err := getJSON(ctx, httpClient, latestURL, 1<<20, &release); err != nil {
-		return Selection{}, fmt.Errorf("fetch latest GitHub release: %w", err)
+	stableErr := getJSON(ctx, httpClient, latestURL, 1<<20, &release)
+	if stableErr == nil && (release.Draft || release.Prerelease) {
+		stableErr = errors.New("latest GitHub release is not stable")
 	}
-	if release.Draft || release.Prerelease {
-		return Selection{}, errors.New("latest GitHub release is not stable")
+	if betaEnabled {
+		recentURL := stringDefault(client.RecentURL, githubRecentReleasesURL)
+		var recent []githubRelease
+		if err := getJSON(ctx, httpClient, recentURL, 8<<20, &recent); err != nil {
+			return Selection{}, fmt.Errorf("fetch recent GitHub releases: %w", err)
+		}
+		var newest Version
+		if stableErr == nil {
+			newest, _ = ParseVersion(strings.TrimPrefix(release.TagName, "v"))
+		}
+		for _, candidate := range recent {
+			if candidate.Draft || !candidate.Prerelease || !strings.HasPrefix(candidate.TagName, "v") {
+				continue
+			}
+			raw := candidate.TagName[1:]
+			version, err := ParseVersion(raw)
+			if err == nil && version.String() == raw && version.isBeta() && version.Compare(newest) > 0 {
+				newest, release, stableErr = version, candidate, nil
+			}
+		}
+	}
+	if stableErr != nil {
+		return Selection{}, fmt.Errorf("fetch latest GitHub release: %w", stableErr)
 	}
 	if !strings.HasPrefix(release.TagName, "v") {
 		return Selection{}, errors.New("latest GitHub release tag is invalid")
@@ -106,6 +134,12 @@ func (client ReleaseClient) Discover(ctx context.Context, publicKey ed25519.Publ
 	parsedVersion, err := ParseVersion(version)
 	if err != nil || parsedVersion.String() != version {
 		return Selection{}, errors.New("latest GitHub release tag is not a canonical version")
+	}
+	if parsedVersion.isBeta() != release.Prerelease {
+		return Selection{}, errors.New("GitHub release channel does not match the release version")
+	}
+	if installed, err := ParseVersion(installedVersion); err == nil && parsedVersion.Compare(installed) <= 0 {
+		return Selection{}, ErrNoNewerVersion
 	}
 	prefix := "ardor-device-" + version + "-linux-aarch64"
 	expected := map[string]*githubAsset{
@@ -160,10 +194,6 @@ func (client ReleaseClient) Discover(ctx context.Context, publicKey ed25519.Publ
 		BundleSize: manifest.Bundle.Size, BundleSHA256: manifest.Bundle.SHA256,
 	}
 	if err := Compatible(manifest, installedVersion, baseVersion); err != nil {
-		installed, installedErr := ParseVersion(installedVersion)
-		if installedErr == nil && parsedVersion.Compare(installed) <= 0 {
-			return Selection{}, err
-		}
 		selection.ReflashRequired = true
 		selection.Incompatibility = err.Error()
 	}

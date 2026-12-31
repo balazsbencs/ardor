@@ -21,15 +21,17 @@ int main()
   lv_init();
   auto* display = lv_display_create(1280, 720);
   auto state = ardor::makeDemoUiState();
-  std::atomic<int> reads{0}, checks{0}, installs{0};
+  std::atomic<int> reads{0}, checks{0}, installs{0}, reboots{0};
+  std::atomic<bool> betaEnabled{false};
   ardor::UiActions actions;
   actions.readUpdateStatus = [&](ardor::DeviceUpdateStatus& status, std::string& error) {
     const int read = ++reads;
     std::this_thread::sleep_for(250ms);
     if (read == 2) { error = "Manager restarting"; return false; }
     status.enabled = true;
+    status.betaEnabled = betaEnabled;
     status.installedVersion = "1.2.3";
-    status.state = installs ? "failed" : "idle";
+    status.state = reboots ? "rebooting" : installs ? "failed" : "idle";
     status.errorMessage = installs ? "Simulated download failure" : "";
     return true;
   };
@@ -44,6 +46,17 @@ int main()
     ++installs;
     std::this_thread::sleep_for(250ms);
     status.state = "downloading";
+    return true;
+  };
+  actions.setBetaEnabled = [&](bool enabled, ardor::DeviceUpdateStatus& status, std::string&) {
+    betaEnabled = enabled;
+    status.betaEnabled = enabled;
+    return true;
+  };
+  actions.rebootDevice = [&](ardor::DeviceUpdateStatus& status, std::string&) {
+    ++reboots;
+    status.state = "rebooting";
+    status.errorMessage.clear();
     return true;
   };
   ardor::LvglUi ui(actions);
@@ -119,6 +132,15 @@ int main()
   if (!pump(ui, [&]{return findLabel(lv_screen_active(), "SIMULATED DOWNLOAD FAILURE");})) return 3;
   if (findLabel(lv_screen_active(), "UPDATING ARDOR")) return 14;
   if (checks != 1 || installs != 1) return 4;
+  ui.showSettingsSection(state, 5);
+  if (!pump(ui, []{return findLabel(lv_screen_active(), "BETA BUILDS");})) return 16;
+  ui.toggleBetaBuilds();
+  if (!pump(ui, []{return findLabel(lv_screen_active(), "BETA BUILDS ENABLED");}) || !betaEnabled) return 17;
+  ui.rebootDevice();
+  ui.refresh(lv_screen_active(), state);
+  if (reboots != 0 || !findLabel(lv_screen_active(), "CONFIRM REBOOT")) return 18;
+  ui.rebootDevice();
+  if (!pump(ui, []{return findLabel(lv_screen_active(), "REBOOTING THE PEDAL...");}) || reboots != 1) return 19;
   // Navigating away while a read is in flight must remain safe.
   ui.openSettings(state);
   ui.closeSettings(state);

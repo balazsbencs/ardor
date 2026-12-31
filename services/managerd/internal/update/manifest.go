@@ -172,6 +172,13 @@ func ParseVersion(raw string) (Version, error) {
 	return Version{major: values[0], minor: values[1], patch: values[2]}, nil
 }
 
+// Device releases use twice the workflow creation time in seconds, with
+// odd patches reserved for beta builds. Earlier 0.1 releases used run numbers.
+func (version Version) isBeta() bool {
+	return version.major == 0 && version.minor == 1 && version.patch >= 1000000 &&
+		version.patch%2 == 1
+}
+
 func (version Version) String() string {
 	return fmt.Sprintf("%d.%d.%d", version.major, version.minor, version.patch)
 }

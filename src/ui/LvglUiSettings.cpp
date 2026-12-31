@@ -27,6 +27,11 @@ constexpr std::array<std::pair<const char*, PaletteId>, 4> kPalettes = {{
 }};
 // Setup layout: a 220 px section list and a content plate between the
 // 64 px header and the 108 px rail.
+constexpr std::array<const char*, 6> kSettingsSections = {
+  "Appearance", "Wi-Fi", "Audio", "Control I/O", "Updates", "Advanced"
+};
+constexpr std::size_t kUpdatesSection = 4;
+constexpr std::size_t kAdvancedSection = 5;
 constexpr int kSettingsNavTop = 80;
 constexpr int kSettingsNavWidth = 220;
 constexpr int kSettingsContentX = lb::kGutter + kSettingsNavWidth + lb::kGap;
@@ -136,6 +141,18 @@ void onUpdateInstallClicked(lv_event_t* event)
   context->ui->installUpdate(*context->state);
 }
 
+void onBetaBuildsClicked(lv_event_t* event)
+{
+  auto* context = static_cast<UiEventContext*>(lv_event_get_user_data(event));
+  context->ui->toggleBetaBuilds();
+}
+
+void onRebootClicked(lv_event_t* event)
+{
+  auto* context = static_cast<UiEventContext*>(lv_event_get_user_data(event));
+  context->ui->rebootDevice();
+}
+
 } // namespace
 
 struct LvglUi::UpdateWorker {
@@ -233,6 +250,7 @@ void LvglUi::openSettings(UiState& state)
   settingsOpen_ = true;
   settingsSection_ = 0;
   updateInstallArmed_ = false;
+  rebootArmed_ = false;
   audioBlockSizeDraft_ = state.settings.audioBlockSize;
   settingsMessage_.clear();
   if (actions_.readUpdateStatus && !updateRequest_.valid()) {
@@ -245,6 +263,7 @@ void LvglUi::closeSettings(UiState&)
 {
   settingsOpen_ = false;
   updateInstallArmed_ = false;
+  rebootArmed_ = false;
   settingsMessage_.clear();
   wifiPasswordVisible_ = false;
   settingsDirty_ = true;
@@ -252,8 +271,9 @@ void LvglUi::closeSettings(UiState&)
 
 void LvglUi::showSettingsSection(UiState&, std::size_t section)
 {
-  settingsSection_ = std::min<std::size_t>(section, 4);
+  settingsSection_ = std::min(section, kSettingsSections.size() - 1);
   updateInstallArmed_ = false;
+  rebootArmed_ = false;
   settingsMessage_.clear();
   wifiPasswordVisible_ = false;
   settingsDirty_ = true;
@@ -288,6 +308,10 @@ void LvglUi::pollUpdateRequest()
     settingsMessageIsError_ = !result.success;
     if (!result.success) {
       settingsMessage_ = result.error.empty() ? "Could not contact update service" : result.error;
+    } else if (updateRequestKind_ == "reboot") {
+      settingsMessage_ = "Rebooting the pedal...";
+    } else if (updateRequestKind_ == "beta") {
+      settingsMessage_ = updateStatus_.betaEnabled ? "Beta builds enabled" : "Beta builds disabled";
     } else if (!updateStatus_.errorMessage.empty()) {
       settingsMessage_ = updateStatus_.errorMessage;
       settingsMessageIsError_ = true;
@@ -308,8 +332,8 @@ void LvglUi::pollUpdateRequest()
     if (!updateStatusPollSuperseded_ && result.success && result.status != updateStatus_) {
       const bool wasInstalling = updatePhaseMessage(updateStatus_.state) != nullptr;
       updateStatus_ = std::move(result.status);
-      if (settingsOpen_ && settingsSection_ == 4) {
-        if (wasInstalling || !updateStatus_.errorMessage.empty()) {
+      if (settingsOpen_ && (settingsSection_ == kUpdatesSection || settingsSection_ == kAdvancedSection)) {
+        if (settingsSection_ == kUpdatesSection && (wasInstalling || !updateStatus_.errorMessage.empty())) {
           settingsMessage_ = updateStatus_.state == "succeeded"
             ? "Update installed successfully" : updateStatus_.errorMessage;
           settingsMessageIsError_ = !updateStatus_.errorMessage.empty();
@@ -361,7 +385,8 @@ void LvglUi::syncUpdateOverlay()
 
 void LvglUi::checkForUpdate(UiState&)
 {
-  if (updateRequest_.valid() || updatePhaseMessage(updateStatus_.state)) return;
+  if (updateRequest_.valid() || updatePhaseMessage(updateStatus_.state)
+      || updateStatus_.state == "rebooting") return;
   updateInstallArmed_ = false;
   settingsMessage_ = "Checking for updates...";
   settingsMessageIsError_ = false;
@@ -385,6 +410,35 @@ void LvglUi::installUpdate(UiState&)
   startUpdateRequest("install", [action, version](DeviceUpdateStatus& status, std::string& error) {
     return action && action(version, status, error);
   });
+}
+
+void LvglUi::toggleBetaBuilds()
+{
+  if (!actions_.setBetaEnabled || !updateStatus_.enabled || updateRequest_.valid()
+      || updatePhaseMessage(updateStatus_.state) || updateStatus_.state == "rebooting") return;
+  const auto action = actions_.setBetaEnabled;
+  const bool enabled = !updateStatus_.betaEnabled;
+  rebootArmed_ = false;
+  settingsMessage_.clear();
+  startUpdateRequest("beta", [action, enabled](DeviceUpdateStatus& status, std::string& error) {
+    return action(enabled, status, error);
+  });
+}
+
+void LvglUi::rebootDevice()
+{
+  if (!actions_.rebootDevice || updateRequest_.valid()
+      || updatePhaseMessage(updateStatus_.state) || updateStatus_.state == "rebooting") return;
+  if (!rebootArmed_) {
+    rebootArmed_ = true;
+    settingsMessage_ = "Audio will stop. Save any changes before rebooting.";
+    settingsMessageIsError_ = false;
+    settingsDirty_ = true;
+    return;
+  }
+  rebootArmed_ = false;
+  settingsMessage_.clear();
+  startUpdateRequest("reboot", actions_.rebootDevice);
 }
 
 void LvglUi::selectAudioBlockSize(UiState&, std::size_t optionIndex)
@@ -570,10 +624,8 @@ void LvglUi::renderSettingsView(lv_obj_t* root, UiState& state)
   lb::textLabel(root, lb::type::headerSub, "PEDAL PREFERENCES AND CONNECTIVITY", muted,
                 28 + lb::textWidth(lb::type::headerTitle, "SETUP") + 20, 13);
 
-  // Section list on the left; the chosen section is the bone button.
-  const std::array<std::string, 5> sections = {"Appearance", "Wi-Fi", "Audio", "Control I/O", "Updates"};
-  for (std::size_t i = 0; i < sections.size(); ++i) {
-    lv_obj_t* section = lb::button(root, sections[i],
+  for (std::size_t i = 0; i < kSettingsSections.size(); ++i) {
+    lv_obj_t* section = lb::button(root, kSettingsSections[i],
       i == settingsSection_ ? lb::ButtonKind::Primary : lb::ButtonKind::Normal,
       lb::kGutter, kSettingsNavTop + static_cast<int>(i) * (lb::kButtonHeight + lb::kGap),
       kSettingsNavWidth);
@@ -809,8 +861,37 @@ void LvglUi::renderSettingsView(lv_obj_t* root, UiState& state)
       19 + endpointWidth + lb::kGap, 170);
     lv_obj_set_width(stored, endpointWidth);
     lv_label_set_long_mode(stored, LV_LABEL_LONG_WRAP);
+  } else if (settingsSection_ == kAdvancedSection) {
+    lb::textLabel(content, lb::type::drawerTitle, "ADVANCED", text, kSettingsPad, 22);
+    const bool busy = updateRequest_.valid() || updatePhaseMessage(updateStatus_.state)
+      || updateStatus_.state == "rebooting";
+    auto* betaCard = card(kSettingsPad, 88, inner, 148, "Beta builds");
+    auto* betaText = lb::textLabel(betaCard, lb::type::itemSubtitle,
+      "Include prereleases when checking for updates.", muted, 19, 52);
+    lv_obj_set_width(betaText, inner - 215);
+    lv_label_set_long_mode(betaText, LV_LABEL_LONG_WRAP);
+    auto* beta = lb::button(betaCard, updateStatus_.betaEnabled ? "Enabled" : "Disabled",
+      updateStatus_.betaEnabled ? lb::ButtonKind::Primary : lb::ButtonKind::Normal,
+      inner - 177, 42, 156);
+    lv_obj_add_event_cb(beta, onBetaBuildsClicked, LV_EVENT_PRESSED, remember(state));
+    if (busy || !updateStatus_.enabled || !actions_.setBetaEnabled) {
+      lv_obj_add_state(beta, LV_STATE_DISABLED);
+    }
+
+    auto* rebootCard = card(kSettingsPad, 248, inner, 148, "Power");
+    auto* rebootText = lb::textLabel(rebootCard, lb::type::itemSubtitle,
+      "Restart the pedal and interrupt audio briefly.", muted, 19, 52);
+    lv_obj_set_width(rebootText, inner - 250);
+    lv_label_set_long_mode(rebootText, LV_LABEL_LONG_WRAP);
+    auto* reboot = lb::button(rebootCard, rebootArmed_ ? "Confirm reboot" : "Reboot pedal",
+      rebootArmed_ ? lb::ButtonKind::Primary : lb::ButtonKind::Normal,
+      inner - 215, 42, 194);
+    lv_obj_add_event_cb(reboot, onRebootClicked, LV_EVENT_PRESSED, remember(state));
+    if (busy || !actions_.rebootDevice) lv_obj_add_state(reboot, LV_STATE_DISABLED);
   } else {
-    heading("Device software", "Check for and install signed Ardor application releases.");
+    heading("Device software", updateStatus_.betaEnabled
+      ? "Check for stable releases and beta builds."
+      : "Check for stable releases.");
 
     const int versionWidth = (inner - lb::kGap) / 2;
     const auto versionCard = [&](const char* title, const std::string& value, int x) {
@@ -834,7 +915,8 @@ void LvglUi::renderSettingsView(lv_obj_t* root, UiState& state)
       releaseTitle = "Update in progress";
       releaseDetail = "Keep the pedal powered. Audio and Manager may disconnect during restart.";
     } else if (!updateStatus_.availableVersion.empty()) {
-      releaseTitle = "Ardor " + updateStatus_.availableVersion;
+      releaseTitle = "Ardor " + updateStatus_.availableVersion
+        + (updateStatus_.availablePrerelease ? " Beta" : "");
       releaseDetail = updateStatus_.reflashRequired
         ? (updateStatus_.incompatibility.empty() ? "This release requires reflashing the SD card."
                                                 : updateStatus_.incompatibility)
@@ -854,7 +936,7 @@ void LvglUi::renderSettingsView(lv_obj_t* root, UiState& state)
     lv_obj_t* check = lb::button(content, "Check for updates", lb::ButtonKind::Normal,
                                  kSettingsPad, actionY);
     lv_obj_add_event_cb(check, onUpdateCheckClicked, LV_EVENT_PRESSED, remember(state));
-    if (!updateStatus_.enabled || !actions_.checkForUpdate || updateRequest_.valid() || updateInProgress) lv_obj_add_state(check, LV_STATE_DISABLED);
+    if (!updateStatus_.enabled || !actions_.checkForUpdate || updateRequest_.valid() || updateInProgress || updateStatus_.state == "rebooting") lv_obj_add_state(check, LV_STATE_DISABLED);
 
     if (!updateStatus_.availableVersion.empty() && !updateStatus_.reflashRequired
         && updateStatus_.state == "available" && !updateRequest_.valid()) {

@@ -1,0 +1,74 @@
+name: Build and release device beta
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-device-beta
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare beta release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      version: ${{ steps.metadata.outputs.version }}
+      tag: ${{ steps.metadata.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Calculate beta metadata
+        id: metadata
+        uses: ./.github/actions/device-release-version
+        with:
+          channel: beta
+      - name: Create the draft prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
+          RELEASE_VERSION: ${{ steps.metadata.outputs.version }}
+        shell: bash
+        run: |
+          if existing_commit=$(gh release view "$RELEASE_TAG" --json targetCommitish --jq .targetCommitish); then
+            if [[ "$existing_commit" != "$GITHUB_SHA" ]]; then
+              echo '::error::This release tag belongs to a different commit. Start a new run.'
+              exit 1
+            fi
+          else
+            gh release create "$RELEASE_TAG" \
+              --target "$GITHUB_SHA" \
+              --title "Ardor $RELEASE_VERSION Beta" \
+              --notes "Device beta build from commit $GITHUB_SHA." \
+              --draft --prerelease --latest=false
+          fi
+
+  firmware:
+    name: Build signed beta firmware
+    needs: prepare
+    uses: ./.github/workflows/release-firmware.yml
+    permissions:
+      contents: write
+      packages: write
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      tag: ${{ needs.prepare.outputs.tag }}
+    secrets:
+      ARDOR_OTA_PRIVATE_KEY_BASE64: ${{ secrets.ARDOR_OTA_PRIVATE_KEY_BASE64 }}
+
+  publish:
+    name: Publish beta prerelease
+    needs: [prepare, firmware]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the signed beta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false

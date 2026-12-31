@@ -1,0 +1,35 @@
+name: Calculate device release version
+description: Order stable and beta builds on a shared numeric OTA version sequence.
+inputs:
+  channel:
+    required: true
+    description: stable or beta
+outputs:
+  version:
+    description: Numeric release version
+    value: ${{ steps.version.outputs.version }}
+  tag:
+    description: Git tag
+    value: ${{ steps.version.outputs.tag }}
+runs:
+  using: composite
+  steps:
+    - id: version
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_CHANNEL: ${{ inputs.channel }}
+      shell: bash
+      run: |
+        case "$RELEASE_CHANNEL" in
+          stable) channel_bit=0 ;;
+          beta) channel_bit=1 ;;
+          *) exit 1 ;;
+        esac
+        # The creation time is unchanged on reruns. The low bit separates
+        # stable and beta releases created in the same second.
+        created_at=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+        seconds=$(date -u -d "$created_at" +%s)
+        test "$seconds" -ge 1767225600
+        version="0.1.$((1000000 + (seconds - 1767225600) * 2 + channel_bit))"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        echo "tag=v$version" >> "$GITHUB_OUTPUT"
