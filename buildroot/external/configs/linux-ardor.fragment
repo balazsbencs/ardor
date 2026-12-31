@@ -21,6 +21,10 @@ CONFIG_SND_SOC_TAC5212=m
 CONFIG_I2C_CHARDEV=m
 CONFIG_OF_CONFIGFS=y
 
+# Preserve Pi 4 undervoltage alarms for hardware validation.
+CONFIG_HWMON=y
+CONFIG_SENSORS_RASPBERRYPI_HWMON=m
+
 # Trim unused bcm2711_defconfig subsystems to cut kernel build time and rootfs
 # module bloat while keeping every Pi 4 peripheral used by Ardor:
 #   - VC4/V3D KMS + DSI Touch Display 2 (ILI9881 + Goodix touch + vc04_services)
@@ -108,7 +112,6 @@ CONFIG_OF_CONFIGFS=y
 # CONFIG_MTD is not set
 # CONFIG_W1 is not set
 # CONFIG_FB_TFT is not set
-# CONFIG_HWMON is not set
 # CONFIG_RTC_CLASS is not set
 # CONFIG_USB_SERIAL is not set
 # CONFIG_USB_GADGET is not set

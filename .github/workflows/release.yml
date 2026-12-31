@@ -224,7 +224,8 @@ jobs:
             sudo apt-get install -y -qq ccache >/dev/null
           fi
           mkdir -p .cache/ccache-headless
-          mapfile -t fc_args < <(python3 scripts/cmake-fetchcontent-args.py .cache/fetchcontent CMakeLists.txt)
+          fetchcontent_args=$(python3 scripts/cmake-fetchcontent-args.py .cache/fetchcontent CMakeLists.txt)
+          mapfile -t fc_args <<< "$fetchcontent_args"
           cmake -S . -B build-release-check \
             -DARDOR_UI_BACKEND=none \
             -DCMAKE_BUILD_TYPE=Release \
