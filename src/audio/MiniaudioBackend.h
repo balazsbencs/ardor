@@ -103,6 +103,10 @@ public:
   uint64_t callbackGapCount() const;
   bool deviceStopped() const;
   RealtimeStats stats() const;
+  // The longest callback since the last call. maxMs in stats() never decreases.
+  double takeRecentMaxMs();
+  // Warnings and errors of the audio driver since the last call.
+  std::vector<std::string> takeDeviceMessages();
   // Host-level mute is applied after DSP while capture remains available to
   // the tuner. The callback ramps it over 10 ms to avoid a click.
   void setOutputMuted(bool muted);
@@ -111,6 +115,8 @@ public:
   void discardCapturedInput();
 
 private:
+  struct DriverLog;
+  std::unique_ptr<DriverLog> driverLog_; // must live longer than state_
   std::unique_ptr<MiniaudioBackendState> state_;
   bool desiredOutputMuted_ = false; // control thread only; survives device recovery
   std::string lastError_;
