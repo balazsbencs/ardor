@@ -648,7 +648,18 @@ uint64_t PedalEngine::parallelWaitOverBudgetCount() const noexcept
 
 uint64_t PedalEngine::parallelUnderflowCount() const noexcept
 {
-  return chain_.workerUnderflowCount() + (wdwRouting_ ? wdwRouting_->pairUnderflowCount() : 0);
+  return chain_.workerUnderflowCount() + wdwMissedBlockCount();
+}
+
+uint64_t PedalEngine::nextInstanceId() noexcept
+{
+  static std::atomic<uint64_t> next{1};
+  return next.fetch_add(1, std::memory_order_relaxed);
+}
+
+uint64_t PedalEngine::wdwMissedBlockCount() const noexcept
+{
+  return wdwRouting_ ? wdwRouting_->pairUnderflowCount() : 0;
 }
 
 pog3::RecoverySnapshot PedalEngine::pog3Recovery() const noexcept

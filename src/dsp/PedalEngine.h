@@ -119,6 +119,11 @@ public:
   uint64_t nonFiniteBlockCount() const noexcept;
   uint64_t parallelWaitOverBudgetCount() const noexcept;
   uint64_t parallelUnderflowCount() const noexcept;
+  // The blocks that a WDW worker did not complete on time. POG3 is not in this
+  // count, because it has its own recovery.
+  uint64_t wdwMissedBlockCount() const noexcept;
+  // No other engine of this process has the same number. It is never 0.
+  uint64_t instanceId() const noexcept { return instanceId_; }
   pog3::RecoverySnapshot pog3Recovery() const noexcept;
   uint64_t parallelSubmissionMissCount() const noexcept;
   bool parallelWorkersReady() const noexcept;
@@ -156,6 +161,8 @@ public:
   bool heavyForOverlap() const noexcept;
 
 private:
+  static uint64_t nextInstanceId() noexcept;
+  const uint64_t instanceId_ = nextInstanceId();
   std::atomic<float> inputGain_{1.0f};
   std::atomic<float> outputGain_{1.0f};
   std::atomic<float> masterVolume_{1.0f};

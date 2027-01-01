@@ -120,14 +120,26 @@ bool writeRuntimeTelemetrySnapshot(const std::filesystem::path& path,
   return true;
 }
 
+uint64_t CounterDelta::observe(uint64_t source, uint64_t count)
+{
+  const bool sameObject = source == source_ && count >= previous_;
+  const uint64_t increase = sameObject ? count - previous_ : count;
+  source_ = source;
+  previous_ = count;
+  return increase;
+}
+
 void RuntimeState::observeRealtimeStats(uint64_t previousCallbacks,
                                         uint64_t currentCallbacks,
                                         uint64_t previousOverBudget,
-                                        uint64_t currentOverBudget)
+                                        uint64_t currentOverBudget,
+                                        uint64_t missedWorkerBlocks)
 {
   const uint64_t callbackDelta = currentCallbacks - previousCallbacks;
   const uint64_t overDelta = currentOverBudget - previousOverBudget;
-  const bool overloaded = callbackDelta > 0 && overDelta * 100 > callbackDelta * 5;
+  const auto aboveLimit = [&](uint64_t blocks) { return blocks * 100 > callbackDelta * 5; };
+  const bool overloaded = callbackDelta > 0
+    && (aboveLimit(overDelta) || aboveLimit(missedWorkerBlocks));
 
   if (overloaded) {
     ++consecutiveBadSeconds_;
