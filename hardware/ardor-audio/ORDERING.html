@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ordering Ardor Audio A0 from JLCPCB</title>
+  <style>
+    body { margin: 0 auto; max-width: 46rem; padding: 2rem 5%; color: #121416; background: #f7f8f7; font: 1rem/1.6 Saira, system-ui, sans-serif }
+    h1, h2 { line-height: 1.2; text-wrap: balance }
+    h1 { font-size: clamp(1.7rem, 5vw, 2.4rem) }
+    h2 { margin: 1.6em 0 .5em; font-size: 1.3rem }
+    a { color: #9a3324; text-underline-offset: .15em; overflow-wrap: anywhere }
+    ul { padding-left: 1.3rem }
+    li { margin: .4rem 0 }
+    table { border-collapse: collapse; width: 100% }
+    th, td { padding: .5rem .7rem; border-bottom: 1px solid #d2d6d8; text-align: left; vertical-align: top }
+    th { width: 30% }
+    aside { padding: .9rem 1rem; margin-top: 1rem; border-left: .25rem solid #c73a24; background: #eef0ef }
+    @media print { body { padding: 0; font-size: 10pt } h2 { break-after: avoid } aside, table { break-inside: avoid } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Ordering Ardor Audio A0 from JLCPCB</h1>
+    <p>A0 is a prototype ADC/DAC and guitar input board for the Raspberry Pi 4.
+      JLCPCB fits the 64 surface-mount parts. You supply and solder the five connectors.
+      Check socket height, display cable clearance and enclosure fit before ordering.</p>
+
+    <h2>1. Upload the board</h2>
+    <p>Start a quote at <a href="https://jlcpcb.com/">JLCPCB</a> and upload
+      <a href="Ardor_Audio_A0_Gerbers.zip" download>Ardor_Audio_A0_Gerbers.zip</a> intact.
+      Use the ZIP and both CSVs from the same revision. Check the outline and drill alignment in the viewer.</p>
+    <table aria-label="A0 prototype quote settings">
+      <tbody>
+        <tr><th scope="row">Board</th><td>65 × 30 mm, 2 layers, 1.6 mm FR-4</td></tr>
+        <tr><th scope="row">Finish</th><td>Lead-free HASL</td></tr>
+        <tr><th scope="row">Via covering</th><td><strong>Tented</strong> for all 86 vias (0.30 mm drill)</td></tr>
+        <tr><th scope="row">PCB assembly</th><td>Economic, top side only</td></tr>
+      </tbody>
+    </table>
+    <aside id="u1">
+      <strong>Check the U1 stencil.</strong> The codec has one solid exposed ground pad with
+      <strong>four paste openings</strong> in a 2 × 2 pattern. No via passes through the pad.
+      The ground stitching vias sit outside it. A0 needs no epoxy filling or capping (POFV).
+      If the production files show a drill in the pad or a different stencil pattern, ask JLCPCB
+      to check the drill and top paste files before approving production.
+      <a href="https://jlcpcb.com/help/article/pcb-via-covering">JLCPCB via covering options</a>
+    </aside>
+
+    <h2>2. Upload the assembly files</h2>
+    <p>Choose the number of bare boards and how many to assemble. Follow
+      <a href="https://jlcpcb.com/help/article/how-do-i-place-a-pcba-order">JLCPCB’s assembly steps</a>
+      and upload the two files separately.</p>
+    <ul>
+      <li><a href="JLCPCB_BOM.csv" download>JLCPCB_BOM.csv</a> lists 28 distinct parts.
+        Match U1 to TAC5212IRGER (C44853694) and all three TVS diodes D1, D3 and D4 to C19224.</li>
+      <li><a href="JLCPCB_CPL.csv" download>JLCPCB_CPL.csv</a> contains 64 top-side placements
+        per board. It uses millimeters and KiCad rotations. Leave J1–J5 out of the assembly order.</li>
+    </ul>
+
+    <h2>3. Review the order and placement</h2>
+    <p>Select <strong>Confirm Parts Placement</strong>. To keep the order on hold until you approve it,
+      choose <strong>Do not confirm automatically</strong>. Check stock, substitutions, fees, shipping
+      and tax in the current quote before paying.</p>
+    <p>When JLCPCB sends the <a href="https://jlcpcb.com/help/article/how-to-check-and-confirm-parts-placement-before-assembly">production placement file</a>,
+      compare it with the <a href="review/top.png">A0 top view</a>. Check all 64 positions, especially
+      U1 pin 1, D2 polarity and the orientation of relay K1. Request corrections before confirming.</p>
+
+    <h2>4. Fit the connectors by hand</h2>
+    <p>Buy the parts in <a href="hand-assembly.csv">hand-assembly.csv</a> separately.
+      Fit the Pi socket J1 on the underside. Fit the guitar input J2, stereo output J3,
+      footswitch header J4 and encoder header J5 on top.</p>
+  </main>
+</body>
+</html>
