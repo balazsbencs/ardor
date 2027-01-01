@@ -323,11 +323,13 @@ bool GlobalSettingsStore::saveWifi(const std::string& ssid, const std::string& p
     error = "Password contains an unsupported character";
     return false;
   }
-  if (country.size() != 2
-      || !std::all_of(country.begin(), country.end(), [](unsigned char c) {
-        return c >= 'A' && c <= 'Z';
-      })) {
-    error = "Country must be a two-letter code";
+  const bool validCountry = country == "00"
+    || (country.size() == 2
+        && std::all_of(country.begin(), country.end(), [](unsigned char c) {
+          return c >= 'A' && c <= 'Z';
+        }));
+  if (!validCountry) {
+    error = "Country must be a two-letter ISO code or 00";
     return false;
   }
 

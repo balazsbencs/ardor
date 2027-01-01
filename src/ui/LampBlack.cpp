@@ -264,35 +264,174 @@ void styleField(lv_obj_t* textarea)
   lv_obj_set_style_bg_opa(textarea, LV_OPA_COVER, 0);
   lv_obj_set_style_bg_color(textarea, lv_color_hex(bg), 0);
   lv_obj_set_style_text_color(textarea, lv_color_hex(text), 0);
-  lv_obj_set_style_text_font(textarea, &ardor_lb_saira500_18, 0);
+  lv_obj_set_style_text_font(textarea, &ardor_lb_saira600_26, 0);
   lv_obj_set_style_text_color(textarea, lv_color_hex(disabled), LV_PART_TEXTAREA_PLACEHOLDER);
   lv_obj_set_style_border_width(textarea, 1, 0);
   lv_obj_set_style_border_color(textarea, lv_color_hex(rule), 0);
   lv_obj_set_style_border_color(textarea, lv_color_hex(text), LV_STATE_FOCUSED);
+  lv_obj_set_style_border_width(textarea, 2, LV_STATE_FOCUSED);
   lv_obj_set_style_radius(textarea, 0, 0);
   lv_obj_set_style_shadow_width(textarea, 0, 0);
   lv_obj_set_style_outline_width(textarea, 0, LV_STATE_FOCUSED);
-  lv_obj_set_style_pad_hor(textarea, 16, 0);
-  lv_obj_set_style_pad_ver(textarea, 19, 0);
+  lv_obj_set_style_pad_hor(textarea, 18, 0);
+  lv_obj_set_style_pad_ver(textarea, 11, 0);
+  lv_obj_set_scrollbar_mode(textarea, LV_SCROLLBAR_MODE_OFF);
   lv_obj_set_style_bg_color(textarea, lv_color_hex(text), LV_PART_CURSOR);
   lv_obj_set_style_border_color(textarea, lv_color_hex(text), LV_PART_CURSOR);
 }
 
-void styleKeyboard(lv_obj_t* keyboard)
+lv_event_code_t keyboardNextEvent()
 {
-  static lv_font_t keyFont = ardor_lb_cond600_20;
-  keyFont.fallback = LV_FONT_DEFAULT;
+  static const auto code = static_cast<lv_event_code_t>(lv_event_register_id());
+  return code;
+}
+
+namespace {
+
+constexpr lv_buttonmatrix_ctrl_t kCtrlKey =
+  static_cast<lv_buttonmatrix_ctrl_t>(LV_BUTTONMATRIX_CTRL_CHECKED | LV_BUTTONMATRIX_CTRL_NO_REPEAT);
+constexpr lv_buttonmatrix_ctrl_t kCtrlRepeat =
+  static_cast<lv_buttonmatrix_ctrl_t>(LV_BUTTONMATRIX_CTRL_CHECKED);
+constexpr lv_buttonmatrix_ctrl_t kCharKey = static_cast<lv_buttonmatrix_ctrl_t>(1);
+
+// 4-row QWERTY layouts: unified ASCII labels, zero 14 px LV_FONT_DEFAULT fallback.
+const char* const kLowerMapMulti[] = {
+  "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "DEL", "\n",
+  "a", "s", "d", "f", "g", "h", "j", "k", "l", "NEXT", "\n",
+  "SHIFT", "z", "x", "c", "v", "b", "n", "m", "-", "_", ".", "\n",
+  "123", "SPACE", "<", ">", "CONNECT", ""
+};
+const char* const kUpperMapMulti[] = {
+  "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "DEL", "\n",
+  "A", "S", "D", "F", "G", "H", "J", "K", "L", "NEXT", "\n",
+  "SHIFT", "Z", "X", "C", "V", "B", "N", "M", "-", "_", ".", "\n",
+  "123", "SPACE", "<", ">", "CONNECT", ""
+};
+const char* const kSymMapMulti[] = {
+  "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "DEL", "\n",
+  "!", "@", "#", "$", "%", "^", "&", "*", "(", ")", "NEXT", "\n",
+  "-", "_", "=", "+", "/", "\\", ":", ";", "?", ".", ",", "\n",
+  "ABC", "SPACE", "<", ">", "CONNECT", ""
+};
+
+const char* const kLowerMapSingle[] = {
+  "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "DEL", "\n",
+  "a", "s", "d", "f", "g", "h", "j", "k", "l", "CLEAR", "\n",
+  "SHIFT", "z", "x", "c", "v", "b", "n", "m", "-", "_", ".", "\n",
+  "123", "SPACE", "<", ">", "SAVE", ""
+};
+const char* const kUpperMapSingle[] = {
+  "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "DEL", "\n",
+  "A", "S", "D", "F", "G", "H", "J", "K", "L", "CLEAR", "\n",
+  "SHIFT", "Z", "X", "C", "V", "B", "N", "M", "-", "_", ".", "\n",
+  "123", "SPACE", "<", ">", "SAVE", ""
+};
+const char* const kSymMapSingle[] = {
+  "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "DEL", "\n",
+  "!", "@", "#", "$", "%", "^", "&", "*", "(", ")", "CLEAR", "\n",
+  "-", "_", "=", "+", "/", "\\", ":", ";", "?", ".", ",", "\n",
+  "ABC", "SPACE", "<", ">", "SAVE", ""
+};
+
+constexpr lv_buttonmatrix_ctrl_t kAlphaCtrl[] = {
+  kCharKey, kCharKey, kCharKey, kCharKey, kCharKey, kCharKey, kCharKey, kCharKey, kCharKey, kCharKey,
+  static_cast<lv_buttonmatrix_ctrl_t>(kCtrlRepeat | 2),
+  kCharKey, kCharKey, kCharKey, kCharKey, kCharKey, kCharKey, kCharKey, kCharKey, kCharKey,
+  static_cast<lv_buttonmatrix_ctrl_t>(kCtrlKey | 2),
+  static_cast<lv_buttonmatrix_ctrl_t>(kCtrlKey | 2), kCharKey, kCharKey, kCharKey, kCharKey, kCharKey,
+  kCharKey, kCharKey, kCharKey, kCharKey, kCharKey,
+  static_cast<lv_buttonmatrix_ctrl_t>(kCtrlKey | 2), static_cast<lv_buttonmatrix_ctrl_t>(kCtrlRepeat | 5),
+  static_cast<lv_buttonmatrix_ctrl_t>(kCtrlRepeat | 1), static_cast<lv_buttonmatrix_ctrl_t>(kCtrlRepeat | 1),
+  static_cast<lv_buttonmatrix_ctrl_t>(kCtrlKey | 2)
+};
+
+constexpr lv_buttonmatrix_ctrl_t kSymCtrl[] = {
+  kCharKey, kCharKey, kCharKey, kCharKey, kCharKey, kCharKey, kCharKey, kCharKey, kCharKey, kCharKey,
+  static_cast<lv_buttonmatrix_ctrl_t>(kCtrlRepeat | 2),
+  kCharKey, kCharKey, kCharKey, kCharKey, kCharKey, kCharKey, kCharKey, kCharKey, kCharKey, kCharKey,
+  static_cast<lv_buttonmatrix_ctrl_t>(kCtrlKey | 2),
+  kCharKey, kCharKey, kCharKey, kCharKey, kCharKey, kCharKey, kCharKey, kCharKey, kCharKey, kCharKey, kCharKey,
+  static_cast<lv_buttonmatrix_ctrl_t>(kCtrlKey | 2), static_cast<lv_buttonmatrix_ctrl_t>(kCtrlRepeat | 5),
+  static_cast<lv_buttonmatrix_ctrl_t>(kCtrlRepeat | 1), static_cast<lv_buttonmatrix_ctrl_t>(kCtrlRepeat | 1),
+  static_cast<lv_buttonmatrix_ctrl_t>(kCtrlKey | 2)
+};
+
+void onLampBlackKeyboardValueChanged(lv_event_t* event)
+{
+  lv_obj_t* kb = lv_event_get_target_obj(event);
+  const uint32_t btnId = lv_buttonmatrix_get_selected_button(kb);
+  if (btnId == LV_BUTTONMATRIX_BUTTON_NONE) return;
+  const char* txt = lv_buttonmatrix_get_button_text(kb, btnId);
+  if (!txt) return;
+
+  if (std::strcmp(txt, "SHIFT") == 0) {
+    const auto mode = lv_keyboard_get_mode(kb);
+    lv_keyboard_set_mode(kb, mode == LV_KEYBOARD_MODE_TEXT_UPPER
+      ? LV_KEYBOARD_MODE_TEXT_LOWER : LV_KEYBOARD_MODE_TEXT_UPPER);
+    return;
+  }
+  if (std::strcmp(txt, "123") == 0) {
+    lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_SPECIAL);
+    return;
+  }
+  if (std::strcmp(txt, "ABC") == 0) {
+    lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_TEXT_LOWER);
+    return;
+  }
+  if (std::strcmp(txt, "NEXT") == 0) {
+    lv_obj_send_event(kb, keyboardNextEvent(), nullptr);
+    return;
+  }
+  if (std::strcmp(txt, "CONNECT") == 0 || std::strcmp(txt, "SAVE") == 0
+      || std::strcmp(txt, "DONE") == 0) {
+    lv_obj_send_event(kb, LV_EVENT_READY, nullptr);
+    return;
+  }
+
+  lv_obj_t* ta = lv_keyboard_get_textarea(kb);
+  if (!ta) return;
+
+  if (std::strcmp(txt, "DEL") == 0) {
+    lv_textarea_delete_char(ta);
+  } else if (std::strcmp(txt, "CLEAR") == 0) {
+    lv_textarea_set_text(ta, "");
+  } else if (std::strcmp(txt, "SPACE") == 0) {
+    lv_textarea_add_char(ta, ' ');
+  } else if (std::strcmp(txt, "<") == 0) {
+    lv_textarea_cursor_left(ta);
+  } else if (std::strcmp(txt, ">") == 0) {
+    lv_textarea_cursor_right(ta);
+  } else {
+    lv_textarea_add_text(ta, txt);
+  }
+}
+
+} // namespace
+
+void styleKeyboard(lv_obj_t* keyboard, bool multiField, const char* /*submitLabel*/)
+{
+  lv_obj_remove_event_cb(keyboard, lv_keyboard_def_event_cb);
+  lv_obj_add_event_cb(keyboard, onLampBlackKeyboardValueChanged, LV_EVENT_VALUE_CHANGED, nullptr);
+
+  lv_keyboard_set_map(keyboard, LV_KEYBOARD_MODE_TEXT_LOWER,
+                      multiField ? kLowerMapMulti : kLowerMapSingle, kAlphaCtrl);
+  lv_keyboard_set_map(keyboard, LV_KEYBOARD_MODE_TEXT_UPPER,
+                      multiField ? kUpperMapMulti : kUpperMapSingle, kAlphaCtrl);
+  lv_keyboard_set_map(keyboard, LV_KEYBOARD_MODE_SPECIAL,
+                      multiField ? kSymMapMulti : kSymMapSingle, kSymCtrl);
+  lv_keyboard_set_mode(keyboard, LV_KEYBOARD_MODE_TEXT_LOWER);
+
   const auto items = static_cast<lv_style_selector_t>(LV_PART_ITEMS);
   lv_obj_set_style_bg_opa(keyboard, LV_OPA_COVER, 0);
-  lv_obj_set_style_bg_color(keyboard, lv_color_hex(bg), 0);
+  lv_obj_set_style_bg_color(keyboard, lv_color_hex(panel), 0);
   lv_obj_set_style_border_width(keyboard, 0, 0);
   lv_obj_set_style_radius(keyboard, 0, 0);
   lv_obj_set_style_pad_all(keyboard, 0, 0);
-  lv_obj_set_style_pad_gap(keyboard, 8, 0);
-  lv_obj_set_style_text_font(keyboard, &keyFont, items);
+  lv_obj_set_style_pad_gap(keyboard, 10, 0);
+  lv_obj_set_style_text_font(keyboard, &ardor_lb_cond700_30, items);
   lv_obj_set_style_text_color(keyboard, lv_color_hex(text), items);
   lv_obj_set_style_bg_opa(keyboard, LV_OPA_COVER, items);
-  lv_obj_set_style_bg_color(keyboard, lv_color_hex(panel), items);
+  lv_obj_set_style_bg_color(keyboard, lv_color_hex(bg), items);
   lv_obj_set_style_border_color(keyboard, lv_color_hex(rule), items);
   lv_obj_set_style_border_width(keyboard, 1, items);
   lv_obj_set_style_radius(keyboard, 0, items);

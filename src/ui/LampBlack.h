@@ -165,10 +165,13 @@ std::vector<lv_obj_t*> dialogActions(
 
 // Text entry: a ground field with a rule frame that turns bone on focus.
 void styleField(lv_obj_t* textarea);
-// On-screen keyboard: plate keys on the ground, raised plates for the
-// control keys, bone when pressed. The key face falls back to LVGL's
-// symbol font so the arrow, enter and backspace glyphs still render.
-void styleKeyboard(lv_obj_t* keyboard);
+// Custom LVGL event emitted by the NEXT key on multi-field keyboards.
+lv_event_code_t keyboardNextEvent();
+// On-screen keyboard: custom QWERTY / Upper / 123 layout with large 30 px
+// condensed legends, plate keys on the ground, raised plates for control
+// keys, and bone when pressed. Pass multiField=true for forms with a NEXT key.
+void styleKeyboard(lv_obj_t* keyboard, bool multiField = false,
+                   const char* submitLabel = "DONE");
 
 // Master readout for the performance rails: MASTER legend, the value and a
 // 16-segment bone meter, right-aligned to the gutter. Returns the value

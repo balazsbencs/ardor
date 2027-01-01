@@ -110,6 +110,46 @@ int main(int argc, char** argv)
                                  const std::string& country, std::string& error) {
     return globalSettings.saveWifi(ssid, password, country, error);
   };
+  actions.readWifiStatus = [&](ardor::DeviceWifiStatus& status, std::string&) {
+    status.configured = state.settings.wifiConfigured || !state.settings.wifiSSID.empty();
+    status.ssid = status.configured ? state.settings.wifiSSID : "Studio-5GHz";
+    status.country = state.settings.wifiCountry.empty() ? "00" : state.settings.wifiCountry;
+    status.status = "connected";
+    status.ipAddress = "192.168.1.42";
+    status.signalDbm = -54;
+    status.frequencyMhz = 5180;
+    status.security = "WPA2";
+    status.configured = true;
+    status.known = true;
+    return true;
+  };
+  actions.scanWifiNetworks = [](std::vector<ardor::WifiScannedNetwork>& networks, std::string&) {
+    networks = {
+      {"Studio-5GHz", -54, 5180, "WPA2"},
+      {"Rehearsal-Room", -61, 5220, "WPA2"},
+      {"FOH-StageNet", -68, 5240, "WPA3"},
+      {"Venue-Guest", -75, 2437, "OPEN"},
+      {"iPhone-Balazs", -82, 2412, "WPA2"},
+    };
+    return true;
+  };
+  actions.reconnectWifi = [&](ardor::DeviceWifiStatus& status, std::string&) {
+    status.configured = true;
+    status.ssid = state.settings.wifiSSID.empty() ? "Studio-5GHz" : state.settings.wifiSSID;
+    status.country = state.settings.wifiCountry.empty() ? "00" : state.settings.wifiCountry;
+    status.status = "connecting";
+    status.known = true;
+    return true;
+  };
+  actions.forgetWifi = [&](ardor::DeviceWifiStatus& status, std::string&) {
+    status.configured = false;
+    status.ssid.clear();
+    status.country = state.settings.wifiCountry.empty() ? "00" : state.settings.wifiCountry;
+    status.status = "disconnected";
+    status.ipAddress.clear();
+    status.known = true;
+    return true;
+  };
   ardor::LvglUi ui(std::move(actions));
   ui.build(lv_screen_active(), state);
 

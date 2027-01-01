@@ -2393,64 +2393,103 @@ int main()
   lv_obj_t* wifiSectionLabel = findLabel(lv_screen_active(), "WI-FI");
   if (require(wifiSectionLabel, "settings should expose a Wi-Fi section")) return 1;
   lv_obj_send_event(lv_obj_get_parent(wifiSectionLabel), LV_EVENT_PRESSED, nullptr);
+  ui.setWifiStatusForTesting({
+    .configured = true,
+    .ssid = "Studio-5GHz",
+    .country = "00",
+    .status = "connected",
+    .ipAddress = "192.168.1.42",
+    .signalDbm = -54,
+    .frequencyMhz = 5180,
+    .security = "WPA2",
+    .known = true,
+  });
+  ui.setWifiScannedNetworksForTesting({
+    {"Studio-5GHz", -54, 5180, "WPA2"},
+    {"FOH-StageNet", -68, 5240, "WPA3"},
+  });
   ui.refresh(lv_screen_active(), state);
   lv_obj_update_layout(lv_screen_active());
-  lv_obj_t* wifiKeyboard = findObjectOfClass(lv_screen_active(), &lv_keyboard_class);
-  if (require(findLabel(lv_screen_active(), "NETWORK NAME")
+  if (require(findLabel(lv_screen_active(), "CONNECTED")
+                && findLabel(lv_screen_active(), "192.168.1.42")
+                && findLabel(lv_screen_active(), "http://192.168.1.42:8080")
+                && findLabel(lv_screen_active(), "OPEN MANAGER")
+                && !findObjectOfClass(lv_obj_get_parent(findLabel(lv_screen_active(), "OPEN MANAGER")),
+                                      &lv_keyboard_class),
+              "Wi-Fi overview should show live status, IP, Manager URL, QR card, and no permanent keyboard")) return 1;
+
+  // Country picker overlay (alphabetical worldwide list with A-Z group tabs).
+  lv_obj_t* regionLabel = findLabel(lv_screen_active(), "REGION: 00");
+  if (require(regionLabel, "Wi-Fi overview should expose a Region selector button")) return 1;
+  lv_obj_send_event(lv_obj_get_parent(regionLabel), LV_EVENT_CLICKED, nullptr);
+  ui.refresh(lv_screen_active(), state);
+  lv_obj_update_layout(lv_screen_active());
+  lv_obj_t* dgTab = findLabel(lv_screen_active(), "D-G");
+  if (require(findLabel(lv_screen_active(), "WI-FI REGION") && dgTab,
+              "Region selector should open the alphabetical country picker with A-Z tabs")) return 1;
+  lv_obj_send_event(lv_obj_get_parent(dgTab), LV_EVENT_CLICKED, nullptr);
+  ui.refresh(lv_screen_active(), state);
+  lv_obj_update_layout(lv_screen_active());
+  lv_obj_t* deLabel = findLabel(lv_screen_active(), "DE");
+  if (require(deLabel, "D-G region tab should include Germany (DE)")) return 1;
+  lv_obj_send_event(lv_obj_get_parent(deLabel), LV_EVENT_CLICKED, nullptr);
+  ui.refresh(lv_screen_active(), state);
+  lv_obj_update_layout(lv_screen_active());
+  if (require(state.settings.wifiCountry == "DE"
+                && findLabel(lv_screen_active(), "REGION: DE"),
+              "selecting a region should update the Wi-Fi country code")) return 1;
+
+  // Scan networks sheet -> pick network -> full-screen keyboard sheet.
+  lv_obj_t* changeNetworkLabel = findLabel(lv_screen_active(), "CHANGE NETWORK");
+  if (require(changeNetworkLabel, "Wi-Fi overview should expose Change Network")) return 1;
+  lv_obj_send_event(lv_obj_get_parent(changeNetworkLabel), LV_EVENT_CLICKED, nullptr);
+  ui.refresh(lv_screen_active(), state);
+  lv_obj_update_layout(lv_screen_active());
+  lv_obj_t* scannedFoh = findLabel(lv_screen_active(), "FOH-StageNet");
+  if (require(findLabel(lv_screen_active(), "SELECT WI-FI NETWORK")
+                && findLabel(lv_screen_active(), "ENTER SSID MANUALLY")
+                && scannedFoh,
+              "Change Network should open the nearby networks scan list with manual SSID option")) return 1;
+  lv_obj_send_event(lv_obj_get_parent(scannedFoh), LV_EVENT_CLICKED, nullptr);
+  ui.refresh(lv_screen_active(), state);
+  lv_obj_update_layout(lv_screen_active());
+
+  lv_obj_t* ssidFieldLabel = findLabel(lv_screen_active(), "NETWORK NAME (SSID)");
+  lv_obj_t* wifiKeyboard = ssidFieldLabel
+    ? findObjectOfClass(lv_obj_get_parent(ssidFieldLabel), &lv_keyboard_class)
+    : nullptr;
+  if (require(ssidFieldLabel
                 && findLabel(lv_screen_active(), "PASSWORD")
                 && wifiKeyboard,
-              "touchscreen Wi-Fi settings should render fields and an on-screen keyboard")) return 1;
+              "picking a network should open the full-screen Wi-Fi keyboard sheet")) return 1;
   lv_area_t keyboardArea{};
-  lv_area_t wifiContentArea{};
+  lv_area_t sheetArea{};
   lv_obj_get_coords(wifiKeyboard, &keyboardArea);
-  lv_obj_get_coords(lv_obj_get_parent(wifiKeyboard), &wifiContentArea);
-  if (require(lv_obj_get_width(wifiKeyboard) == 944
-                && keyboardArea.x1 == wifiContentArea.x1 + 28
-                && keyboardArea.x2 == wifiContentArea.x2 - 28
-                && keyboardArea.y1 == wifiContentArea.y1 + 209
-                && keyboardArea.y2 < wifiContentArea.y2,
-              "Wi-Fi keyboard should be a fully contained, proportionate bottom panel")) return 1;
-  lv_obj_t* passwordEye = findLabel(lv_screen_active(), LV_SYMBOL_EYE_OPEN);
-  lv_obj_t* passwordEyeButton = passwordEye ? lv_obj_get_parent(passwordEye) : nullptr;
+  lv_obj_get_coords(lv_obj_get_parent(wifiKeyboard), &sheetArea);
+  if (require(lv_obj_get_width(wifiKeyboard) == 1166
+                && keyboardArea.x1 >= sheetArea.x1 + 28
+                && keyboardArea.x2 <= sheetArea.x2 - 28
+                && keyboardArea.y2 < sheetArea.y2,
+              "Wi-Fi keyboard should span the full-screen sheet cleanly")) return 1;
+
+  lv_obj_t* showLabel = findLabel(lv_screen_active(), "SHOW");
+  lv_obj_t* showButton = showLabel ? lv_obj_get_parent(showLabel) : nullptr;
   lv_obj_t* passwordLabel = findLabel(lv_screen_active(), "PASSWORD");
   lv_obj_t* passwordField = passwordLabel
     ? lv_obj_get_child(lv_obj_get_parent(passwordLabel), lv_obj_get_index(passwordLabel) + 1)
     : nullptr;
-  lv_area_t passwordEyeArea{};
-  lv_area_t passwordFieldArea{};
-  if (passwordEyeButton) lv_obj_get_coords(passwordEyeButton, &passwordEyeArea);
-  if (passwordField) lv_obj_get_coords(passwordField, &passwordFieldArea);
-  if (require(passwordEyeButton && passwordField
+  if (require(showButton && passwordField
                 && lv_obj_check_type(passwordField, &lv_textarea_class)
-                && lv_obj_get_height(passwordField) == 60
-                && lv_obj_get_width(passwordEyeButton) == 52
-                && lv_obj_get_height(passwordEyeButton) == 52
-                && passwordEyeArea.x1 >= passwordFieldArea.x1
-                && passwordEyeArea.x2 <= passwordFieldArea.x2
-                && passwordEyeArea.y1 >= passwordFieldArea.y1
-                && passwordEyeArea.y2 <= passwordFieldArea.y2,
-              "password visibility should use a compact eye control inside the input")) return 1;
-  lv_obj_t* countryLabel = findLabel(lv_screen_active(), "COUNTRY");
-  lv_obj_t* countryField = countryLabel
-    ? lv_obj_get_child(lv_obj_get_parent(countryLabel), lv_obj_get_index(countryLabel) + 1)
-    : nullptr;
-  lv_obj_t* countryText = countryField && lv_obj_check_type(countryField, &lv_textarea_class)
-    ? lv_textarea_get_label(countryField) : nullptr;
-  lv_area_t countryFieldArea{};
-  lv_area_t countryTextArea{};
-  if (countryField) lv_obj_get_coords(countryField, &countryFieldArea);
-  if (countryText) lv_obj_get_coords(countryText, &countryTextArea);
-  // Tolerance is 4 px, not 2: Saira Condensed's vertical metrics differ
-  // slightly from Open Sans at the same nominal pixel size.
-  if (require(countryText
-                && std::abs((countryFieldArea.y1 + countryFieldArea.y2)
-                            - (countryTextArea.y1 + countryTextArea.y2)) <= 4,
-              "single-line Wi-Fi input text should be vertically centered")) return 1;
-  lv_obj_send_event(passwordEyeButton, LV_EVENT_CLICKED, nullptr);
-  if (require(std::strcmp(lv_label_get_text(passwordEye), LV_SYMBOL_EYE_CLOSE) == 0
+                && lv_textarea_get_password_mode(passwordField),
+              "password field should include a clear SHOW/HIDE toggle button")) return 1;
+  lv_obj_send_event(showButton, LV_EVENT_CLICKED, nullptr);
+  if (require(std::strcmp(lv_label_get_text(showLabel), "HIDE") == 0
                 && !lv_textarea_get_password_mode(passwordField),
-              "password eye should clearly reflect and toggle the visible state")) return 1;
-  lv_obj_send_event(passwordEyeButton, LV_EVENT_CLICKED, nullptr);
+              "SHOW button should reveal password and switch to HIDE")) return 1;
+  lv_obj_send_event(showButton, LV_EVENT_CLICKED, nullptr);
+  ui.closeWifiOverlay(state);
+  ui.refresh(lv_screen_active(), state);
+  lv_obj_update_layout(lv_screen_active());
   lv_obj_t* audioSectionLabel = findLabel(lv_screen_active(), "AUDIO");
   if (require(audioSectionLabel, "settings should expose a dedicated Audio section")) return 1;
   lv_obj_send_event(lv_obj_get_parent(audioSectionLabel), LV_EVENT_PRESSED, nullptr);

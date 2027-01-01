@@ -14,7 +14,7 @@ struct DeviceSettings {
   std::uint32_t audioBlockSize = 64;
   bool wifiConfigured = false;
   std::string wifiSSID;
-  std::string wifiCountry = "HU";
+  std::string wifiCountry = "00";
   int midiChannel = -1;
   int midiTunerCc = 20;
   bool sceneLayerChordEnabled = true;

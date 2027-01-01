@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ardor Setup / Wi-Fi Redesign Mockup v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Saira+Condensed:wght@500;600;700;800&family=Saira:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
+    color: var(--foreground, #eceeed);
+  }
+
+  .controls-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .control-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+  }
+  .control-label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted-foreground, #9aa1a6);
+    margin-right: 4px;
+  }
+  .pill-btn {
+    appearance: none;
+    border: 1px solid var(--border, #2b2f33);
+    background: var(--secondary, #16181a);
+    color: var(--foreground, #eceeed);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 4px 10px;
+    border-radius: var(--radius, 6px);
+    cursor: pointer;
+    transition: background 120ms, border-color 120ms, color 120ms;
+  }
+  .pill-btn:hover { border-color: var(--ring, #9aa1a6); }
+  .pill-btn.active {
+    background: var(--primary, #eceeed);
+    color: var(--primary-foreground, #0b0c0d);
+    border-color: var(--primary, #eceeed);
+    font-weight: 600;
+  }
+
+  /* Responsive 16:9 wrapper for pixel-exact 1280x720 LVGL canvas */
+  .viewport-shell {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border: 1px solid var(--border, #2b2f33);
+    border-radius: var(--radius, 6px);
+    background: #0b0c0d;
+  }
+  .lvgl-canvas {
+    position: absolute;
+    top: 0; left: 0;
+    width: 1280px; height: 720px;
+    transform-origin: top left;
+    background: var(--lb-bg);
+    color: var(--lb-text);
+    font-family: 'Saira', system-ui, sans-serif;
+    user-select: none;
+    overflow: hidden;
+  }
+
+  /* Exact Lamp Black palettes */
+  .lvgl-canvas[data-palette="slate"] {
+    --lb-bg: #0b0c0d; --lb-panel: #16181a; --lb-panel-alt: #121416; --lb-plate-hi: #202326;
+    --lb-text: #eceeed; --lb-muted: #9aa1a6; --lb-disabled: #5c6368; --lb-rule: #2b2f33;
+    --lb-lamp: #e8472f; --lb-warn: #e0a53c; --lb-ok: #3fb08c;
+    --lb-danger-text: #f0a497; --lb-danger-rule: #6b3a32;
+  }
+  .lvgl-canvas[data-palette="ink"] {
+    --lb-bg: #10161f; --lb-panel: #182130; --lb-panel-alt: #0b1017; --lb-plate-hi: #222d3f;
+    --lb-text: #dde6ee; --lb-muted: #7e8fa3; --lb-disabled: #4d5b6b; --lb-rule: #2a3646;
+    --lb-lamp: #5fd0e8; --lb-warn: #d9a04e; --lb-ok: #4fa89a;
+    --lb-danger-text: #e8a0a8; --lb-danger-rule: #5c3946;
+  }
+  .lvgl-canvas[data-palette="sodium"] {
+    --lb-bg: #0c0b09; --lb-panel: #16140f; --lb-panel-alt: #070605; --lb-plate-hi: #211e17;
+    --lb-text: #f0e4cd; --lb-muted: #9a8f7a; --lb-disabled: #5e574a; --lb-rule: #302b22;
+    --lb-lamp: #ffb01f; --lb-warn: #c98a3c; --lb-ok: #5f9280;
+    --lb-danger-text: #e0a58f; --lb-danger-rule: #5d3a2e;
+  }
+  .lvgl-canvas[data-palette="nord"] {
+    --lb-bg: #2e3440; --lb-panel: #3b4252; --lb-panel-alt: #242933; --lb-plate-hi: #434c5e;
+    --lb-text: #d8dee9; --lb-muted: #8b96a8; --lb-disabled: #4c566a; --lb-rule: #434c5e;
+    --lb-lamp: #88c0d0; --lb-warn: #ebcb8b; --lb-ok: #8fbcbb;
+    --lb-danger-text: #e3a0a8; --lb-danger-rule: #6b4148;
+  }
+
+  /* 64px Header */
+  .lb-header {
+    position: absolute; top: 0; left: 0; width: 1280px; height: 64px;
+    background: var(--lb-bg); border-bottom: 1px solid var(--lb-rule);
+    display: flex; align-items: center; padding: 0 28px; gap: 20px;
+  }
+  .lb-header-title {
+    font-family: 'Saira Condensed', sans-serif; font-weight: 700; font-size: 28px;
+    letter-spacing: 0.06em; color: var(--lb-text);
+  }
+  .lb-header-sub {
+    font-family: 'Saira Condensed', sans-serif; font-weight: 500; font-size: 22px; color: var(--lb-muted);
+  }
+  .lb-header-right {
+    margin-left: auto; display: flex; align-items: center; gap: 10px;
+    font-family: 'Saira Condensed', sans-serif; font-weight: 600; font-size: 19px;
+    letter-spacing: 0.1em; color: var(--lb-muted);
+  }
+  .dot { width: 10px; height: 10px; display: inline-block; flex-shrink: 0; }
+  .dot-ok { background: var(--lb-ok); }
+  .dot-warn { background: var(--lb-warn); }
+  .dot-err { background: var(--lb-danger-text); }
+  .dot-off { background: var(--lb-disabled); }
+
+  /* Left Setup Nav */
+  .lb-nav {
+    position: absolute; top: 80px; left: 24px; width: 220px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .lb-btn {
+    height: 60px; background: var(--lb-panel); border: 1px solid var(--lb-rule);
+    color: var(--lb-text); font-family: 'Saira Condensed', sans-serif; font-weight: 600;
+    font-size: 22px; letter-spacing: 0.1em; text-transform: uppercase;
+    display: flex; align-items: center; justify-content: center; padding: 0 22px;
+    cursor: pointer; white-space: nowrap;
+  }
+  .lb-btn:active { border-color: var(--lb-text); }
+  .lb-btn.primary { background: var(--lb-text); border-color: var(--lb-text); color: var(--lb-bg); }
+  .lb-btn.danger { border-color: var(--lb-danger-rule); color: var(--lb-danger-text); }
+  .lb-btn.compact { height: 48px; font-size: 19px; padding: 0 16px; }
+
+  /* Main Content Plate: x=256, y=80, w=1000, h=520 */
+  .lb-content {
+    position: absolute; top: 80px; left: 256px; width: 1000px; height: 520px;
+    background: var(--lb-panel); border: 1px solid var(--lb-rule);
+    padding: 18px 27px 20px; display: flex; flex-direction: column;
+  }
+
+  .wifi-head {
+    display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;
+  }
+  .wifi-title {
+    font-family: 'Saira Condensed', sans-serif; font-weight: 800; font-size: 32px;
+    letter-spacing: 0.06em; line-height: 1.05; color: var(--lb-text);
+  }
+  .wifi-sub { font-size: 17px; color: var(--lb-muted); margin-top: 2px; }
+
+  .status-badge {
+    display: inline-flex; align-items: center; gap: 10px; height: 40px; padding: 0 16px;
+    border: 1px solid var(--lb-rule); background: var(--lb-bg);
+    font-family: 'Saira Condensed', sans-serif; font-weight: 700; font-size: 19px;
+    letter-spacing: 0.14em; text-transform: uppercase;
+  }
+  .status-badge.ok { border-color: var(--lb-ok); color: var(--lb-ok); }
+  .status-badge.warn { border-color: var(--lb-warn); color: var(--lb-warn); }
+  .status-badge.err { border-color: var(--lb-danger-rule); color: var(--lb-danger-text); }
+  .status-badge.off { border-color: var(--lb-rule); color: var(--lb-muted); }
+
+  .lb-card {
+    background: var(--lb-bg); border: 1px solid var(--lb-rule); padding: 16px 20px;
+  }
+  .card-legend {
+    font-family: 'Saira Condensed', sans-serif; font-weight: 600; font-size: 16px;
+    letter-spacing: 0.16em; color: var(--lb-muted); text-transform: uppercase; margin-bottom: 4px;
+  }
+
+  /* Connected 2-column body: Left info + Right QR card */
+  .connected-body {
+    display: grid;
+    grid-template-columns: 1fr 236px;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .left-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .hero-card {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px; min-height: 104px;
+  }
+  .hero-ssid {
+    font-family: 'Saira Condensed', sans-serif; font-weight: 700; font-size: 38px;
+    line-height: 1.05; color: var(--lb-text); letter-spacing: 0.02em;
+  }
+  .hero-meta { margin-top: 6px; font-size: 16px; color: var(--lb-muted); }
+  .hero-right { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+
+  .sig-wrap { display: flex; align-items: flex-end; gap: 5px; height: 34px; }
+  .sig-bar { width: 10px; background: var(--lb-plate-hi); }
+  .sig-bar.lit { background: var(--lb-ok); }
+  .sig-bar.lit-warn { background: var(--lb-warn); }
+  .sig-caption {
+    font-family: 'Saira Condensed', sans-serif; font-weight: 600; font-size: 15px;
+    letter-spacing: 0.12em; color: var(--lb-muted); text-transform: uppercase;
+  }
+
+  .ip-card {
+    display: flex; flex-direction: column; gap: 8px; padding: 14px 20px; flex: 1;
+  }
+  .ip-row {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+  }
+  .ip-value {
+    font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 26px;
+    color: var(--lb-text); letter-spacing: 0.01em;
+  }
+  .ip-value.dim { color: var(--lb-disabled); }
+  .url-value {
+    font-family: 'JetBrains Mono', monospace; font-weight: 500; font-size: 18px;
+    color: var(--lb-text);
+  }
+  .diag-sub { font-size: 15px; color: var(--lb-muted); }
+
+  /* QR Card */
+  .qr-card {
+    background: var(--lb-bg); border: 1px solid var(--lb-rule);
+    padding: 14px 16px; display: flex; flex-direction: column;
+    align-items: center; justify-content: space-between;
+  }
+  .qr-frame {
+    width: 172px; height: 172px; background: var(--lb-text);
+    padding: 10px; display: flex; align-items: center; justify-content: center;
+  }
+  .qr-caption {
+    font-family: 'Saira Condensed', sans-serif; font-weight: 600; font-size: 15px;
+    letter-spacing: 0.14em; color: var(--lb-muted); text-transform: uppercase;
+    text-align: center;
+  }
+
+  /* Error Banner */
+  .diag-banner {
+    background: var(--lb-bg); border: 1px solid var(--lb-danger-rule);
+    padding: 16px 20px; margin-bottom: 12px;
+  }
+  .diag-banner-title {
+    font-family: 'Saira Condensed', sans-serif; font-weight: 700; font-size: 22px;
+    letter-spacing: 0.06em; color: var(--lb-danger-text); text-transform: uppercase;
+  }
+  .diag-banner-body { margin-top: 4px; font-size: 16px; color: var(--lb-muted); }
+
+  /* Action Row */
+  .wifi-actions {
+    margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .wifi-actions-left { display: flex; gap: 12px; align-items: center; }
+
+  /* 108px Bottom Rail */
+  .lb-rail {
+    position: absolute; top: 612px; left: 0; width: 1280px; height: 108px;
+    background: var(--lb-bg); border-top: 1px solid var(--lb-rule);
+    display: flex; align-items: center; justify-content: flex-end; padding: 0 24px; gap: 18px;
+  }
+  .rail-msg {
+    font-family: 'Saira Condensed', sans-serif; font-weight: 600; font-size: 18px;
+    letter-spacing: 0.14em; text-transform: uppercase; color: var(--lb-muted);
+  }
+
+  /* Full-Screen Overlay Sheets (1232x672) */
+  .sheet-scrim {
+    position: absolute; inset: 0; background: rgba(8, 9, 10, 0.78);
+    display: none; align-items: center; justify-content: center; z-index: 20;
+  }
+  .sheet-scrim.open { display: flex; }
+  .sheet-box {
+    width: 1232px; height: 672px; background: var(--lb-panel);
+    border: 1px solid var(--lb-rule); padding: 24px 32px 26px;
+    display: flex; flex-direction: column;
+  }
+  .sheet-top {
+    display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;
+  }
+  .sheet-top-left { display: flex; align-items: baseline; gap: 18px; }
+  .sheet-top-actions { display: flex; gap: 12px; }
+
+  /* Scanned Networks List */
+  .net-list {
+    display: flex; flex-direction: column; gap: 10px; flex: 1; overflow: hidden;
+  }
+  .net-row {
+    height: 76px; background: var(--lb-bg); border: 1px solid var(--lb-rule);
+    padding: 0 22px; display: flex; align-items: center; justify-content: space-between;
+    cursor: pointer;
+  }
+  .net-row:hover { border-color: var(--lb-text); background: var(--lb-plate-hi); }
+  .net-row.current { border-color: var(--lb-ok); }
+  .net-left { display: flex; align-items: center; gap: 16px; }
+  .net-ssid {
+    font-family: 'Saira Condensed', sans-serif; font-weight: 700; font-size: 28px;
+    color: var(--lb-text); letter-spacing: 0.02em;
+  }
+  .net-tag {
+    font-family: 'Saira Condensed', sans-serif; font-weight: 700; font-size: 15px;
+    letter-spacing: 0.14em; text-transform: uppercase; padding: 3px 10px;
+    border: 1px solid var(--lb-rule); color: var(--lb-muted);
+  }
+  .net-tag.ok { border-color: var(--lb-ok); color: var(--lb-ok); }
+  .net-right { display: flex; align-items: center; gap: 20px; }
+  .net-dbm {
+    font-family: 'JetBrains Mono', monospace; font-size: 16px; color: var(--lb-muted);
+    min-width: 78px; text-align: right;
+  }
+  .net-join {
+    font-family: 'Saira Condensed', sans-serif; font-weight: 700; font-size: 19px;
+    letter-spacing: 0.12em; color: var(--lb-text); text-transform: uppercase;
+  }
+
+  /* Country Picker Modal (centered compact sheet) */
+  .country-box {
+    width: 760px; height: 476px; background: var(--lb-panel);
+    border: 1px solid var(--lb-rule); padding: 24px 30px;
+    display: flex; flex-direction: column;
+  }
+  .country-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
+    margin: 16px 0 20px; flex: 1;
+  }
+  .country-tile {
+    background: var(--lb-bg); border: 1px solid var(--lb-rule);
+    padding: 12px 16px; display: flex; align-items: center; justify-content: space-between;
+    cursor: pointer;
+  }
+  .country-tile.selected {
+    background: var(--lb-plate-hi); border: 2px solid var(--lb-text);
+  }
+  .country-code {
+    font-family: 'Saira Condensed', sans-serif; font-weight: 800; font-size: 28px;
+    color: var(--lb-text); letter-spacing: 0.06em;
+  }
+  .country-name { font-size: 16px; color: var(--lb-muted); }
+
+  /* Credentials / Rename Input Row inside Keyboard Sheet */
+  .editor-fields {
+    display: grid; gap: 16px; margin-bottom: 16px;
+  }
+  .editor-fields.two-col { grid-template-columns: 1fr 1.15fr; }
+  .editor-fields.one-col { grid-template-columns: 1fr; }
+  .field-wrap { display: flex; flex-direction: column; gap: 5px; }
+  .field-label {
+    font-family: 'Saira Condensed', sans-serif; font-weight: 600; font-size: 18px;
+    letter-spacing: 0.16em; color: var(--lb-muted); text-transform: uppercase;
+  }
+  .field-box {
+    position: relative; height: 64px; background: var(--lb-bg);
+    border: 1px solid var(--lb-rule); display: flex; align-items: center;
+    padding: 0 18px; cursor: pointer;
+  }
+  .field-box.focused { border: 2px solid var(--lb-text); }
+  .field-text {
+    font-family: 'Saira', sans-serif; font-weight: 500; font-size: 26px;
+    color: var(--lb-text); white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; flex: 1;
+  }
+  .field-text.placeholder { color: var(--lb-disabled); }
+  .field-cursor {
+    display: inline-block; width: 2px; height: 28px; background: var(--lb-text);
+    margin-left: 2px; vertical-align: middle;
+  }
+  .show-toggle {
+    height: 42px; padding: 0 16px; background: var(--lb-panel);
+    border: 1px solid var(--lb-rule); color: var(--lb-muted);
+    font-family: 'Saira Condensed', sans-serif; font-weight: 700; font-size: 18px;
+    letter-spacing: 0.14em; text-transform: uppercase;
+    display: flex; align-items: center; justify-content: center;
+    margin-left: 10px; cursor: pointer;
+  }
+  .show-toggle.on { color: var(--lb-text); border-color: var(--lb-text); }
+
+  /* Shared Redesigned QWERTY Keyboard — Bigger Fonts (36px letters / 25px controls) */
+  .kbd {
+    flex: 1; display: flex; flex-direction: column; gap: 10px; padding-top: 2px;
+  }
+  .kbd-row { flex: 1; display: flex; gap: 10px; }
+  .key {
+    flex: 1; background: var(--lb-bg); border: 1px solid var(--lb-rule);
+    color: var(--lb-text); font-family: 'Saira Condensed', sans-serif;
+    font-weight: 600; font-size: 36px; line-height: 1;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .key:active { background: var(--lb-text); color: var(--lb-bg); border-color: var(--lb-text); }
+  .key.ctrl {
+    background: var(--lb-plate-hi); font-size: 25px; font-weight: 700;
+    letter-spacing: 0.1em; text-transform: uppercase;
+  }
+  .key.ctrl.active { background: var(--lb-text); color: var(--lb-bg); border-color: var(--lb-text); }
+  .key.primary-key {
+    background: var(--lb-text); color: var(--lb-bg); border-color: var(--lb-text);
+    font-size: 25px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
+  }
+</style>
+</head>
+<body>
+
+<div class="controls-bar">
+  <div class="control-group" id="state-controls">
+    <span class="control-label">View</span>
+    <button class="pill-btn active" data-state="connected">Connected + QR</button>
+    <button class="pill-btn" data-state="connecting">Connecting</button>
+    <button class="pill-btn" data-state="failed">Auth Failed</button>
+    <button class="pill-btn" data-state="scan">Scan Networks</button>
+    <button class="pill-btn" data-state="editor">Wi-Fi Keyboard</button>
+    <button class="pill-btn" data-state="country">Country Picker</button>
+    <button class="pill-btn" data-state="rename">Shared Rename Kbd</button>
+  </div>
+  <div class="control-group" id="palette-controls">
+    <span class="control-label">Palette</span>
+    <button class="pill-btn active" data-pal="slate">Slate</button>
+    <button class="pill-btn" data-pal="ink">Ink</button>
+    <button class="pill-btn" data-pal="sodium">Sodium</button>
+    <button class="pill-btn" data-pal="nord">Nord</button>
+  </div>
+</div>
+
+<div class="viewport-shell" id="viewport-shell">
+  <div class="lvgl-canvas" id="lvgl-canvas" data-palette="slate">
+    <!-- 64px Header -->
+    <div class="lb-header">
+      <div class="lb-header-title">SETUP</div>
+      <div class="lb-header-sub">PEDAL PREFERENCES AND CONNECTIVITY</div>
+      <div class="lb-header-right">
+        <span class="dot dot-ok" id="header-dot"></span>
+        <span id="header-wifi-text">192.168.1.42</span>
+      </div>
+    </div>
+
+    <!-- Left Setup Navigation -->
+    <div class="lb-nav">
+      <div class="lb-btn">APPEARANCE</div>
+      <div class="lb-btn primary">WI-FI</div>
+      <div class="lb-btn">AUDIO</div>
+      <div class="lb-btn">CONTROL I/O</div>
+      <div class="lb-btn">UPDATES</div>
+      <div class="lb-btn">ADVANCED</div>
+    </div>
+
+    <!-- Main Wi-Fi Content Plate -->
+    <div class="lb-content" id="wifi-overview"></div>
+
+    <!-- 108px Bottom Rail -->
+    <div class="lb-rail">
+      <div class="rail-msg" id="rail-msg"></div>
+      <div class="lb-btn primary" style="min-width:124px;">DONE</div>
+    </div>
+
+    <!-- SHEET 1: Scanned Nearby Networks List -->
+    <div class="sheet-scrim" id="scan-scrim">
+      <div class="sheet-box">
+        <div class="sheet-top">
+          <div class="sheet-top-left">
+            <div class="wifi-title">SELECT WI-FI NETWORK</div>
+            <div class="wifi-sub" id="scan-sub">5 networks found on wlan0</div>
+          </div>
+          <div class="sheet-top-actions">
+            <div class="lb-btn" id="btn-rescan">RESCAN</div>
+            <div class="lb-btn" id="btn-manual-ssid">ENTER SSID MANUALLY</div>
+            <div class="lb-btn" id="btn-scan-cancel">CANCEL</div>
+          </div>
+        </div>
+        <div class="net-list" id="net-list"></div>
+      </div>
+    </div>
+
+    <!-- SHEET 2: Country / Regulatory Domain Picker -->
+    <div class="sheet-scrim" id="country-scrim">
+      <div class="country-box">
+        <div class="sheet-top" style="margin-bottom:6px;">
+          <div class="wifi-title">WI-FI REGION</div>
+          <div class="lb-btn compact" id="btn-country-close">CLOSE</div>
+        </div>
+        <div class="wifi-sub">Sets the 2.4 / 5 GHz regulatory channels for wlan0.</div>
+        <div class="country-grid" id="country-grid"></div>
+      </div>
+    </div>
+
+    <!-- SHEET 3: Shared Keyboard Sheet (Wi-Fi Credentials OR Preset Rename) -->
+    <div class="sheet-scrim" id="editor-scrim">
+      <div class="sheet-box">
+        <div class="sheet-top">
+          <div class="sheet-top-left">
+            <div class="wifi-title" id="editor-title">CONNECT TO WI-FI</div>
+            <div class="wifi-sub" id="editor-hint">Enter the password for Studio-5GHz.</div>
+          </div>
+          <div class="sheet-top-actions">
+            <div class="lb-btn" id="btn-editor-back" style="min-width:136px;">BACK</div>
+            <div class="lb-btn primary" id="btn-editor-save" style="min-width:176px;">CONNECT</div>
+          </div>
+        </div>
+        <div class="editor-fields two-col" id="editor-fields"></div>
+        <div class="kbd" id="kbd"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const shell = document.getElementById('viewport-shell');
+  const canvas = document.getElementById('lvgl-canvas');
+  const overview = document.getElementById('wifi-overview');
+  const scanScrim = document.getElementById('scan-scrim');
+  const countryScrim = document.getElementById('country-scrim');
+  const editorScrim = document.getElementById('editor-scrim');
+  const railMsg = document.getElementById('rail-msg');
+  const headerDot = document.getElementById('header-dot');
+  const headerWifiText = document.getElementById('header-wifi-text');
+
+  function fitCanvas() {
+    canvas.style.transform = `scale(${shell.clientWidth / 1280})`;
+  }
+  window.addEventListener('resize', fitCanvas);
+  fitCanvas();
+
+  let currentState = 'connected';
+  let selectedCountry = 'HU';
+  let forgetArmed = false;
+  let editorKind = 'wifi-manual'; // 'wifi-picked' | 'wifi-manual' | 'rename'
+  const fields = { ssid: 'Studio-5GHz', pass: 'pedalboard26', preset: 'Clean Lead' };
+  let activeField = 'pass';
+  let passVisible = false;
+  let kbdMode = 'lower';
+
+  const COUNTRIES = [
+    ['HU', 'Hungary'], ['DE', 'Germany'], ['GB', 'United Kingdom'],
+    ['US', 'United States'], ['CA', 'Canada'], ['FR', 'France'],
+    ['NL', 'Netherlands'], ['AU', 'Australia'], ['JP', 'Japan']
+  ];
+
+  const SCANNED = [
+    { ssid: 'Studio-5GHz', sec: 'WPA2 · 5 GHz', dbm: -54, bars: 3, current: true },
+    { ssid: 'Rehearsal-Room', sec: 'WPA2 · 5 GHz', dbm: -61, bars: 3, current: false },
+    { ssid: 'FOH-StageNet', sec: 'WPA3 · 5 GHz', dbm: -68, bars: 2, current: false },
+    { ssid: 'Venue-Guest', sec: 'OPEN · 2.4 GHz', dbm: -75, bars: 2, current: false },
+    { ssid: 'iPhone-Balazs', sec: 'WPA2 · 2.4 GHz', dbm: -82, bars: 1, current: false }
+  ];
+
+  // Crisp deterministic QR-like SVG matrix (21x21 v1 finder + data pattern) for visual accuracy
+  function makeQrSvg() {
+    const N = 21;
+    const grid = Array.from({ length: N }, () => Array(N).fill(0));
+    function finder(r0, c0) {
+      for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) {
+        const edge = r === 0 || r === 6 || c === 0 || c === 6;
+        const core = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+        grid[r0 + r][c0 + c] = (edge || core) ? 1 : 0;
+      }
+    }
+    finder(0, 0); finder(0, N - 7); finder(N - 7, 0);
+    for (let i = 8; i < N - 8; i++) { grid[6][i] = i % 2 === 0 ? 1 : 0; grid[i][6] = i % 2 === 0 ? 1 : 0; }
+    let seed = 1337;
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const inFinder = (r < 8 && c < 8) || (r < 8 && c >= N - 8) || (r >= N - 8 && c < 8) || r === 6 || c === 6;
+      if (!inFinder) {
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        grid[r][c] = (seed >> 16) % 2;
+      }
+    }
+    let rects = '';
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      if (grid[r][c]) rects += `<rect x="${c}" y="${r}" width="1" height="1" fill="#0b0c0d"/>`;
+    }
+    return `<svg viewBox="0 0 ${N} ${N}" width="164" height="164" shape-rendering="crispEdges">${rects}</svg>`;
+  }
+
+  function sigBarsHtml(bars, warn) {
+    const heights = [10, 18, 26, 34];
+    return `<div class="sig-wrap">${heights.map((h, i) => {
+      let cls = 'sig-bar';
+      if (i < bars) cls += warn ? ' lit-warn' : ' lit';
+      return `<div class="${cls}" style="height:${h}px"></div>`;
+    }).join('')}</div>`;
+  }
+
+  function renderOverview() {
+    const baseState = ['scan', 'editor', 'country', 'rename'].includes(currentState) ? 'connected' : currentState;
+    const isOk = baseState === 'connected';
+    const isWarn = baseState === 'connecting';
+    const isErr = baseState === 'failed';
+
+    headerDot.className = 'dot ' + (isOk ? 'dot-ok' : isWarn ? 'dot-warn' : 'dot-err');
+    headerWifiText.textContent = isOk ? '192.168.1.42' : isWarn ? 'CONNECTING…' : 'OFFLINE';
+    railMsg.textContent = isWarn ? `RECONNECTING TO ${fields.ssid.toUpperCase()}…` : '';
+
+    const badgeClass = isOk ? 'ok' : isWarn ? 'warn' : 'err';
+    const badgeText = isOk ? 'CONNECTED' : isWarn ? 'CONNECTING…' : 'CONNECTION FAILED';
+    const sub = isOk
+      ? 'Live status from wlan0. Scan the QR code or open the URL on the same network.'
+      : isWarn
+      ? 'Associating with the access point and requesting a DHCP lease.'
+      : 'Saved credentials could not join the network.';
+
+    const bodyHtml = isOk ? `
+      <div class="connected-body">
+        <div class="left-stack">
+          <div class="lb-card hero-card">
+            <div>
+              <div class="card-legend">CONNECTED NETWORK</div>
+              <div class="hero-ssid">${fields.ssid}</div>
+              <div class="hero-meta">WPA2 · 5 GHz · Region ${selectedCountry}</div>
+            </div>
+            <div class="hero-right">
+              ${sigBarsHtml(3, false)}
+              <div class="sig-caption">GOOD (-54 dBm)</div>
+            </div>
+          </div>
+          <div class="lb-card ip-card">
+            <div>
+              <div class="card-legend">IP ADDRESS</div>
+              <div class="ip-row">
+                <div class="ip-value">192.168.1.42</div>
+                <div class="diag-sub">DHCP · wlan0</div>
+              </div>
+            </div>
+            <div style="border-top:1px solid var(--lb-rule);padding-top:10px;">
+              <div class="card-legend">ARDOR MANAGER</div>
+              <div class="url-value">http://192.168.1.42:8080</div>
+              <div class="diag-sub">Also reachable at http://ardor.local:8080</div>
+            </div>
+          </div>
+        </div>
+        <div class="qr-card">
+          <div class="card-legend" style="margin-bottom:0;">OPEN MANAGER</div>
+          <div class="qr-frame">${makeQrSvg()}</div>
+          <div class="qr-caption">SCAN ON SAME WI-FI</div>
+        </div>
+      </div>
+    ` : `
+      <div class="lb-card hero-card" style="margin-bottom:12px;">
+        <div>
+          <div class="card-legend">${isWarn ? 'JOINING NETWORK' : 'SAVED NETWORK'}</div>
+          <div class="hero-ssid">${fields.ssid}</div>
+          <div class="hero-meta">${isWarn ? 'Authenticating' : 'No link'} · Region ${selectedCountry}</div>
+        </div>
+        <div class="hero-right">
+          ${sigBarsHtml(isWarn ? 1 : 0, isWarn)}
+          <div class="sig-caption">${isWarn ? 'WAITING FOR LINK' : 'NO LINK'}</div>
+        </div>
+      </div>
+      ${isErr ? `
+        <div class="diag-banner">
+          <div class="diag-banner-title">COULD NOT AUTHENTICATE WITH "${fields.ssid.toUpperCase()}"</div>
+          <div class="diag-banner-body">Check the password or make sure the network is in range, then retry or pick another network.</div>
+        </div>
+      ` : `
+        <div class="lb-card ip-card" style="margin-bottom:12px;">
+          <div class="card-legend">IP ADDRESS</div>
+          <div class="ip-value dim">—.—.—.—</div>
+          <div class="diag-sub">Waiting for DHCP lease on wlan0… Manager QR code will appear once connected.</div>
+        </div>
+      `}
+    `;
+
+    overview.innerHTML = `
+      <div class="wifi-head">
+        <div>
+          <div class="wifi-title">WI-FI</div>
+          <div class="wifi-sub">${sub}</div>
+        </div>
+        <div class="status-badge ${badgeClass}">
+          <span class="dot ${isOk ? 'dot-ok' : isWarn ? 'dot-warn' : 'dot-err'}"></span>
+          <span>${badgeText}</span>
+        </div>
+      </div>
+      ${bodyHtml}
+      <div class="wifi-actions">
+        <div class="wifi-actions-left">
+          <div class="lb-btn" id="btn-reconnect">${isErr ? 'RETRY' : 'RECONNECT'}</div>
+          <div class="lb-btn" id="btn-country">REGION: ${selectedCountry} ▾</div>
+          <div class="lb-btn danger" id="btn-forget">${forgetArmed ? 'CONFIRM FORGET' : 'FORGET'}</div>
+        </div>
+        <div class="lb-btn primary" id="btn-scan" style="min-width:210px;">CHANGE NETWORK</div>
+      </div>
+    `;
+
+    document.getElementById('btn-scan').onclick = () => setState('scan');
+    document.getElementById('btn-country').onclick = () => setState('country');
+    document.getElementById('btn-reconnect').onclick = () => setState('connecting');
+    document.getElementById('btn-forget').onclick = () => {
+      if (!forgetArmed) {
+        forgetArmed = true; renderOverview();
+        railMsg.textContent = 'TAP CONFIRM FORGET TO REMOVE SAVED WI-FI CREDENTIALS';
+      } else {
+        forgetArmed = false; setState('scan');
+      }
+    };
+  }
+
+  function renderScanList() {
+    const list = document.getElementById('net-list');
+    list.innerHTML = SCANNED.map((n, idx) => `
+      <div class="net-row ${n.current ? 'current' : ''}" data-idx="${idx}">
+        <div class="net-left">
+          <div class="net-ssid">${n.ssid}</div>
+          <div class="net-tag">${n.sec}</div>
+          ${n.current ? '<div class="net-tag ok">CONNECTED</div>' : ''}
+        </div>
+        <div class="net-right">
+          <div class="net-dbm">${n.dbm} dBm</div>
+          ${sigBarsHtml(n.bars, false)}
+          <div class="net-join">${n.current ? 'EDIT' : 'JOIN'} →</div>
+        </div>
+      </div>
+    `).join('');
+    list.querySelectorAll('.net-row').forEach(row => {
+      row.onclick = () => {
+        const net = SCANNED[Number(row.dataset.idx)];
+        fields.ssid = net.ssid;
+        fields.pass = '';
+        editorKind = 'wifi-picked';
+        activeField = 'pass';
+        setState('editor');
+      };
+    });
+  }
+
+  function renderCountryPicker() {
+    const grid = document.getElementById('country-grid');
+    grid.innerHTML = COUNTRIES.map(([code, name]) => `
+      <div class="country-tile ${code === selectedCountry ? 'selected' : ''}" data-code="${code}">
+        <div class="country-code">${code}</div>
+        <div class="country-name">${name}</div>
+      </div>
+    `).join('');
+    grid.querySelectorAll('.country-tile').forEach(t => {
+      t.onclick = () => {
+        selectedCountry = t.dataset.code;
+        setState('connected');
+      };
+    });
+  }
+
+  function renderEditorFields() {
+    const container = document.getElementById('editor-fields');
+    const title = document.getElementById('editor-title');
+    const hint = document.getElementById('editor-hint');
+    const saveBtn = document.getElementById('btn-editor-save');
+    const backBtn = document.getElementById('btn-editor-back');
+
+    if (editorKind === 'rename') {
+      title.textContent = 'RENAME PRESET';
+      hint.textContent = 'Shared Lamp Black keyboard — identical keys and 36 px legends.';
+      saveBtn.textContent = 'SAVE';
+      backBtn.textContent = 'CANCEL';
+      container.className = 'editor-fields one-col';
+      const empty = fields.preset.length === 0;
+      container.innerHTML = `
+        <div class="field-wrap">
+          <div class="field-label">PRESET NAME</div>
+          <div class="field-box focused" id="f-preset">
+            <div class="field-text ${empty ? 'placeholder' : ''}">${empty ? 'Preset name' : fields.preset}<span class="field-cursor"></span></div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    title.textContent = editorKind === 'wifi-picked' ? `JOIN ${fields.ssid.toUpperCase()}` : 'CONNECT TO WI-FI';
+    hint.textContent = editorKind === 'wifi-picked'
+      ? `Region ${selectedCountry} · Tap the SSID field to edit it if needed.`
+      : `Region ${selectedCountry} · Enter a hidden or custom network name and password.`;
+    saveBtn.textContent = 'CONNECT';
+    backBtn.textContent = 'NETWORKS';
+    container.className = 'editor-fields two-col';
+
+    const passDisplay = fields.pass.length === 0 ? '8 characters minimum' : (passVisible ? fields.pass : '•'.repeat(fields.pass.length));
+    container.innerHTML = `
+      <div class="field-wrap">
+        <div class="field-label">NETWORK NAME (SSID)</div>
+        <div class="field-box ${activeField === 'ssid' ? 'focused' : ''}" id="f-ssid">
+          <div class="field-text ${fields.ssid ? '' : 'placeholder'}">${fields.ssid || 'Wi-Fi network name'}${activeField === 'ssid' ? '<span class="field-cursor"></span>' : ''}</div>
+        </div>
+      </div>
+      <div class="field-wrap">
+        <div class="field-label">PASSWORD</div>
+        <div class="field-box ${activeField === 'pass' ? 'focused' : ''}" id="f-pass">
+          <div class="field-text ${fields.pass ? '' : 'placeholder'}">${passDisplay}${activeField === 'pass' ? '<span class="field-cursor"></span>' : ''}</div>
+          <div class="show-toggle ${passVisible ? 'on' : ''}" id="btn-show-pass">${passVisible ? 'HIDE' : 'SHOW'}</div>
+        </div>
+      </div>
+    `;
+    document.getElementById('f-ssid').onclick = () => { activeField = 'ssid'; renderEditorFields(); };
+    document.getElementById('f-pass').onclick = () => { activeField = 'pass'; renderEditorFields(); };
+    document.getElementById('btn-show-pass').onclick = (e) => {
+      e.stopPropagation(); passVisible = !passVisible; renderEditorFields();
+    };
+  }
+
+  function makeRows() {
+    const submitLabel = editorKind === 'rename' ? 'SAVE' : 'CONNECT';
+    const nextLabel = editorKind === 'rename' ? 'DONE' : 'NEXT';
+    return {
+      lower: [
+        ['q','w','e','r','t','y','u','i','o','p',{label:'DEL', act:'bksp', flex:1.65, ctrl:true}],
+        ['a','s','d','f','g','h','j','k','l',{label:nextLabel, act:'next', flex:2.1, ctrl:true}],
+        [{label:'SHIFT', act:'shift', flex:1.75, ctrl:true},'z','x','c','v','b','n','m','-','_','.'],
+        [{label:'123', act:'sym', flex:1.6, ctrl:true},{label:'SPACE', act:'space', flex:5.1, ctrl:true},{label:'←', act:'noop', flex:1.1, ctrl:true},{label:'→', act:'noop', flex:1.1, ctrl:true},{label:submitLabel, act:'submit', flex:2.25, primary:true}]
+      ],
+      upper: [
+        ['Q','W','E','R','T','Y','U','I','O','P',{label:'DEL', act:'bksp', flex:1.65, ctrl:true}],
+        ['A','S','D','F','G','H','J','K','L',{label:nextLabel, act:'next', flex:2.1, ctrl:true}],
+        [{label:'SHIFT', act:'shift', flex:1.75, ctrl:true, active:true},'Z','X','C','V','B','N','M','-','_','.'],
+        [{label:'123', act:'sym', flex:1.6, ctrl:true},{label:'SPACE', act:'space', flex:5.1, ctrl:true},{label:'←', act:'noop', flex:1.1, ctrl:true},{label:'→', act:'noop', flex:1.1, ctrl:true},{label:submitLabel, act:'submit', flex:2.25, primary:true}]
+      ],
+      sym: [
+        ['1','2','3','4','5','6','7','8','9','0',{label:'DEL', act:'bksp', flex:1.65, ctrl:true}],
+        ['!','@','#','$','%','^','&','*','(',')',{label:nextLabel, act:'next', flex:1.65, ctrl:true}],
+        ['-','_','=','+','/','\\',':',';','?','.',','],
+        [{label:'ABC', act:'abc', flex:1.6, ctrl:true},{label:'SPACE', act:'space', flex:5.1, ctrl:true},{label:'←', act:'noop', flex:1.1, ctrl:true},{label:'→', act:'noop', flex:1.1, ctrl:true},{label:submitLabel, act:'submit', flex:2.25, primary:true}]
+      ]
+    };
+  }
+
+  function renderKeyboard() {
+    const kbd = document.getElementById('kbd');
+    kbd.innerHTML = '';
+    for (const row of makeRows()[kbdMode]) {
+      const rowEl = document.createElement('div');
+      rowEl.className = 'kbd-row';
+      for (const item of row) {
+        const k = typeof item === 'string' ? { label: item, ch: item, flex: 1 } : item;
+        const btn = document.createElement('div');
+        btn.className = 'key' + (k.ctrl ? ' ctrl' : '') + (k.active ? ' active' : '') + (k.primary ? ' primary-key' : '');
+        btn.style.flex = String(k.flex || 1);
+        btn.textContent = k.label;
+        btn.onclick = () => handleKey(k);
+        rowEl.appendChild(btn);
+      }
+      kbd.appendChild(rowEl);
+    }
+  }
+
+  function handleKey(k) {
+    const keyName = editorKind === 'rename' ? 'preset' : activeField;
+    const maxLen = keyName === 'preset' ? 24 : (keyName === 'ssid' ? 32 : 63);
+    if (k.ch) {
+      if (fields[keyName].length < maxLen) fields[keyName] += k.ch;
+    } else if (k.act === 'bksp') {
+      fields[keyName] = fields[keyName].slice(0, -1);
+    } else if (k.act === 'space') {
+      if (fields[keyName].length < maxLen) fields[keyName] += ' ';
+    } else if (k.act === 'shift') {
+      kbdMode = kbdMode === 'upper' ? 'lower' : 'upper'; renderKeyboard(); return;
+    } else if (k.act === 'sym') {
+      kbdMode = 'sym'; renderKeyboard(); return;
+    } else if (k.act === 'abc') {
+      kbdMode = 'lower'; renderKeyboard(); return;
+    } else if (k.act === 'next') {
+      if (editorKind === 'rename') { setState('connected'); return; }
+      activeField = activeField === 'ssid' ? 'pass' : 'ssid';
+    } else if (k.act === 'submit') {
+      setState(editorKind === 'rename' ? 'connected' : 'connecting'); return;
+    }
+    renderEditorFields();
+  }
+
+  function setState(state) {
+    currentState = state;
+    forgetArmed = false;
+    document.querySelectorAll('#state-controls .pill-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.state === state);
+    });
+    scanScrim.classList.toggle('open', state === 'scan');
+    countryScrim.classList.toggle('open', state === 'country');
+    editorScrim.classList.toggle('open', state === 'editor' || state === 'rename');
+
+    if (state === 'scan') {
+      renderScanList();
+    } else if (state === 'country') {
+      renderCountryPicker();
+    } else if (state === 'editor') {
+      if (editorKind === 'rename') editorKind = 'wifi-manual';
+      renderEditorFields(); renderKeyboard();
+    } else if (state === 'rename') {
+      editorKind = 'rename';
+      renderEditorFields(); renderKeyboard();
+    } else {
+      renderOverview();
+    }
+  }
+
+  document.querySelectorAll('#state-controls .pill-btn').forEach(btn => {
+    btn.onclick = () => {
+      if (btn.dataset.state === 'editor') { editorKind = 'wifi-manual'; activeField = 'ssid'; }
+      setState(btn.dataset.state);
+    };
+  });
+  document.querySelectorAll('#palette-controls .pill-btn').forEach(btn => {
+    btn.onclick = () => {
+      canvas.dataset.palette = btn.dataset.pal;
+      document.querySelectorAll('#palette-controls .pill-btn').forEach(b => b.classList.toggle('active', b === btn));
+    };
+  });
+
+  document.getElementById('btn-scan-cancel').onclick = () => setState('connected');
+  document.getElementById('btn-manual-ssid').onclick = () => {
+    editorKind = 'wifi-manual'; activeField = 'ssid'; setState('editor');
+  };
+  document.getElementById('btn-rescan').onclick = () => {
+    document.getElementById('scan-sub').textContent = 'Scanning wlan0…';
+    setTimeout(() => { document.getElementById('scan-sub').textContent = '5 networks found on wlan0'; }, 450);
+  };
+  document.getElementById('btn-country-close').onclick = () => setState('connected');
+  document.getElementById('btn-editor-back').onclick = () => setState(editorKind === 'rename' ? 'connected' : 'scan');
+  document.getElementById('btn-editor-save').onclick = () => setState(editorKind === 'rename' ? 'connected' : 'connecting');
+
+  renderOverview();
+  renderScanList();
+  renderCountryPicker();
+})();
+</script>
+</body>
+</html>

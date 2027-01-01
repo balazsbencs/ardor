@@ -616,8 +616,8 @@ void LvglUi::renderPresetNameEditor(lv_obj_t* root, UiState& state)
     state.activePreset < state.bank.presets.size()
       ? state.bank.presets[state.activePreset].name.c_str() : "");
   lb::styleField(presetNameField_);
-  lv_obj_set_style_text_font(presetNameField_, &ardor_lb_cond600_22, 0);
-  lv_obj_set_style_pad_ver(presetNameField_, 17, 0);
+  lv_obj_set_style_text_font(presetNameField_, &ardor_lb_saira600_26, 0);
+  lv_obj_set_style_pad_ver(presetNameField_, 13, 0);
 
   const int cancelX = kInset - 1 + fieldWidth + lb::kGap;
   lv_obj_t* cancel = lb::button(sheet, "CANCEL", lb::ButtonKind::Normal, cancelX, 104);

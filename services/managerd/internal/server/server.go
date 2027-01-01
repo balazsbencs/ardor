@@ -471,6 +471,54 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 		}()
 	})
 
+	mux.HandleFunc("GET /api/settings/wifi/scan", func(w http.ResponseWriter, r *http.Request) {
+		if !authorized(w, r, cfg, authStore) {
+			return
+		}
+		networks, err := wifiStore.Scan()
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "wifi_scan_failed", err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"networks": networks})
+	})
+
+	mux.HandleFunc("POST /api/settings/wifi/reconnect", func(w http.ResponseWriter, r *http.Request) {
+		if !authorized(w, r, cfg, authStore) {
+			return
+		}
+		settings, err := wifiStore.Get()
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "wifi_settings_failed", err.Error())
+			return
+		}
+		settings.Status = "connecting"
+		writeJSON(w, http.StatusAccepted, settings)
+		go func() {
+			if err := wifiStore.Restart(); err != nil {
+				log.Printf("reconnect Wi-Fi: %v", err)
+			}
+		}()
+	})
+
+	mux.HandleFunc("DELETE /api/settings/wifi", func(w http.ResponseWriter, r *http.Request) {
+		if !authorized(w, r, cfg, authStore) {
+			return
+		}
+		settings, err := wifiStore.Forget()
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "wifi_forget_failed", err.Error())
+			return
+		}
+		writeJSON(w, http.StatusAccepted, settings)
+		go func() {
+			time.Sleep(250 * time.Millisecond)
+			if err := wifiStore.Restart(); err != nil {
+				log.Printf("restart Wi-Fi after forget: %v", err)
+			}
+		}()
+	})
+
 	mux.HandleFunc("GET /api/assets/usage", func(w http.ResponseWriter, r *http.Request) {
 		if !authorized(w, r, cfg, authStore) {
 			return
