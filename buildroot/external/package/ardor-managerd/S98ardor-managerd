@@ -62,7 +62,21 @@ case "$1" in
     ;;
   stop)
     echo "Stopping ardor-managerd"
-    start-stop-daemon -K -p "$PID"
+    # A start does nothing while the old process runs, so wait for its end. The
+    # supervisor stops a server that hangs after 8 s.
+    supervisor=$(cat "$PID" 2>/dev/null)
+    if start-stop-daemon -K -p "$PID"; then
+      attempts=0
+      while [ -n "$supervisor" ] && kill -0 "$supervisor" 2>/dev/null; do
+        if [ "$attempts" -ge 100 ]; then
+          kill -9 "$supervisor" 2>/dev/null
+          break
+        fi
+        sleep 0.1
+        attempts=$((attempts + 1))
+      done
+    fi
+    rm -f "$PID"
     ;;
   restart)
     "$0" stop

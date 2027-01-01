@@ -85,3 +85,16 @@ func setBaseEnvironment(t *testing.T) {
 	t.Setenv("ARDOR_CLOUD_REMOTE_MUTATIONS", "")
 	t.Setenv("ARDOR_MDNS", "off")
 }
+
+func TestInvalidTone3000ConfigurationFailsBeforeSupervision(t *testing.T) {
+	setBaseEnvironment(t)
+	t.Setenv("TONE3000_BASE_URL", "http://example.test")
+	t.Setenv("TONE3000_CLIENT_ID", "enabled")
+	if _, err := LoadFromEnv(); err == nil || !strings.Contains(err.Error(), "TONE3000_BASE_URL") {
+		t.Fatalf("invalid origin: %v", err)
+	}
+	t.Setenv("TONE3000_CLIENT_ID", "")
+	if _, err := LoadFromEnv(); err != nil {
+		t.Fatal(err)
+	}
+}

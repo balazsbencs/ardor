@@ -89,9 +89,9 @@ func newLocalTone3000(cfg config.Config) (*localTone3000, error) {
 	if clientID == "" {
 		return nil, nil
 	}
-	base, err := url.Parse(strings.TrimRight(strings.TrimSpace(cfg.Tone3000BaseURL), "/"))
-	if err != nil || base.Scheme != "https" || base.Host == "" || base.User != nil {
-		return nil, errors.New("TONE3000_BASE_URL must be an HTTPS origin")
+	base, err := cfg.Tone3000Origin()
+	if err != nil {
+		return nil, err
 	}
 	if !strings.HasSuffix(base.Path, "/api/v1") {
 		base.Path = strings.TrimRight(base.Path, "/") + "/api/v1"
