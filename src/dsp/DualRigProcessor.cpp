@@ -419,6 +419,19 @@ uint64_t DualRigProcessor::parallelWaitOverBudgetCount() const noexcept
 #endif
 }
 
+uint64_t DualRigProcessor::nonFiniteBlockCount() const noexcept
+{
+  return (left_.chain ? left_.chain->nonFiniteBlockCount() : 0)
+       + (right_.chain ? right_.chain->nonFiniteBlockCount() : 0);
+}
+
+std::string DualRigProcessor::firstNonFiniteBlockId() const
+{
+  if (left_.chain && left_.chain->nonFiniteBlockCount()) return "left/" + left_.chain->firstNonFiniteBlockId();
+  if (right_.chain && right_.chain->nonFiniteBlockCount()) return "right/" + right_.chain->firstNonFiniteBlockId();
+  return {};
+}
+
 uint64_t DualRigProcessor::backendFaultCount() const noexcept { return (left_.chain ? left_.chain->backendFaultCount() : 0)+(right_.chain ? right_.chain->backendFaultCount() : 0); }
 
 } // namespace ardor
