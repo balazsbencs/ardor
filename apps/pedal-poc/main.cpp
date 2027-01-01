@@ -313,6 +313,11 @@ int main(int argc, char** argv)
     if (args.realtime) {
       std::signal(SIGINT, handleSignal);
       std::signal(SIGTERM, handleSignal);
+#if defined(__linux__)
+      if (!ardor::protectFromOutOfMemoryKiller()) {
+        std::cerr << "Could not lower the out-of-memory priority of the audio engine\n";
+      }
+#endif
     }
 
     if (!args.inputReferenceLevelDbU.has_value()) {

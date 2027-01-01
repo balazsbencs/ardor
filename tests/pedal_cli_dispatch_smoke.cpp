@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -161,6 +162,23 @@ int main()
             "findPresetBlock should locate WDW dry block");
     require(ardor::findPresetBlock(wdwPreset, "wet-rev") != nullptr,
             "findPresetBlock should locate WDW wet block");
+  }
+
+  // The out-of-memory score must reach the kernel file. A missing file (macOS,
+  // or a restricted container) gives false and does not create the file.
+  {
+    const auto directory = std::filesystem::temp_directory_path() / "ardor-oom-score-test";
+    std::filesystem::remove_all(directory);
+    std::filesystem::create_directories(directory);
+    const auto file = directory / "oom_score_adj";
+    require(!ardor::protectFromOutOfMemoryKiller(file), "a missing score file was accepted");
+    require(!std::filesystem::exists(file), "a missing score file was created");
+    { std::ofstream output(file); output << "0\n"; }
+    require(ardor::protectFromOutOfMemoryKiller(file), "the score was not written");
+    std::ifstream input(file);
+    int score = 0;
+    require(static_cast<bool>(input >> score) && score == -900, "the score has the wrong value");
+    std::filesystem::remove_all(directory);
   }
 
   std::cout << "pedal-cli-dispatch-smoke passed\n";

@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"ardor.local/managerd/internal/backup"
 	"ardor.local/managerd/internal/buildinfo"
 	"ardor.local/managerd/internal/cloudagent"
 	"ardor.local/managerd/internal/config"
@@ -21,6 +22,7 @@ import (
 	"ardor.local/managerd/internal/server"
 	"ardor.local/managerd/internal/timesync"
 	"ardor.local/managerd/internal/update"
+	"ardor.local/managerd/internal/upload"
 	"ardor.local/managerd/internal/webui"
 )
 
@@ -41,6 +43,14 @@ func main() {
 	cfg.BuildCommit = info.BuildCommit
 	cfg.BaseSystemVersion = info.BaseVersion
 	cfg.UpdaterVersion = info.UpdaterVersion
+	if err := backup.Recover(cfg.DataRoot); err != nil {
+		// Presets can still be usable, so keep the manager available.
+		log.Printf("recover interrupted backup restore: %v", err)
+	}
+	if err := upload.RemoveStale(cfg.DataRoot); err != nil {
+		log.Printf("remove interrupted uploads: %v", err)
+	}
+
 	// Enable the power control on the appliance image.
 	if runtime.GOOS == "linux" && runtime.GOARCH == "arm64" {
 		if _, err := os.Stat(cfg.BaseReleaseMetadata); err == nil {
