@@ -92,9 +92,16 @@ int main()
                  && direct2.calls.load() == 1,
                "direct callbacks did not run exactly once")) return 1;
   if (!require(direct.timing(0).calls == 1 && direct.timing(1).calls == 1
-                 && direct.timing(2).calls == 1
-                 && direct.timing(0).maximumNanoseconds > 0
-                 && direct.directWaitNanoseconds() > 0,
+                 && direct.timing(2).calls == 1,
+               "direct calls were not recorded")) return 1;
+  // One short block can take less time than one step of the clock, and a worker
+  // can complete before the caller waits. Many blocks must give a duration.
+  for (int block = 0; block < 10000
+       && (direct.timing(0).maximumNanoseconds == 0 || direct.directWaitNanoseconds() == 0); ++block) {
+    if (!require(direct.processBlock(input.data(), kFrames, directResult),
+                 "direct process rejected a valid block")) return 1;
+  }
+  if (!require(direct.timing(0).maximumNanoseconds > 0 && direct.directWaitNanoseconds() > 0,
                "direct timing telemetry was not recorded")) return 1;
 
   GainLane pipeline0{1.0f};
