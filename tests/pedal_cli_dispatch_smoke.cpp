@@ -93,6 +93,8 @@ int main()
     const auto tmpDir = std::filesystem::temp_directory_path() / "ardor-cli-dispatch-smoke";
     std::filesystem::remove_all(tmpDir);
     const auto readyPath = tmpDir / "ardor-pedal.ready";
+    ardor::MiniaudioBackend stopped;
+    require(!ardor::waitForFirstAudioCallback(stopped), "no completed callback must never mean ready");
     ardor::writeAudioReadyFile(readyPath);
     require(std::filesystem::exists(readyPath), "writeAudioReadyFile should create marker");
     ardor::clearAudioReadyFile(readyPath);
