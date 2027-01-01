@@ -28,8 +28,20 @@ func TestPreviewRejectsForeignOrigin(t *testing.T) {
 	}
 }
 
+// socketRoot returns a directory with a short path. A Unix socket path has a
+// limit of about 100 characters, and the test directory of macOS is longer.
+func socketRoot(t *testing.T) string {
+	t.Helper()
+	root, err := os.MkdirTemp("/tmp", "ardor-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	return root
+}
+
 func TestPreviewBridgesAcknowledgementsAndDisconnectsRuntime(t *testing.T) {
-	root := t.TempDir()
+	root := socketRoot(t)
 	if err := os.MkdirAll(filepath.Join(root, "runtime"), 0700); err != nil {
 		t.Fatal(err)
 	}
