@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -16,11 +17,21 @@ import (
 )
 
 type Settings struct {
-	Configured bool   `json:"configured"`
-	SSID       string `json:"ssid,omitempty"`
-	Country    string `json:"country"`
-	Status     string `json:"status"`
-	IPAddress  string `json:"ipAddress,omitempty"`
+	Configured   bool   `json:"configured"`
+	SSID         string `json:"ssid,omitempty"`
+	Country      string `json:"country"`
+	Status       string `json:"status"`
+	IPAddress    string `json:"ipAddress,omitempty"`
+	SignalDbm    int    `json:"signalDbm,omitempty"`
+	FrequencyMhz int    `json:"frequencyMhz,omitempty"`
+	Security     string `json:"security,omitempty"`
+}
+
+type ScannedNetwork struct {
+	SSID         string `json:"ssid"`
+	SignalDbm    int    `json:"signalDbm"`
+	FrequencyMhz int    `json:"frequencyMhz"`
+	Security     string `json:"security"`
 }
 
 type Update struct {
@@ -44,7 +55,7 @@ func NewStore(dataRoot, iface, controlScript string) Store {
 }
 
 func (s Store) Get() (Settings, error) {
-	settings := Settings{Country: "HU", Status: "disconnected"}
+	settings := Settings{Country: "00", Status: "disconnected"}
 	body, err := os.ReadFile(s.configPath)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return Settings{}, err
@@ -58,9 +69,15 @@ func (s Store) Get() (Settings, error) {
 		}
 	}
 
-	if status, ip := s.runtimeStatus(); status != "" {
-		settings.Status = status
-		settings.IPAddress = ip
+	if runtime := s.runtimeStatus(); runtime.status != "" {
+		settings.Status = runtime.status
+		settings.IPAddress = runtime.ip
+		settings.SignalDbm = runtime.signalDbm
+		settings.FrequencyMhz = runtime.frequencyMhz
+		settings.Security = runtime.security
+		if settings.SSID == "" && runtime.ssid != "" {
+			settings.SSID = runtime.ssid
+		}
 	}
 	return settings, nil
 }
@@ -71,9 +88,11 @@ func (s Store) Save(update Update) (Settings, error) {
 	if err := validateSSID(update.SSID); err != nil {
 		return Settings{}, err
 	}
-	if len(update.Country) != 2 || update.Country[0] < 'A' || update.Country[0] > 'Z' ||
-		update.Country[1] < 'A' || update.Country[1] > 'Z' {
-		return Settings{}, errors.New("country must be a two-letter ISO country code")
+	isWorld := update.Country == "00"
+	isIsoAlpha2 := len(update.Country) == 2 && update.Country[0] >= 'A' && update.Country[0] <= 'Z' &&
+		update.Country[1] >= 'A' && update.Country[1] <= 'Z'
+	if !isWorld && !isIsoAlpha2 {
+		return Settings{}, errors.New("country must be a two-letter ISO country code or 00")
 	}
 
 	password := ""
@@ -128,6 +147,41 @@ func (s Store) Save(update Update) (Settings, error) {
 	}, nil
 }
 
+func (s Store) Forget() (Settings, error) {
+	country := "00"
+	if body, err := os.ReadFile(s.configPath); err == nil {
+		if parsed := parseConfig(string(body))["country"]; len(parsed) == 2 {
+			country = parsed
+		}
+	}
+	if err := os.Remove(s.configPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return Settings{}, err
+	}
+	return Settings{
+		Configured: false,
+		Country:    country,
+		Status:     "disconnected",
+	}, nil
+}
+
+func (s Store) Scan() ([]ScannedNetwork, error) {
+	if s.iface == "" {
+		return []ScannedNetwork{}, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	if out, err := exec.CommandContext(ctx, "wpa_cli", "-i", s.iface, "scan").CombinedOutput(); err == nil {
+		if strings.TrimSpace(string(out)) == "OK" {
+			time.Sleep(500 * time.Millisecond)
+		}
+	}
+	output, err := exec.CommandContext(ctx, "wpa_cli", "-i", s.iface, "scan_results").Output()
+	if err != nil {
+		return nil, fmt.Errorf("scan Wi-Fi networks: %w", err)
+	}
+	return parseScanResults(string(output)), nil
+}
+
 func (s Store) Restart() error {
 	if s.controlScript == "" {
 		return nil
@@ -140,15 +194,24 @@ func (s Store) Restart() error {
 	return nil
 }
 
-func (s Store) runtimeStatus() (string, string) {
+type runtimeInfo struct {
+	status       string
+	ip           string
+	ssid         string
+	signalDbm    int
+	frequencyMhz int
+	security     string
+}
+
+func (s Store) runtimeStatus() runtimeInfo {
 	if s.iface == "" {
-		return "", ""
+		return runtimeInfo{}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	output, err := exec.CommandContext(ctx, "wpa_cli", "-i", s.iface, "status").Output()
 	if err != nil {
-		return "", ""
+		return runtimeInfo{}
 	}
 	values := parseLines(string(output))
 	status := values["wpa_state"]
@@ -162,7 +225,93 @@ func (s Store) runtimeStatus() (string, string) {
 	default:
 		status = strings.ToLower(status)
 	}
-	return status, values["ip_address"]
+	info := runtimeInfo{
+		status:   status,
+		ip:       values["ip_address"],
+		ssid:     values["ssid"],
+		security: classifyKeyMgmt(values["key_mgmt"]),
+	}
+	if freq, err := strconv.Atoi(values["freq"]); err == nil && freq > 0 {
+		info.frequencyMhz = freq
+	}
+	if status == "connected" {
+		if sigOut, err := exec.CommandContext(ctx, "wpa_cli", "-i", s.iface, "signal_poll").Output(); err == nil {
+			sigValues := parseLines(string(sigOut))
+			if rssi, err := strconv.Atoi(sigValues["RSSI"]); err == nil && rssi < 0 {
+				info.signalDbm = rssi
+			}
+			if info.frequencyMhz == 0 {
+				if freq, err := strconv.Atoi(sigValues["FREQUENCY"]); err == nil && freq > 0 {
+					info.frequencyMhz = freq
+				}
+			}
+		}
+	}
+	return info
+}
+
+func classifyKeyMgmt(raw string) string {
+	upper := strings.ToUpper(raw)
+	switch {
+	case strings.Contains(upper, "SAE"):
+		return "WPA3"
+	case strings.Contains(upper, "WPA2") || strings.Contains(upper, "WPA-PSK"):
+		return "WPA2"
+	case strings.Contains(upper, "WPA"):
+		return "WPA"
+	case upper == "NONE":
+		return "OPEN"
+	default:
+		return ""
+	}
+}
+
+func parseScanResults(body string) []ScannedNetwork {
+	bySSID := map[string]ScannedNetwork{}
+	scanner := bufio.NewScanner(strings.NewReader(body))
+	for scanner.Scan() {
+		line := scanner.Text()
+		if strings.HasPrefix(line, "bssid") || strings.TrimSpace(line) == "" {
+			continue
+		}
+		parts := strings.SplitN(line, "\t", 5)
+		if len(parts) < 5 {
+			continue
+		}
+		ssid := strings.TrimSpace(parts[4])
+		if ssid == "" || strings.HasPrefix(ssid, "\\x00") {
+			continue
+		}
+		freq, _ := strconv.Atoi(strings.TrimSpace(parts[1]))
+		dbm, err := strconv.Atoi(strings.TrimSpace(parts[2]))
+		if err != nil {
+			continue
+		}
+		sec := classifyKeyMgmt(parts[3])
+		if sec == "" {
+			sec = "OPEN"
+		}
+		candidate := ScannedNetwork{
+			SSID:         ssid,
+			SignalDbm:    dbm,
+			FrequencyMhz: freq,
+			Security:     sec,
+		}
+		if existing, ok := bySSID[ssid]; !ok || candidate.SignalDbm > existing.SignalDbm {
+			bySSID[ssid] = candidate
+		}
+	}
+	results := make([]ScannedNetwork, 0, len(bySSID))
+	for _, entry := range bySSID {
+		results = append(results, entry)
+	}
+	sort.Slice(results, func(i, j int) bool {
+		if results[i].SignalDbm != results[j].SignalDbm {
+			return results[i].SignalDbm > results[j].SignalDbm
+		}
+		return results[i].SSID < results[j].SSID
+	})
+	return results
 }
 
 func parseConfig(body string) map[string]string {

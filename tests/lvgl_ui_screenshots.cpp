@@ -373,8 +373,29 @@ int main(int argc, char** argv)
   // Settings, each section.
   {
     auto state = makeRichState();
+    state.settings.wifiConfigured = true;
+    state.settings.wifiSSID = "Studio-5GHz";
+    state.settings.wifiCountry = "HU";
     ardor::LvglUi ui;
     ui.build(lv_screen_active(), state);
+    ui.setWifiStatusForTesting({
+      .configured = true,
+      .ssid = "Studio-5GHz",
+      .country = "HU",
+      .status = "connected",
+      .ipAddress = "192.168.1.42",
+      .signalDbm = -54,
+      .frequencyMhz = 5180,
+      .security = "WPA2",
+      .known = true,
+    });
+    ui.setWifiScannedNetworksForTesting({
+      {"Studio-5GHz", -54, 5180, "WPA2"},
+      {"Rehearsal-Room", -61, 5220, "WPA2"},
+      {"FOH-StageNet", -68, 5240, "WPA3"},
+      {"Venue-Guest", -75, 2437, "OPEN"},
+      {"iPhone-Balazs", -82, 2412, "WPA2"},
+    });
     ui.openSettings(state);
     ui.refresh(lv_screen_active(), state);
     const std::array names = {"70-settings-appearance", "71-settings-wifi", "72-settings-audio",
@@ -383,6 +404,18 @@ int main(int argc, char** argv)
       ui.showSettingsSection(state, section);
       ui.refresh(lv_screen_active(), state);
       capture.save(names[section]);
+      if (section == 1) {
+        ui.openWifiScan(state);
+        ui.refresh(lv_screen_active(), state);
+        capture.save("71b-settings-wifi-scan");
+        ui.openWifiEditor(state, true);
+        ui.refresh(lv_screen_active(), state);
+        capture.save("71c-settings-wifi-keyboard");
+        ui.openWifiCountryPicker(state);
+        ui.refresh(lv_screen_active(), state);
+        capture.save("71d-settings-wifi-country");
+        ui.closeWifiOverlay(state);
+      }
     }
   }
   // Preset name editor and the unsaved-changes prompt.

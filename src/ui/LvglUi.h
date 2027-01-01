@@ -61,6 +61,29 @@ struct DeviceUpdateStatus {
   bool operator==(const DeviceUpdateStatus&) const = default;
 };
 
+struct WifiScannedNetwork {
+  std::string ssid;
+  int signalDbm = 0;
+  int frequencyMhz = 0;
+  std::string security;
+
+  bool operator==(const WifiScannedNetwork&) const = default;
+};
+
+struct DeviceWifiStatus {
+  bool configured = false;
+  std::string ssid;
+  std::string country = "00";
+  std::string status = "disconnected";
+  std::string ipAddress;
+  int signalDbm = 0;
+  int frequencyMhz = 0;
+  std::string security;
+  bool known = false;
+
+  bool operator==(const DeviceWifiStatus&) const = default;
+};
+
 struct UiActions {
   std::function<void(std::size_t)> selectPreset;
   std::function<void()> savePreset;
@@ -117,6 +140,11 @@ struct UiActions {
   bool showLooper = true;
   bool showDeviceStatus = true;
   bool allowBankNavigation = true;
+  // Optional live Wi-Fi telemetry/control hooks (run on a worker thread).
+  std::function<bool(DeviceWifiStatus&, std::string&)> readWifiStatus;
+  std::function<bool(std::vector<WifiScannedNetwork>&, std::string&)> scanWifiNetworks;
+  std::function<bool(DeviceWifiStatus&, std::string&)> reconnectWifi;
+  std::function<bool(DeviceWifiStatus&, std::string&)> forgetWifi;
 };
 
 struct UiLaneDropTarget {
@@ -230,6 +258,17 @@ public:
   {
     actions_.requestSceneCapture = std::move(requestSceneCapture);
   }
+  void setWifiActions(
+    std::function<bool(DeviceWifiStatus&, std::string&)> readWifiStatus,
+    std::function<bool(std::vector<WifiScannedNetwork>&, std::string&)> scanWifiNetworks,
+    std::function<bool(DeviceWifiStatus&, std::string&)> reconnectWifi,
+    std::function<bool(DeviceWifiStatus&, std::string&)> forgetWifi)
+  {
+    actions_.readWifiStatus = std::move(readWifiStatus);
+    actions_.scanWifiNetworks = std::move(scanWifiNetworks);
+    actions_.reconnectWifi = std::move(reconnectWifi);
+    actions_.forgetWifi = std::move(forgetWifi);
+  }
 
   // The UI is built on a scaled canvas (see build()). Drag handlers read the
   // pointer in display space; these translate to the canvas' design space so
@@ -244,6 +283,19 @@ public:
   void applyAudioBlockSize(UiState& state);
   void saveWifiSettings(UiState& state);
   void toggleWifiPassword();
+  void openWifiScan(UiState& state);
+  void openWifiEditor(UiState& state, bool manual);
+  void openWifiCountryPicker(UiState& state);
+  void closeWifiOverlay(UiState& state);
+  void selectWifiScannedNetwork(UiState& state, std::size_t index);
+  void selectWifiCountry(UiState& state, std::size_t index);
+  void selectWifiCountryGroup(UiState& state, std::size_t group);
+  void triggerWifiScan(UiState& state);
+  void reconnectWifi(UiState& state);
+  void forgetWifi(UiState& state);
+  void advanceWifiField();
+  void setWifiStatusForTesting(const DeviceWifiStatus& status);
+  void setWifiScannedNetworksForTesting(std::vector<WifiScannedNetwork> networks);
   void toggleExpressionAssignment(UiState& state, const ParameterControl& control);
   void adjustMidiChannel(UiState& state, int delta);
   void adjustMidiTunerCc(UiState& state, int delta);
@@ -333,9 +385,8 @@ private:
   std::array<lv_obj_t*, 2> midiLearnValueLabels_{};
   lv_obj_t* wifiSSIDField_ = nullptr;
   lv_obj_t* wifiPasswordField_ = nullptr;
-  lv_obj_t* wifiCountryField_ = nullptr;
   lv_obj_t* wifiKeyboard_ = nullptr;
-  lv_obj_t* wifiPasswordToggleLabel_ = nullptr;
+  lv_obj_t* wifiPasswordToggleButton_ = nullptr;
   lv_obj_t* presetNameOverlay_ = nullptr;
   lv_obj_t* presetNameField_ = nullptr;
   lv_obj_t* presetNameKeyboard_ = nullptr;
@@ -348,6 +399,23 @@ private:
   std::size_t settingsSection_ = 0;
   std::uint32_t audioBlockSizeDraft_ = 64;
   bool wifiPasswordVisible_ = false;
+  enum class WifiOverlay { None, Scan, Editor, Country };
+  WifiOverlay wifiOverlay_ = WifiOverlay::None;
+  bool wifiEditorPickedNetwork_ = false;
+  bool wifiForgetArmed_ = false;
+  bool wifiScanInFlight_ = false;
+  std::size_t wifiCountryGroup_ = 0;
+  std::string wifiDraftSsid_;
+  std::string wifiDraftPassword_;
+  DeviceWifiStatus wifiStatus_;
+  std::vector<WifiScannedNetwork> wifiScannedNetworks_;
+  struct WifiStatusResult { DeviceWifiStatus status; std::string error; bool success = false; };
+  struct WifiScanResult { std::vector<WifiScannedNetwork> networks; std::string error; bool success = false; };
+  std::future<WifiStatusResult> wifiStatusPoll_;
+  std::future<WifiStatusResult> wifiActionRequest_;
+  std::string wifiActionKind_;
+  std::future<WifiScanResult> wifiScanRequest_;
+  std::chrono::steady_clock::time_point nextWifiPoll_{};
   std::string settingsMessage_;
   bool settingsMessageIsError_ = false;
   struct UpdateResult { DeviceUpdateStatus status; std::string error; bool success = false; };
@@ -362,6 +430,7 @@ private:
   std::chrono::steady_clock::time_point nextUpdatePoll_{};
   void startUpdateRequest(std::string kind, UpdateAction action);
   void pollUpdateRequest();
+  void pollWifiRequests(UiState& state);
   void buildUpdateOverlay(lv_obj_t* canvas);
   void syncUpdateOverlay();
   lv_obj_t* updateOverlay_ = nullptr;

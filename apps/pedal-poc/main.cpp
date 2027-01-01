@@ -1122,6 +1122,19 @@ int main(int argc, char** argv)
             return managerUpdateRequest("POST", "/api/system/reboot", "{}", status, error);
           },
         });
+        ui->setWifiActions(
+          [](ardor::DeviceWifiStatus& status, std::string& error) {
+            return ardor::managerWifiStatusRequest("GET", "/api/settings/wifi", "", status, error);
+          },
+          [](std::vector<ardor::WifiScannedNetwork>& networks, std::string& error) {
+            return ardor::managerWifiScanRequest(networks, error);
+          },
+          [](ardor::DeviceWifiStatus& status, std::string& error) {
+            return ardor::managerWifiStatusRequest("POST", "/api/settings/wifi/reconnect", "{}", status, error);
+          },
+          [](ardor::DeviceWifiStatus& status, std::string& error) {
+            return ardor::managerWifiStatusRequest("DELETE", "/api/settings/wifi", "", status, error);
+          });
         if (sceneLayerActive && activePreset.sceneSet) ardor::enterScenesMode(uiState);
         ui->build(lv_screen_active(), uiState);
         recordBootTiming("pedal-ui-built", bootStart);
