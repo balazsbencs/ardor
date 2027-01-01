@@ -16,7 +16,6 @@ import (
 	"os"
 	"os/exec"
 	"path"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
@@ -32,6 +31,7 @@ import (
 	resetmanager "ardor.local/managerd/internal/reset"
 	"ardor.local/managerd/internal/runtimecontrol"
 	"ardor.local/managerd/internal/update"
+	"ardor.local/managerd/internal/upload"
 	"ardor.local/managerd/internal/webui"
 	"ardor.local/managerd/internal/wifi"
 )
@@ -518,18 +518,30 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 			writeError(w, http.StatusNotFound, "not_found", "asset kind not found")
 			return
 		}
-		file, header, err := r.FormFile("file")
-		if err != nil {
+		form, err := upload.Receive(w, r, cfg.DataRoot, maxAssetBytes)
+		if errors.Is(err, upload.ErrMissingFile) {
 			writeError(w, http.StatusBadRequest, "missing_file", err.Error())
 			return
 		}
-		defer file.Close()
-		overwrite := r.FormValue("overwrite") == "true"
+		if err != nil {
+			writeUploadError(w, "asset_upload_failed", err)
+			return
+		}
+		defer closeUpload(form)
+		// Match Request.FormValue precedence without parsing the upload again.
+		query := r.URL.Query()
+		option := func(key string) string {
+			if query.Has(key) {
+				return query.Get(key)
+			}
+			return form.Value(key)
+		}
+		overwrite := option("overwrite") == "true"
 		var info assets.Info
-		if id := r.FormValue("relativePath"); kind == assets.KindModel && id != "" {
-			info, err = assetStore.SaveModelPath(id, file, overwrite)
+		if id := option("relativePath"); kind == assets.KindModel && id != "" {
+			info, err = assetStore.SaveModelPath(id, form.File, overwrite)
 		} else {
-			info, err = assetStore.Save(kind, header.Filename, file, overwrite)
+			info, err = assetStore.Save(kind, form.Filename, form.File, overwrite)
 		}
 		if err != nil {
 			status := http.StatusBadRequest
@@ -646,40 +658,27 @@ func Build(ctx context.Context, cfg config.Config, webFiles fs.FS) (http.Handler
 		}
 	})
 
+	var restoring sync.Mutex
 	mux.HandleFunc("POST /api/backup/restore", func(w http.ResponseWriter, r *http.Request) {
 		if !authorized(w, r, cfg, authStore) {
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 4<<30)
-		file, _, err := r.FormFile("file")
-		if err != nil {
+		if !restoring.TryLock() {
+			writeError(w, http.StatusConflict, "restore_busy", "A restore is already in progress")
+			return
+		}
+		defer restoring.Unlock()
+		form, err := upload.Receive(w, r, cfg.DataRoot, maxBackupBytes)
+		if errors.Is(err, upload.ErrMissingFile) {
 			writeError(w, http.StatusBadRequest, "missing_backup", "Choose an Ardor backup ZIP file")
 			return
 		}
-		defer file.Close()
-		staged, err := os.CreateTemp(filepath.Dir(cfg.DataRoot), ".ardor-upload-*.zip")
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, "backup_stage_failed", err.Error())
+			writeUploadError(w, "backup_upload_failed", err)
 			return
 		}
-		stagedName := staged.Name()
-		defer os.Remove(stagedName)
-		if _, err = io.Copy(staged, file); err != nil {
-			staged.Close()
-			writeError(w, http.StatusBadRequest, "backup_upload_failed", err.Error())
-			return
-		}
-		info, err := staged.Stat()
-		if err == nil {
-			_, err = staged.Seek(0, io.SeekStart)
-		}
-		if err != nil {
-			staged.Close()
-			writeError(w, http.StatusInternalServerError, "backup_stage_failed", err.Error())
-			return
-		}
-		result, err := backupstore.Import(cfg.DataRoot, staged, info.Size())
-		staged.Close()
+		defer closeUpload(form)
+		result, err := backupstore.Import(cfg.DataRoot, form.File, form.Size)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "invalid_backup", err.Error())
 			return
