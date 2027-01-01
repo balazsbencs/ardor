@@ -143,6 +143,8 @@ public:
 
   std::uint64_t submit(AsyncPresetRequest request,
                        std::vector<AsyncPresetRequest>* superseded = nullptr);
+  // Zero means player work is still outstanding, including unpolled results.
+  std::uint64_t trySubmitRecovery(AsyncPresetRequest request);
   // Prepare unused slots only while no foreground work is queued.
   void prewarmBank(ActivePresetSelection active, const std::filesystem::path& dataRoot,
                    const EngineLoadOptions& options);

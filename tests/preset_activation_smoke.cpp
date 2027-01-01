@@ -548,6 +548,8 @@ int main()
       asyncStore.save({0, 0}, tremPreset("Modified after prewarm"));
       preparer.submit({{0, 0}, asyncRoot, options});
       waitIdle();
+      require(!preparer.trySubmitRecovery({{0, 2}, asyncRoot, options}),
+              "fault recovery superseded an unpolled player request");
       auto changed = preparer.pollResult();
       require(changed && changed->engine && !changed->prewarmed
               && changed->preset.name == "Modified after prewarm", "stale bank entry was reused");
