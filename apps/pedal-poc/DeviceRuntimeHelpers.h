@@ -14,7 +14,7 @@ void publishRuntimeTelemetry(const std::filesystem::path& path,
 
 void clearAudioReadyFile(const std::filesystem::path& path);
 void writeAudioReadyFile(const std::filesystem::path& path);
-void waitForFirstAudioCallback(const MiniaudioBackend& backend);
+bool waitForFirstAudioCallback(const MiniaudioBackend& backend);
 // Tells the Linux out-of-memory killer to select other processes first. A stop
 // of the audio engine is silence on stage; a stop of another process is not.
 bool protectFromOutOfMemoryKiller(
