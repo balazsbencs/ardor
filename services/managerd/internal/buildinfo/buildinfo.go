@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"strings"
 
@@ -36,7 +37,10 @@ func Load(activeManifestPath, baseMetadataPath string) (Info, error) {
 	active := base
 	if activeManifestPath != "" {
 		if err := readMetadata(activeManifestPath, &active); err != nil {
-			return Info{}, fmt.Errorf("read active release metadata: %w", err)
+			// A power loss can damage the manifest. The manager must start, because
+			// the player needs it to install the next update.
+			log.Printf("read active release metadata, using the built-in version %s: %v", Version, err)
+			active = releaseMetadata{Version: Version, Commit: Commit}
 		}
 	}
 	if _, err := update.ParseVersion(base.Version); err != nil {
@@ -63,15 +67,20 @@ func readMetadata(path string, result *releaseMetadata) error {
 	}
 	defer file.Close()
 	decoder := json.NewDecoder(io.LimitReader(file, 64<<10))
-	if err := decoder.Decode(result); err != nil {
+	var decoded releaseMetadata
+	if err := decoder.Decode(&decoded); err != nil {
 		return err
 	}
 	var extra any
 	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
 		return errors.New("release metadata must contain exactly one JSON value")
 	}
-	if strings.TrimSpace(result.Commit) == "" {
+	if strings.TrimSpace(decoded.Commit) == "" {
 		return errors.New("release metadata commit is empty")
 	}
+	if _, err := update.ParseVersion(decoded.Version); err != nil {
+		return fmt.Errorf("release version: %w", err)
+	}
+	*result = decoded
 	return nil
 }
